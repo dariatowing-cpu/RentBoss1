@@ -1,1 +1,402 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBoss1 | Register</title>
+
+<link rel="stylesheet" href="styles.css">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f4f7fa;
+  color: #172b40;
+}
+
+header {
+  background: #075d55;
+  color: white;
+  padding: 22px;
+  text-align: center;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.register-box {
+  max-width: 520px;
+  margin: 35px auto;
+  padding: 30px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #00000015;
+}
+
+h1 {
+  text-align: center;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+  margin-top: 15px;
+}
+
+input, select {
+  width: 100%;
+  padding: 13px;
+  margin-top: 8px;
+  border: 1px solid #ccd5dd;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 22px;
+  background: #075d55;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+a {
+  color: #075d55;
+}
+
+.hidden {
+  display: none;
+}
+
+.links {
+  text-align: center;
+  margin-top: 25px;
+}
+
+#notice {
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  text-align: center;
+  color: #64748b;
+  padding: 25px;
+}
+
+@media(max-width: 550px) {
+  .register-box {
+    margin: 15px;
+    padding: 22px;
+  }
+}
+</style>
+
+</head>
+
+<body>
+
+<header>RentBoss1</header>
+
+<div class="register-box">
+
+<h1>Create Your Account</h1>
+
+<p>Welcome to smarter property management.</p>
+
+<form id="registerForm">
+
+<label for="role">Account type</label>
+
+<select id="role" required>
+  <option value="landlord">Landlord</option>
+  <option value="tenant">Tenant</option>
+</select>
+
+<label for="fullName">Full name</label>
+
+<input
+  id="fullName"
+  autocomplete="name"
+  maxlength="150"
+  required
+>
+
+<label for="email">Email address</label>
+
+<input
+  id="email"
+  type="email"
+  autocomplete="email"
+  required
+>
+
+<label for="phone">Phone number</label>
+
+<input
+  id="phone"
+  type="tel"
+  autocomplete="tel"
+  required
+>
+
+<div id="landlordFields">
+
+<label for="company">Company name (optional)</label>
+
+<input
+  id="company"
+  maxlength="150"
+>
+
+<label for="address">Business or mailing address</label>
+
+<input
+  id="address"
+  autocomplete="street-address"
+>
+
+<label for="apartments">Number of rental units</label>
+
+<input
+  id="apartments"
+  type="number"
+  min="0"
+  max="1000000"
+  value="1"
+>
+
+</div>
+
+<label for="password">Password</label>
+
+<input
+  id="password"
+  type="password"
+  minlength="12"
+  autocomplete="new-password"
+  required
+>
+
+<label for="confirmPassword">Confirm password</label>
+
+<input
+  id="confirmPassword"
+  type="password"
+  minlength="12"
+  autocomplete="new-password"
+  required
+>
+
+<label style="font-weight:normal">
+
+<input
+  id="showPassword"
+  type="checkbox"
+  style="width:auto"
+>
+
+Show passwords
+
+</label>
+
+<p>
+  Landlord accounts require administrator approval
+  before accessing the landlord dashboard.
+</p>
+
+<button id="registerButton" type="submit">
+  Create Account
+</button>
+
+</form>
+
+<div id="notice" role="status" aria-live="polite"></div>
+
+<div class="links">
+
+Already registered?
+
+<a href="login.html">Sign In</a>
+
+<br><br>
+
+<a href="index.html">Return to Home</a>
+
+</div>
+
+</div>
+
+<footer>
+  RentBoss1 &copy; 2026. All rights reserved.
+</footer>
+
+<script type="module">
+
+import { db, $, say } from './config.js';
+
+$('role').addEventListener('change', () => {
+
+  $('landlordFields').classList.toggle(
+    'hidden',
+    $('role').value !== 'landlord'
+  );
+
+});
+
+$('showPassword').addEventListener('change', () => {
+
+  const type =
+    $('showPassword').checked ? 'text' : 'password';
+
+  $('password').type = type;
+  $('confirmPassword').type = type;
+
+});
+
+$('registerForm').addEventListener('submit', async event => {
+
+  event.preventDefault();
+
+  const button = $('registerButton');
+
+  const role = $('role').value;
+  const fullName = $('fullName').value.trim();
+  const email = $('email').value.trim();
+  const phone = $('phone').value.trim();
+
+  const password = $('password').value;
+  const confirmation = $('confirmPassword').value;
+
+  if (!fullName || !phone) {
+
+    say('Please complete all required fields.', true);
+    return;
+
+  }
+
+  if (password !== confirmation) {
+
+    say('Passwords do not match.', true);
+    return;
+
+  }
+
+  if (password.length < 12) {
+
+    say('Password must contain at least 12 characters.', true);
+    return;
+
+  }
+
+  if (!['landlord', 'tenant'].includes(role)) {
+
+    say('Invalid account type.', true);
+    return;
+
+  }
+
+  button.disabled = true;
+  button.textContent = 'Creating account...';
+
+  say('Connecting securely...');
+
+  try {
+
+    const supabase = await db();
+
+    const metadata = {
+      full_name: fullName,
+      phone: phone,
+      requested_role: role
+    };
+
+    if (role === 'landlord') {
+
+      metadata.company_name =
+        $('company').value.trim();
+
+      metadata.address =
+        $('address').value.trim();
+
+      metadata.apartment_count =
+        Number($('apartments').value || 0);
+
+    }
+
+    const { data, error } =
+      await supabase.auth.signUp({
+
+        email: email,
+
+        password: password,
+
+        options: {
+
+          emailRedirectTo:
+            new URL(
+              './login.html',
+              window.location.href
+            ).href,
+
+          data: metadata
+
+        }
+
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    if (data.session) {
+
+      await supabase.auth.signOut();
+
+    }
+
+    $('registerForm').reset();
+
+    $('landlordFields').classList.remove('hidden');
+
+    say(
+      'Registration request processed. ' +
+      'Check your email for any confirmation instructions. ' +
+      'Landlord access requires profile setup and approval.'
+    );
+
+  } catch (error) {
+
+    say(
+      error.message || 'Registration failed.',
+      true
+    );
+
+  } finally {
+
+    button.disabled = false;
+    button.textContent = 'Create Account';
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
+
