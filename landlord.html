@@ -1,1 +1,504 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RentBoss1 | Landlord Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
+header{background:#103b40;color:white;padding:20px}
+header a{color:white;margin-right:15px}
+main{max-width:1100px;margin:auto;padding:20px}
+.card{background:white;border:1px solid #dce5eb;border-radius:14px;padding:20px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+label{display:block;margin:12px 0}
+input,select,textarea{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #aebcc8;border-radius:7px;font:inherit}
+button{background:#08796b;color:white;border:0;border-radius:8px;padding:11px 16px;margin:5px 5px 5px 0;cursor:pointer}
+button:disabled{opacity:.5}
+.danger{background:#b32635}
+.secondary{background:#526578}
+.item{border:1px solid #ddd;padding:15px;border-radius:9px;margin:10px 0}
+small{color:#526578}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+<h1>RentBoss1 Landlord Dashboard</h1>
+<a href="index.html">Home</a>
+<button id="logout">Sign Out</button>
+</header>
+
+<main>
+<p id="message" role="status">Checking your account...</p>
+
+<div id="dashboard" hidden>
+
+<section class="card">
+<h2>Welcome, <span id="landlordName">Landlord</span></h2>
+<p>Manage your rental properties and tenants.</p>
+</section>
+
+<section class="card">
+<h2>My Properties</h2>
+<div id="properties"></div>
+
+<h3>Add or Edit Property</h3>
+<form id="propertyForm">
+<input type="hidden" id="propertyId">
+
+<label>Property Name
+<input id="propertyName" required maxlength="120">
+</label>
+
+<label>Street Address
+<input id="propertyAddress" required maxlength="250">
+</label>
+
+<div class="grid">
+<label>City
+<input id="propertyCity" required>
+</label>
+
+<label>State
+<select id="propertyState" required>
+<option value="">Select State</option>
+<option value="NY">New York</option>
+<option value="NJ">New Jersey</option>
+<option value="CT">Connecticut</option>
+<option value="FL">Florida</option>
+<option value="CA">California</option>
+<option value="TX">Texas</option>
+<option value="OTHER">Other</option>
+</select>
+</label>
+
+<label>Monthly Rent ($)
+<input id="propertyRent" type="number" min="0" step=".01" required>
+</label>
+
+<label>Property Type
+<select id="propertyType">
+<option>Apartment</option>
+<option>House</option>
+<option>Studio</option>
+<option>Room</option>
+<option>Other</option>
+</select>
+</label>
+</div>
+
+<button type="submit">Save Property</button>
+<button type="button" class="secondary" id="clearProperty">Clear</button>
+</form>
+</section>
+
+<section class="card">
+<h2>Tenant Applications</h2>
+<div id="applications"></div>
+<small>Application decisions are recorded in RentBoss1. Automated notification emails are not yet enabled.</small>
+</section>
+
+<section class="card">
+<h2>Lease Drafts</h2>
+<p>Create a draft with your own terms and conditions. This is not a state-approved lease template or electronic signature service.</p>
+
+<form id="leaseForm">
+<label>Property
+<select id="leaseProperty" required></select>
+</label>
+
+<label>Tenant Name
+<input id="leaseTenant" required>
+</label>
+
+<label>Lease State
+<select id="leaseState" required>
+<option value="NY">New York</option>
+<option value="NJ">New Jersey</option>
+<option value="CT">Connecticut</option>
+<option value="FL">Florida</option>
+<option value="CA">California</option>
+<option value="TX">Texas</option>
+</select>
+</label>
+
+<label>Additional Terms and Conditions
+<textarea id="leaseTerms" rows="5" placeholder="Enter your custom lease terms" required></textarea>
+</label>
+
+<button type="submit">Save Lease Draft</button>
+</form>
+
+<h3>Saved Drafts</h3>
+<div id="leases"></div>
+</section>
+
+<section class="card">
+<h2>Rent Payment Instructions</h2>
+<p>Choose how tenants should pay you. This saves payment instructions only; RentBoss1 does not collect or verify payments yet.</p>
+
+<form id="paymentForm">
+<label>Property
+<select id="paymentProperty" required></select>
+</label>
+
+<label>Payment Method
+<select id="paymentMethod">
+<option value="zelle">Zelle</option>
+<option value="venmo">Venmo</option>
+<option value="cash">Cash</option>
+<option value="ach">Bank Transfer / ACH</option>
+<option value="stripe">Stripe</option>
+<option value="other">Other</option>
+</select>
+</label>
+
+<label>Public Payment Instructions
+<textarea id="paymentInstructions" rows="3" required placeholder="Example: Send Zelle to your business email"></textarea>
+</label>
+
+<small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information here. Use a secure payment provider for bank details.</small>
+
+<button type="submit">Save Instructions</button>
+</form>
+<div id="paymentList"></div>
+</section>
+
+<section class="card">
+<h2>Background Checks</h2>
+<p>Tenant screening will require an authorized screening provider, applicant consent, and applicable legal compliance.</p>
+<button type="button" disabled>Screening Integration Coming Soon</button>
+</section>
+
+<section class="card">
+<h2>My Subscription</h2>
+<p>Subscription checkout will be enabled after the billing provider is connected.</p>
+<button type="button" disabled>Subscription Billing Coming Soon</button>
+</section>
+
+</div>
+</main>
+
+<script type="module">
+import { db } from './config.js';
+
+const supabase = await db();
+const $ = id => document.getElementById(id);
+
+let userId = null;
+let properties = [];
+
+function notify(text) {
+  $('message').textContent = text;
+}
+
+function node(tag, text, className) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (className) e.className = className;
+  return e;
+}
+
+function action(label, callback, danger = false) {
+  const b = node('button', label, danger ? 'danger' : '');
+  b.type = 'button';
+  b.onclick = callback;
+  return b;
+}
+
+async function query(table, columns = '*') {
+  const {data,error} = await supabase
+    .from(table)
+    .select(columns)
+    .eq('landlord_id',userId);
+
+  if(error) throw error;
+  return data || [];
+}
+
+async function save(table, record, id = null) {
+  let request;
+
+  if(id) {
+    request = supabase.from(table)
+      .update(record)
+      .eq('id',id)
+      .eq('landlord_id',userId);
+  } else {
+    request = supabase.from(table)
+      .insert({...record,landlord_id:userId});
+  }
+
+  const {error} = await request;
+  if(error) throw error;
+}
+
+async function remove(table,id) {
+  const {error} = await supabase
+    .from(table)
+    .delete()
+    .eq('id',id)
+    .eq('landlord_id',userId);
+
+  if(error) throw error;
+}
+
+function fillProperties(selectId) {
+  const select = $(selectId);
+  select.replaceChildren();
+
+  for(const p of properties) {
+    const option = document.createElement('option');
+    option.value = p.id;
+    option.textContent = p.name;
+    select.append(option);
+  }
+}
+
+async function loadProperties() {
+  properties = await query('properties');
+
+  const area = $('properties');
+  area.replaceChildren();
+
+  for(const p of properties) {
+    const box = node('div',undefined,'item');
+    box.append(
+      node('h3',p.name),
+      node('p',`${p.address}, ${p.city}, ${p.state}`),
+      node('p',`Rent: $${Number(p.monthly_rent).toFixed(2)}`)
+    );
+
+    box.append(action('Edit',()=>{
+      $('propertyId').value=p.id;
+      $('propertyName').value=p.name;
+      $('propertyAddress').value=p.address;
+      $('propertyCity').value=p.city;
+      $('propertyState').value=p.state;
+      $('propertyRent').value=p.monthly_rent;
+      $('propertyType').value=p.property_type;
+      $('propertyForm').scrollIntoView();
+    }));
+
+    box.append(action('Delete',async()=>{
+      if(!confirm('Delete this property?')) return;
+      try {
+        await remove('properties',p.id);
+        await loadProperties();
+        notify('Property deleted.');
+      } catch(e) { notify(e.message); }
+    },true));
+
+    area.append(box);
+  }
+
+  if(!properties.length)
+    area.textContent='No properties yet.';
+
+  fillProperties('leaseProperty');
+  fillProperties('paymentProperty');
+}
+
+$('propertyForm').onsubmit=async e=>{
+  e.preventDefault();
+
+  const id=$('propertyId').value || null;
+
+  const record={
+    name:$('propertyName').value.trim(),
+    address:$('propertyAddress').value.trim(),
+    city:$('propertyCity').value.trim(),
+    state:$('propertyState').value,
+    monthly_rent:Number($('propertyRent').value),
+    property_type:$('propertyType').value
+  };
+
+  try {
+    await save('properties',record,id);
+    $('propertyForm').reset();
+    $('propertyId').value='';
+    await loadProperties();
+    notify('Property saved.');
+  } catch(err) { notify(err.message); }
+};
+
+$('clearProperty').onclick=()=>{
+  $('propertyForm').reset();
+  $('propertyId').value='';
+};
+
+async function loadApplications() {
+  const area=$('applications');
+  area.replaceChildren();
+
+  const data=await query('applications');
+
+  for(const a of data) {
+    const box=node('div',undefined,'item');
+
+    box.append(
+      node('h3',a.applicant_name || 'Applicant'),
+      node('p','Status: '+a.status)
+    );
+
+    for(const [label,status] of [
+      ['Approve','approved'],
+      ['Reject','rejected'],
+      ['Pending','pending']
+    ]) {
+      box.append(action(label,async()=>{
+        try {
+          await save('applications',{status},a.id);
+          await loadApplications();
+          notify('Application updated.');
+        } catch(e) { notify(e.message); }
+      },status==='rejected'));
+    }
+
+    area.append(box);
+  }
+
+  if(!data.length)
+    area.textContent='No applications yet.';
+}
+
+$('leaseForm').onsubmit=async e=>{
+  e.preventDefault();
+
+  try {
+    await save('lease_drafts',{
+      property_id:$('leaseProperty').value,
+      tenant_name:$('leaseTenant').value.trim(),
+      state:$('leaseState').value,
+      custom_terms:$('leaseTerms').value,
+      status:'draft'
+    });
+
+    $('leaseForm').reset();
+    await loadLeases();
+    notify('Lease draft saved.');
+  } catch(err) { notify(err.message); }
+};
+
+async function loadLeases() {
+  const area=$('leases');
+  area.replaceChildren();
+
+  const data=await query('lease_drafts');
+
+  for(const lease of data) {
+    const box=node('div',undefined,'item');
+
+    box.append(
+      node('h3',lease.tenant_name),
+      node('p','State: '+lease.state),
+      node('p','Status: '+lease.status),
+      node('p',lease.custom_terms)
+    );
+
+    area.append(box);
+  }
+
+  if(!data.length)
+    area.textContent='No lease drafts yet.';
+}
+
+$('paymentForm').onsubmit=async e=>{
+  e.preventDefault();
+
+  try {
+    await save('payment_settings',{
+      property_id:$('paymentProperty').value,
+      method:$('paymentMethod').value,
+      instructions:$('paymentInstructions').value
+    });
+
+    $('paymentForm').reset();
+    await loadPayments();
+    notify('Payment instructions saved.');
+  } catch(err) { notify(err.message); }
+};
+
+async function loadPayments() {
+  const area=$('paymentList');
+  area.replaceChildren();
+
+  const data=await query('payment_settings');
+
+  for(const payment of data) {
+    const box=node('div',undefined,'item');
+
+    box.append(
+      node('h3',payment.method),
+      node('p',payment.instructions)
+    );
+
+    box.append(action('Delete',async()=>{
+      if(!confirm('Delete these instructions?')) return;
+      try {
+        await remove('payment_settings',payment.id);
+        await loadPayments();
+      } catch(e) { notify(e.message); }
+    },true));
+
+    area.append(box);
+  }
+}
+
+$('logout').onclick=async()=>{
+  await supabase.auth.signOut();
+  location.href='index.html';
+};
+
+async function initialize() {
+  try {
+    const {data:{user},error}=await supabase.auth.getUser();
+
+    if(error || !user) {
+      notify('Please sign in first.');
+      return;
+    }
+
+    userId=user.id;
+
+    const {data:profile,error:profileError}=await supabase
+      .from('landlords')
+      .select('full_name,status')
+      .eq('id',userId)
+      .maybeSingle();
+
+    if(profileError) throw profileError;
+
+    if(!profile || profile.status!=='approved') {
+      notify('Your landlord account must be approved first.');
+      return;
+    }
+
+    $('landlordName').textContent=
+      profile.full_name || 'Landlord';
+
+    $('dashboard').hidden=false;
+
+    await Promise.all([
+      loadProperties(),
+      loadApplications(),
+      loadLeases(),
+      loadPayments()
+    ]);
+
+    notify('Dashboard loaded.');
+  } catch(err) {
+    notify('Unable to load dashboard: '+err.message);
+  }
+}
+
+initialize();
+</script>
+</body>
+</html>
+
