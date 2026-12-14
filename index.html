@@ -120,6 +120,8 @@ footer {
 #status {
   font-weight: 600;
 }
+[hidden] { display: none !important; }
+button:disabled { opacity: .65; }
 </style>
 </head>
 
@@ -131,6 +133,7 @@ footer {
     <a href="#features">Features</a>
     <a href="#pricing">Pricing</a>
     <a href="#start">Get started</a>
+    <a href="#login">Landlord sign in</a>
   </nav>
 </header>
 
@@ -211,6 +214,21 @@ footer {
 
 </section>
 
+<section id="login" class="card">
+  <h2>Landlord sign in</h2>
+  <form id="login-form">
+    <label>Email address
+      <input id="login-email" type="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input id="login-password" type="password" autocomplete="current-password" required>
+    </label>
+    <button id="sign-in" type="submit">Sign in</button>
+  </form>
+  <p id="account-status" role="status" aria-live="polite"></p>
+  <button id="sign-out" type="button" hidden>Sign out</button>
+</section>
+
 <section id="start" class="card">
 
   <h2>Join RentBoss1</h2>
@@ -243,7 +261,7 @@ footer {
 
   <small>
     Prototype only: registration is not transmitted
-    or stored. Live accounts, payments, screening
+    or stored. Payments, screening
     and listing integrations are not connected yet.
   </small>
 
@@ -263,7 +281,79 @@ document.getElementById('signup')
   document.getElementById('status').textContent =
   'Registration preview successful. No information has been submitted.';
 });
+const loginForm = document.getElementById('login-form');
+const loginButton = document.getElementById('sign-in');
+const logoutButton = document.getElementById('sign-out');
+const accountStatus = document.getElementById('account-status');
+let client;
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (loginButton.disabled) return;
+  loginButton.disabled = true;
+  accountStatus.textContent = 'Signing in…';
+  const passwordField = document.getElementById('login-password');
+
+  try {
+    if (!client) {
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.120.0');
+      client = createClient(
+        'https://vuhavhknmgyiyqfakfyj.supabase.co',
+        'sb_publishable_99YOp4ZJQDWoog8vJt-Fmw_KUchzs31',
+        { auth: { persistSession: false, detectSessionInUrl: false } }
+      );
+    }
+    const { data, error } = await client.auth.signInWithPassword({
+      email: document.getElementById('login-email').value.trim(),
+      password: passwordField.value
+    });
+    if (error) {
+      accountStatus.textContent = error.message;
+      return;
+    }
+    passwordField.value = '';
+    loginForm.hidden = true;
+    logoutButton.hidden = false;
+    logoutButton.disabled = true;
+    const profile = await client.from('landlords').select('full_name,status')
+      .eq('id', data.user.id).maybeSingle();
+    if (profile.error) {
+      accountStatus.textContent = 'Signed in. Your landlord profile could not be loaded.';
+    } else if (!profile.data) {
+      accountStatus.textContent = 'Signed in. Your landlord profile has not been set up yet.';
+    } else {
+      const name = profile.data.full_name || 'landlord';
+      accountStatus.textContent = 'Welcome, ' + name + '. Account status: ' +
+        (profile.data.status || 'unavailable') + '.';
+    }
+  } catch {
+    accountStatus.textContent = loginForm.hidden
+      ? 'Signed in. Your landlord profile could not be loaded.'
+      : 'Unable to reach the sign-in service. Please try again.';
+  } finally {
+    loginButton.disabled = false;
+    logoutButton.disabled = false;
+  }
+});
+
+logoutButton.addEventListener('click', async () => {
+  logoutButton.disabled = true;
+  try {
+    const { error } = await client.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    loginForm.reset();
+    loginForm.hidden = false;
+    logoutButton.hidden = true;
+    accountStatus.textContent = 'Signed out.';
+    document.getElementById('login-email').focus();
+  } catch {
+    accountStatus.textContent = 'Sign-out failed. Please try again.';
+  } finally {
+    logoutButton.disabled = false;
+  }
+});
 </script>
 
 </body>
 </html>
+
