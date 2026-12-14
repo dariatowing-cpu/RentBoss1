@@ -1,1 +1,302 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBoss1 | Login</title>
+
+<link rel="stylesheet" href="styles.css">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f4f7fa;
+  color: #172b40;
+}
+
+header {
+  background: #075d55;
+  color: white;
+  padding: 22px;
+  text-align: center;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.login-box {
+  max-width: 440px;
+  margin: 45px auto;
+  background: white;
+  padding: 30px;
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #00000015;
+}
+
+h1 {
+  text-align: center;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+  margin-top: 15px;
+}
+
+input, select {
+  width: 100%;
+  padding: 13px;
+  margin-top: 8px;
+  border: 1px solid #ccd5dd;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 20px;
+  background: #075d55;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.links {
+  text-align: center;
+  margin-top: 25px;
+}
+
+a {
+  color: #075d55;
+}
+
+#notice {
+  margin-top: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  text-align: center;
+  color: #64748b;
+  padding: 25px;
+}
+
+@media(max-width: 480px) {
+  .login-box {
+    margin: 20px 12px;
+    padding: 22px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>RentBoss1</header>
+
+<div class="login-box">
+
+<h1>Welcome Back</h1>
+
+<p style="text-align:center">
+  Sign in to your RentBoss1 account.
+</p>
+
+<form id="loginForm">
+
+<label for="role">Account type</label>
+
+<select id="role" required>
+  <option value="landlord">Landlord</option>
+  <option value="tenant">Tenant</option>
+  <option value="admin">Administrator</option>
+</select>
+
+<label for="email">Email address</label>
+
+<input
+  id="email"
+  type="email"
+  placeholder="Enter your email"
+  autocomplete="email"
+  required
+>
+
+<label for="password">Password</label>
+
+<input
+  id="password"
+  type="password"
+  placeholder="Enter your password"
+  autocomplete="current-password"
+  required
+>
+
+<label style="font-weight:normal">
+  <input
+    type="checkbox"
+    id="showPassword"
+    style="width:auto"
+  >
+  Show password
+</label>
+
+<button id="loginButton" type="submit">
+  Sign In
+</button>
+
+</form>
+
+<div id="notice" role="status" aria-live="polite"></div>
+
+<div class="links">
+  <a href="index.html">Return to Home</a>
+</div>
+
+</div>
+
+<footer>
+  RentBoss1 &copy; 2026. All rights reserved.
+</footer>
+
+<script type="module">
+
+import { db, $, say } from './config.js';
+
+$('showPassword').addEventListener('change', () => {
+  $('password').type =
+    $('showPassword').checked ? 'text' : 'password';
+});
+
+$('loginForm').addEventListener('submit', async event => {
+
+  event.preventDefault();
+
+  const button = $('loginButton');
+
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  const role = $('role').value;
+
+  button.disabled = true;
+  button.textContent = 'Signing in...';
+
+  say('Connecting securely...');
+
+  try {
+
+    const supabase = await db();
+
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data.user || !data.session) {
+      throw new Error('Unable to establish a session.');
+    }
+
+    const user = data.user;
+
+    if (role === 'admin') {
+
+      const { data: admin, error: adminError } =
+        await supabase
+          .from('admin_users')
+          .select('user_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      if (adminError || !admin) {
+
+        await supabase.auth.signOut();
+
+        throw new Error(
+          'Administrator access could not be verified.'
+        );
+
+      }
+
+      window.location.replace('admin.html');
+      return;
+
+    }
+
+    if (role === 'landlord') {
+
+      const { data: landlord, error: landlordError } =
+        await supabase
+          .from('landlords')
+          .select('id, status')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      if (landlordError || !landlord) {
+
+        await supabase.auth.signOut();
+
+        throw new Error(
+          'Landlord account could not be verified.'
+        );
+
+      }
+
+      if (landlord.status !== 'approved') {
+
+        await supabase.auth.signOut();
+
+        throw new Error(
+          'Your landlord account is awaiting approval or is inactive.'
+        );
+
+      }
+
+      window.location.replace('landlord.html');
+      return;
+
+    }
+
+    if (role === 'tenant') {
+
+      window.location.replace('tenant.html');
+      return;
+
+    }
+
+  } catch (error) {
+
+    say(error.message || 'Unable to sign in.', true);
+
+  } finally {
+
+    button.disabled = false;
+    button.textContent = 'Sign In';
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
+
