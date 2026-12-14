@@ -1,1 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RentBoss1 | Smarter property management</title>
 
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 16px/1.6 system-ui,sans-serif;
+  color: #172b40;
+  background: #f5f8fc;
+}
+
+header, main, footer {
+  max-width: 1120px;
+  margin: auto;
+  padding: 24px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+a {
+  color: inherit;
+}
+
+nav a {
+  margin: 0 10px;
+}
+
+.brand {
+  font-size: 26px;
+  font-weight: 850;
+  color: #075d55;
+}
+
+.hero {
+  background: #103b40;
+  color: white;
+  padding: 60px 32px;
+  border-radius: 24px;
+}
+
+h1 {
+  font-size: clamp(36px,6vw,64px);
+  line-height: 1.08;
+  margin: 16px 0;
+}
+
+h2 {
+  font-size: 30px;
+}
+
+.btn, button {
+  display: inline-block;
+  background: #08796b;
+  color: white;
+  padding: 13px 22px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hero .btn {
+  background: #c4f5b7;
+  color: #123c36;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(230px,1fr));
+  gap: 16px;
+}
+
+.card {
+  background: white;
+  padding: 24px;
+  border: 1px solid #dce5eb;
+  border-radius: 16px;
+}
+
+section {
+  margin: 36px 0;
+}
+
+label {
+  display: block;
+  margin: 10px 0;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #aebcc8;
+  border-radius: 8px;
+  font: inherit;
+}
+
+small {
+  color: #526578;
+}
+
+footer {
+  border-top: 1px solid #dce5eb;
+}
+
+#status {
+  font-weight: 600;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="brand">RentBoss1</div>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#start">Get started</a>
+  </nav>
+</header>
+
+<main>
+
+<div class="hero">
+  <strong>Built for independent landlords</strong>
+
+  <h1>
+    Manage your rentals.<br>
+    Keep more of your income.
+  </h1>
+
+  <p>
+    One place for rental listings, applications,
+    screening and property management.
+  </p>
+
+  <a class="btn" href="#start">
+    Get your first month free
+  </a>
+</div>
+
+<section id="features">
+
+  <h2>Everything you need to manage rentals</h2>
+
+  <div class="grid">
+
+    <article class="card">
+      <h3>Rental listings</h3>
+      <p>
+        Create property listings and prepare them
+        for distribution to supported rental websites.
+      </p>
+    </article>
+
+    <article class="card">
+      <h3>Tenant applications</h3>
+      <p>
+        Organize applications and prospective tenants.
+      </p>
+    </article>
+
+    <article class="card">
+      <h3>Tenant screening</h3>
+      <p>
+        Planned integration with authorized screening
+        providers, subject to consent and applicable law.
+      </p>
+    </article>
+
+    <article class="card">
+      <h3>Rent management</h3>
+      <p>
+        Track rent, leases, maintenance and tenant
+        communications in one place.
+      </p>
+    </article>
+
+  </div>
+</section>
+
+<section id="pricing" class="card">
+
+  <h2>Your first month free</h2>
+
+  <p>
+    Our goal is to offer landlord subscriptions
+    at half the price of comparable TurboTenant plans.
+    Final pricing and terms will be announced
+    before launch.
+  </p>
+
+  <a class="btn" href="#start">
+    Register interest
+  </a>
+
+</section>
+
+<section id="start" class="card">
+
+  <h2>Join RentBoss1</h2>
+
+  <p>Preview our landlord registration form.</p>
+
+  <form id="signup">
+
+    <label>
+      Full name
+      <input name="name" autocomplete="name" required>
+    </label>
+
+    <label>
+      Email address
+      <input name="email" type="email"
+      autocomplete="email" required>
+    </label>
+
+    <label>
+      Number of rental units
+      <input name="units" type="number" min="1" required>
+    </label>
+
+    <button>Preview registration</button>
+
+  </form>
+
+  <p id="status" role="status"></p>
+
+  <small>
+    Prototype only: registration is not transmitted
+    or stored. Live accounts, payments, screening
+    and listing integrations are not connected yet.
+  </small>
+
+</section>
+
+</main>
+
+<footer>
+  © 2026 RentBoss1 · Website preview
+</footer>
+
+<script>
+document.getElementById('signup')
+.addEventListener('submit', function(e) {
+  e.preventDefault();
+
+  document.getElementById('status').textContent =
+  'Registration preview successful. No information has been submitted.';
+});
+</script>
+
+</body>
+</html>
