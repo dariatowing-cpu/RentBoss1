@@ -1,1 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBoss1 | Tenant Portal</title>
+
+<link rel="stylesheet" href="styles.css">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f4f7fa;
+  color: #172b40;
+}
+
+header {
+  background: #075d55;
+  color: white;
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+main {
+  max-width: 1000px;
+  margin: auto;
+  padding: 20px;
+}
+
+.panel {
+  background: white;
+  padding: 24px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px #00000012;
+}
+
+.menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+button {
+  background: #075d55;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 13px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+button:hover {
+  background: #064940;
+}
+
+input, select, textarea {
+  width: 100%;
+  padding: 12px;
+  margin: 8px 0 16px;
+  border: 1px solid #ccd5dd;
+  border-radius: 7px;
+  font-size: 16px;
+}
+
+label {
+  font-weight: bold;
+}
+
+textarea {
+  min-height: 100px;
+}
+
+.hidden {
+  display: none;
+}
+
+.notice {
+  background: #edf5ff;
+  padding: 15px;
+  border-radius: 8px;
+}
+
+footer {
+  text-align: center;
+  padding: 25px;
+  color: #64748b;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <strong>RentBoss1</strong>
+  <a href="index.html" style="color:white">Home</a>
+</header>
+
+<main>
+
+<h1>Tenant Portal</h1>
+<p>Manage your rental applications, leases and payments.</p>
+
+<div class="menu">
+
+  <button onclick="showSection('dashboard')">
+    Dashboard
+  </button>
+
+  <button onclick="showSection('application')">
+    Rental Application
+  </button>
+
+  <button onclick="showSection('screening')">
+    Background Check
+  </button>
+
+  <button onclick="showSection('leases')">
+    My Lease
+  </button>
+
+  <button onclick="showSection('payments')">
+    Pay Rent
+  </button>
+
+  <button onclick="showSection('maintenance')">
+    Maintenance
+  </button>
+
+  <button onclick="showSection('messages')">
+    Messages
+  </button>
+
+</div>
+
+<section id="dashboard" class="panel">
+
+<h2>Welcome to RentBoss1</h2>
+
+<p>Manage your rental experience from one convenient location.</p>
+
+<div class="notice">
+  Application status: Not available
+</div>
+
+<p>Lease status: Not available</p>
+<p>Rent balance: Not available</p>
+
+</section>
+
+<section id="application" class="panel hidden">
+
+<h2>Rental Application</h2>
+
+<form id="applicationForm">
+
+<label>Property reference</label>
+<input name="property_reference" required>
+
+<label>Full legal name</label>
+<input name="full_name" autocomplete="name" required>
+
+<label>Email address</label>
+<input type="email" name="email" required>
+
+<label>Phone number</label>
+<input type="tel" name="phone" required>
+
+<label>Current address</label>
+<input name="current_address" required>
+
+<label>Employer</label>
+<input name="employer">
+
+<label>Monthly gross income ($)</label>
+<input type="number" name="monthly_income" min="0">
+
+<label>Number of occupants</label>
+<input type="number" name="occupants" min="1" required>
+
+<label>Preferred move-in date</label>
+<input type="date" name="move_in_date" required>
+
+<label>Pets</label>
+<select name="pets">
+  <option value="no">No</option>
+  <option value="yes">Yes</option>
+</select>
+
+<label>Additional information</label>
+<textarea name="notes"></textarea>
+
+<button type="submit">Submit Application</button>
+
+</form>
+
+</section>
+
+<section id="screening" class="panel hidden">
+
+<h2>Background Check</h2>
+
+<p>Tenant screening services may include:</p>
+
+<ul>
+  <li>Credit history</li>
+  <li>Rental history</li>
+  <li>Permitted criminal record screening</li>
+  <li>Identity verification</li>
+</ul>
+
+<div class="notice">
+  Screening requires a connected screening provider,
+  applicable disclosures and tenant authorization.
+</div>
+
+<p>Screening price: Not yet configured.</p>
+
+<button onclick="unavailable('Background screening')">
+  Request Background Check
+</button>
+
+</section>
+
+<section id="leases" class="panel hidden">
+
+<h2>My Lease Agreement</h2>
+
+<p>Your landlord's lease agreement will appear here once available.</p>
+
+<button onclick="unavailable('Lease retrieval')">
+  View Lease
+</button>
+
+<button onclick="unavailable('Electronic signature')">
+  Sign Lease
+</button>
+
+<button onclick="unavailable('Lease download')">
+  Download Lease
+</button>
+
+</section>
+
+<section id="payments" class="panel hidden">
+
+<h2>Rent Payments</h2>
+
+<p>Outstanding balance: Not available</p>
+
+<form id="paymentForm">
+
+<label>Payment amount ($)</label>
+<input type="number" min="0.01" step="0.01" required>
+
+<label>Payment method</label>
+
+<select required>
+  <option value="">Select payment method</option>
+  <option>Credit or Debit Card</option>
+  <option>ACH Bank Transfer</option>
+  <option>Zelle</option>
+  <option>Venmo</option>
+  <option>PayPal</option>
+  <option>Cash</option>
+  <option>Check</option>
+</select>
+
+<button type="submit">Continue to Payment</button>
+
+</form>
+
+<p>Available payment methods will depend on your landlord's settings.</p>
+
+</section>
+
+<section id="maintenance" class="panel hidden">
+
+<h2>Maintenance Request</h2>
+
+<form id="maintenanceForm">
+
+<label>Property address</label>
+<input required>
+
+<label>Issue category</label>
+
+<select required>
+  <option>Plumbing</option>
+  <option>Electrical</option>
+  <option>Heating</option>
+  <option>Air Conditioning</option>
+  <option>Appliances</option>
+  <option>Other</option>
+</select>
+
+<label>Priority</label>
+
+<select>
+  <option>Normal</option>
+  <option>Urgent</option>
+</select>
+
+<label>Describe the problem</label>
+<textarea required></textarea>
+
+<button type="submit">
+  Submit Maintenance Request
+</button>
+
+</form>
+
+<p>For immediate threats to life or safety, call 911. Do not rely on this portal for emergencies.</p>
+
+</section>
+
+<section id="messages" class="panel hidden">
+
+<h2>Contact Your Landlord</h2>
+
+<form id="messageForm">
+
+<label>Subject</label>
+<input required>
+
+<label>Message</label>
+<textarea required></textarea>
+
+<button type="submit">Send Message</button>
+
+</form>
+
+</section>
+
+</main>
+
+<footer>
+  RentBoss1 &copy; 2026. All rights reserved.
+</footer>
+
+<script>
+
+function showSection(id) {
+  document.querySelectorAll("main section").forEach(section => {
+    section.classList.add("hidden");
+  });
+
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function unavailable(feature) {
+  alert(feature + " is not connected yet. No information has been submitted.");
+}
+
+const forms = {
+  applicationForm: "Rental application",
+  paymentForm: "Rent payment",
+  maintenanceForm: "Maintenance request",
+  messageForm: "Messaging"
+};
+
+Object.entries(forms).forEach(([id, feature]) => {
+  document.getElementById(id).addEventListener("submit", function(event) {
+    event.preventDefault();
+    unavailable(feature);
+  });
+});
+
+</script>
+
+</body>
+</html>
 
