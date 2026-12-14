@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RentBoss1 | Smarter property management</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBoss1 | Property Management</title>
 
 <style>
 * {
@@ -12,9 +13,10 @@
 
 body {
   margin: 0;
-  font: 16px/1.6 system-ui,sans-serif;
-  color: #172b40;
+  font-family: Arial, sans-serif;
   background: #f5f8fc;
+  color: #172b40;
+  line-height: 1.6;
 }
 
 header, main, footer {
@@ -30,18 +32,17 @@ header {
   flex-wrap: wrap;
 }
 
-a {
-  color: inherit;
+.brand {
+  font-size: 30px;
+  font-weight: bold;
+  color: #075d55;
 }
 
 nav a {
-  margin: 0 10px;
-}
-
-.brand {
-  font-size: 26px;
-  font-weight: 850;
+  margin: 8px;
   color: #075d55;
+  text-decoration: none;
+  font-weight: bold;
 }
 
 .hero {
@@ -52,24 +53,23 @@ nav a {
 }
 
 h1 {
-  font-size: clamp(36px,6vw,64px);
-  line-height: 1.08;
-  margin: 16px 0;
+  font-size: clamp(36px, 6vw, 64px);
+  line-height: 1.1;
 }
 
 h2 {
-  font-size: 30px;
+  font-size: 28px;
 }
 
-.btn, button {
+button, .btn {
   display: inline-block;
   background: #08796b;
   color: white;
   padding: 13px 22px;
-  border: 0;
+  border: none;
   border-radius: 9px;
-  font: inherit;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: bold;
   text-decoration: none;
   cursor: pointer;
 }
@@ -79,9 +79,15 @@ h2 {
   color: #123c36;
 }
 
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(230px,1fr));
+  grid-template-columns:
+    repeat(auto-fit, minmax(230px, 1fr));
   gap: 16px;
 }
 
@@ -98,15 +104,17 @@ section {
 
 label {
   display: block;
-  margin: 10px 0;
+  margin: 12px 0;
 }
 
 input {
+  display: block;
   width: 100%;
-  padding: 12px;
+  padding: 13px;
+  margin-top: 5px;
   border: 1px solid #aebcc8;
   border-radius: 8px;
-  font: inherit;
+  font-size: 16px;
 }
 
 small {
@@ -114,14 +122,18 @@ small {
 }
 
 footer {
+  text-align: center;
   border-top: 1px solid #dce5eb;
 }
 
-#status {
-  font-weight: 600;
+#account-status, #status {
+  font-weight: bold;
+  overflow-wrap: anywhere;
 }
-[hidden] { display: none !important; }
-button:disabled { opacity: .65; }
+
+[hidden] {
+  display: none !important;
+}
 </style>
 </head>
 
@@ -129,17 +141,19 @@ button:disabled { opacity: .65; }
 
 <header>
   <div class="brand">RentBoss1</div>
+
   <nav>
     <a href="#features">Features</a>
     <a href="#pricing">Pricing</a>
-    <a href="#start">Get started</a>
-    <a href="#login">Landlord sign in</a>
+    <a href="#start">Register</a>
+    <a href="#login">Landlord Login</a>
   </nav>
 </header>
 
 <main>
 
-<div class="hero">
+<section class="hero">
+
   <strong>Built for independent landlords</strong>
 
   <h1>
@@ -148,14 +162,15 @@ button:disabled { opacity: .65; }
   </h1>
 
   <p>
-    One place for rental listings, applications,
-    screening and property management.
+    One place for rental listings, tenant
+    applications, screening and property management.
   </p>
 
   <a class="btn" href="#start">
     Get your first month free
   </a>
-</div>
+
+</section>
 
 <section id="features">
 
@@ -164,105 +179,143 @@ button:disabled { opacity: .65; }
   <div class="grid">
 
     <article class="card">
-      <h3>Rental listings</h3>
+      <h3>Rental Listings</h3>
       <p>
-        Create property listings and prepare them
-        for distribution to supported rental websites.
+        Create and manage apartments, houses,
+        studios and rooms for rent.
       </p>
     </article>
 
     <article class="card">
-      <h3>Tenant applications</h3>
+      <h3>Tenant Applications</h3>
       <p>
-        Organize applications and prospective tenants.
+        Organize rental applications and
+        prospective tenants.
       </p>
     </article>
 
     <article class="card">
-      <h3>Tenant screening</h3>
+      <h3>Tenant Screening</h3>
       <p>
-        Planned integration with authorized screening
-        providers, subject to consent and applicable law.
+        Planned background and credit screening
+        through authorized providers.
       </p>
     </article>
 
     <article class="card">
-      <h3>Rent management</h3>
+      <h3>Rent Management</h3>
       <p>
-        Track rent, leases, maintenance and tenant
-        communications in one place.
+        Manage rent payments, leases,
+        maintenance and tenant communications.
       </p>
     </article>
 
   </div>
+
 </section>
 
 <section id="pricing" class="card">
 
-  <h2>Your first month free</h2>
+  <h2>Your First Month Free</h2>
 
   <p>
     Our goal is to offer landlord subscriptions
-    at half the price of comparable TurboTenant plans.
-    Final pricing and terms will be announced
-    before launch.
+    at half the price of comparable TurboTenant
+    plans. Final pricing and terms will be
+    announced before launch.
   </p>
 
   <a class="btn" href="#start">
-    Register interest
+    Get Started
   </a>
 
 </section>
 
 <section id="login" class="card">
-  <h2>Landlord sign in</h2>
+
+  <h2>Landlord Login</h2>
+
   <form id="login-form">
-    <label>Email address
-      <input id="login-email" type="email" autocomplete="username" required>
+
+    <label>
+      Email Address
+      <input
+        id="login-email"
+        type="email"
+        autocomplete="username"
+        required>
     </label>
-    <label>Password
-      <input id="login-password" type="password" autocomplete="current-password" required>
+
+    <label>
+      Password
+      <input
+        id="login-password"
+        type="password"
+        autocomplete="current-password"
+        required>
     </label>
-    <button id="sign-in" type="submit">Sign in</button>
+
+    <button id="sign-in" type="submit">
+      Sign In
+    </button>
+
   </form>
-  <p id="account-status" role="status" aria-live="polite"></p>
-  <button id="sign-out" type="button" hidden>Sign out</button>
+
+  <p id="account-status"
+     role="status"
+     aria-live="polite"></p>
+
+  <button id="sign-out" type="button" hidden>
+    Sign Out
+  </button>
+
 </section>
 
 <section id="start" class="card">
 
-  <h2>Join RentBoss1</h2>
-
-  <p>Preview our landlord registration form.</p>
+  <h2>Register as a Landlord</h2>
 
   <form id="signup">
 
     <label>
-      Full name
-      <input name="name" autocomplete="name" required>
+      Full Name
+      <input
+        name="name"
+        autocomplete="name"
+        required>
     </label>
 
     <label>
-      Email address
-      <input name="email" type="email"
-      autocomplete="email" required>
+      Email Address
+      <input
+        name="email"
+        type="email"
+        autocomplete="email"
+        required>
     </label>
 
     <label>
-      Number of rental units
-      <input name="units" type="number" min="1" required>
+      Number of Rental Units
+      <input
+        name="units"
+        type="number"
+        min="1"
+        required>
     </label>
 
-    <button>Preview registration</button>
+    <button type="submit">
+      Preview Registration
+    </button>
 
   </form>
 
   <p id="status" role="status"></p>
 
   <small>
-    Prototype only: registration is not transmitted
-    or stored. Payments, screening
-    and listing integrations are not connected yet.
+    Registration is currently a preview.
+    Information is not submitted or stored.
+    Payments and screening integrations
+    are not yet connected.
   </small>
 
 </section>
@@ -270,90 +323,220 @@ button:disabled { opacity: .65; }
 </main>
 
 <footer>
-  © 2026 RentBoss1 · Website preview
+  © 2026 RentBoss1. All rights reserved.
 </footer>
 
 <script>
+
+const SUPABASE_URL =
+  'https://vuhavhknmgyiyqfakfyj.supabase.co';
+
+const SUPABASE_KEY =
+  'sb_publishable_cRaWAwV8Eaajv5ffWCt8Xg_Kb-U_aZ3';
+
+let client = null;
+
+async function getClient() {
+
+  if (!client) {
+
+    const { createClient } = await import(
+      'https://esm.sh/@supabase/supabase-js@2.120.0'
+    );
+
+    client = createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY,
+      {
+        auth: {
+          persistSession: false,
+          detectSessionInUrl: false
+        }
+      }
+    );
+
+  }
+
+  return client;
+
+}
+
+const loginForm =
+  document.getElementById('login-form');
+
+const loginButton =
+  document.getElementById('sign-in');
+
+const logoutButton =
+  document.getElementById('sign-out');
+
+const accountStatus =
+  document.getElementById('account-status');
+
+const passwordField =
+  document.getElementById('login-password');
+
 document.getElementById('signup')
-.addEventListener('submit', function(e) {
-  e.preventDefault();
+.addEventListener('submit', function(event) {
+
+  event.preventDefault();
 
   document.getElementById('status').textContent =
-  'Registration preview successful. No information has been submitted.';
-});
-const loginForm = document.getElementById('login-form');
-const loginButton = document.getElementById('sign-in');
-const logoutButton = document.getElementById('sign-out');
-const accountStatus = document.getElementById('account-status');
-let client;
+    'Registration preview successful. No information has been submitted.';
 
-loginForm.addEventListener('submit', async (event) => {
+});
+
+loginForm.addEventListener('submit', async function(event) {
+
   event.preventDefault();
+
   if (loginButton.disabled) return;
+
   loginButton.disabled = true;
-  accountStatus.textContent = 'Signing in…';
-  const passwordField = document.getElementById('login-password');
+
+  accountStatus.textContent = 'Signing in...';
 
   try {
-    if (!client) {
-      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.120.0');
-      client = createClient(
-        'https://vuhavhknmgyiyqfakfyj.supabase.co',
-        'sb_publishable_99YOp4ZJQDWoog8vJt-Fmw_KUchzs31',
-        { auth: { persistSession: false, detectSessionInUrl: false } }
-      );
-    }
-    const { data, error } = await client.auth.signInWithPassword({
-      email: document.getElementById('login-email').value.trim(),
-      password: passwordField.value
-    });
+
+    const supabase = await getClient();
+
+    const email =
+      document.getElementById('login-email')
+      .value.trim();
+
+    const password = passwordField.value;
+
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
+        email: email,
+        password: password
+      });
+
     if (error) {
-      accountStatus.textContent = error.message;
+
+      accountStatus.textContent =
+        'Login failed: ' + error.message;
+
       return;
+
     }
+
     passwordField.value = '';
+
     loginForm.hidden = true;
+
     logoutButton.hidden = false;
+
     logoutButton.disabled = true;
-    const profile = await client.from('landlords').select('full_name,status')
-      .eq('id', data.user.id).maybeSingle();
+
+    const profile = await supabase
+      .from('landlords')
+      .select('full_name,status')
+      .eq('id', data.user.id)
+      .maybeSingle();
+
     if (profile.error) {
-      accountStatus.textContent = 'Signed in. Your landlord profile could not be loaded.';
-    } else if (!profile.data) {
-      accountStatus.textContent = 'Signed in. Your landlord profile has not been set up yet.';
-    } else {
-      const name = profile.data.full_name || 'landlord';
-      accountStatus.textContent = 'Welcome, ' + name + '. Account status: ' +
-        (profile.data.status || 'unavailable') + '.';
+
+      accountStatus.textContent =
+        'Login successful. Unable to load landlord profile.';
+
+      return;
+
     }
-  } catch {
+
+    if (!profile.data) {
+
+      accountStatus.textContent =
+        'Login successful. Landlord profile is missing.';
+
+      return;
+
+    }
+
+    const name =
+      profile.data.full_name || 'Landlord';
+
+    const status =
+      profile.data.status || 'unavailable';
+
+    if (status === 'approved') {
+
+      accountStatus.textContent =
+        'Welcome, ' + name +
+        '! Your landlord account is approved.';
+
+    } else if (status === 'pending') {
+
+      accountStatus.textContent =
+        'Welcome, ' + name +
+        '. Your account is awaiting approval.';
+
+    } else {
+
+      accountStatus.textContent =
+        'Welcome, ' + name +
+        '. Account status: ' + status;
+
+    }
+
+  } catch (error) {
+
+    console.error(error);
+
     accountStatus.textContent = loginForm.hidden
-      ? 'Signed in. Your landlord profile could not be loaded.'
-      : 'Unable to reach the sign-in service. Please try again.';
+      ? 'Signed in, but unable to load your profile.'
+      : 'Unable to connect to Supabase. Please try again.';
+
   } finally {
+
     loginButton.disabled = false;
+
     logoutButton.disabled = false;
+
   }
+
 });
 
-logoutButton.addEventListener('click', async () => {
+logoutButton.addEventListener('click', async function() {
+
   logoutButton.disabled = true;
+
   try {
-    const { error } = await client.auth.signOut({ scope: 'local' });
+
+    const supabase = await getClient();
+
+    const { error } =
+      await supabase.auth.signOut({
+        scope: 'local'
+      });
+
     if (error) throw error;
+
     loginForm.reset();
+
     loginForm.hidden = false;
+
     logoutButton.hidden = true;
-    accountStatus.textContent = 'Signed out.';
+
+    accountStatus.textContent =
+      'You have successfully signed out.';
+
     document.getElementById('login-email').focus();
-  } catch {
-    accountStatus.textContent = 'Sign-out failed. Please try again.';
+
+  } catch (error) {
+
+    accountStatus.textContent =
+      'Sign-out failed. Please try again.';
+
   } finally {
+
     logoutButton.disabled = false;
+
   }
+
 });
+
 </script>
 
 </body>
 </html>
-
