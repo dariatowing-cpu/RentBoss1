@@ -1,1 +1,787 @@
-landlord
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RentBoss1 | Landlord Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
+header{background:#103b40;color:white;padding:20px}
+header a{color:white;margin-right:15px}
+main{max-width:1100px;margin:auto;padding:20px}
+.card{background:white;border:1px solid #dce5eb;border-radius:14px;padding:20px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:15px}
+label{display:block;margin:12px 0}
+input,select,textarea{display:block;width:100%;padding:11px;margin-top:5px;border:1px solid #aebcc8;border-radius:7px;font:inherit}
+input[type=checkbox]{display:inline;width:auto;margin-right:8px}
+textarea{resize:vertical}
+button{background:#08796b;color:white;border:0;border-radius:8px;padding:11px 16px;margin:5px 5px 5px 0;cursor:pointer;font:inherit}
+button:disabled{opacity:.5;cursor:not-allowed}
+.danger{background:#b32635}
+.secondary{background:#526578}
+.item{border:1px solid #dce5eb;padding:15px;border-radius:9px;margin:10px 0;overflow-wrap:anywhere}
+small,.muted{color:#526578}
+.notice{padding:12px;background:#eaf5f3;border-radius:8px;margin:12px 0;overflow-wrap:anywhere}
+.error{color:#a21a2c;background:#fff1f2}
+.details{display:grid;grid-template-columns:minmax(100px,155px) 1fr;gap:6px 12px}
+.details dt{font-weight:bold}
+.details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lease-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}
+details summary{cursor:pointer;font-weight:bold;padding:6px 0}
+nav a{display:inline-block;margin:4px 8px 4px 0}
+[hidden]{display:none!important}
+#printArea{display:none}
+@media print {
+  body{background:white;color:black}
+  body.printing header,body.printing main{display:none!important}
+  body.printing #printArea{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 Georgia,serif}
+}
+
+.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
+.property-media{margin-top:14px;border-top:1px solid #dce5eb;padding-top:8px}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px;margin:16px 0}
+.photo-slot{border:1px solid #dce5eb;border-radius:10px;padding:10px;min-width:0;overflow:hidden}
+.photo-slot img,.empty-photo{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:7px;background:#e9eef2}
+.empty-photo{display:grid;place-items:center;color:#526578;margin:8px 0}
+.photo-slot button{font-size:14px;padding:7px 10px}
+.photo-slot input[type=file]{padding:6px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>RentBoss1 Landlord Dashboard</h1>
+<a href="index.html">Home</a>
+<button type="button" id="logout">Sign Out</button>
+</header>
+<main>
+<div id="message" class="notice" role="status" aria-live="polite">Checking your account...</div>
+<div id="dashboard" hidden>
+<section class="card">
+<h2>Welcome, <span id="landlordName">Landlord</span></h2>
+<nav aria-label="Dashboard sections">
+<a href="#propertySection">Properties</a><a href="#applicationSection">Applications</a><a href="#leaseSection">Leases</a><a href="#screeningSection">Screening</a><a href="#paymentSection">Payments</a>
+</nav>
+<button type="button" id="refresh" class="secondary">Refresh dashboard</button>
+</section>
+
+<section class="card" id="propertySection">
+<h2>My Properties</h2>
+<div id="properties"></div>
+<h3>Add or Edit Property</h3>
+<form id="propertyForm">
+<input type="hidden" id="propertyId">
+<label>Property Name<input id="propertyName" required maxlength="120"></label>
+<label>Street Address<input id="propertyAddress" required maxlength="250"></label>
+<div class="grid">
+<label>Unit Number<input id="propertyUnit" maxlength="50"></label>
+<label>City<input id="propertyCity" required maxlength="120"></label>
+<label>State<select id="propertyState" required></select></label>
+<label>Monthly Rent ($)<input id="propertyRent" type="number" min="0" step=".01" required></label>
+<label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
+</div>
+<button type="submit">Save Property</button><button type="button" class="secondary" id="clearProperty">Clear</button>
+</form>
+</section>
+
+<section class="card" id="applicationSection">
+<h2>Tenant Applications</h2>
+<h3>Portal requests</h3><div id="inbox"></div>
+<h3>Rental applications</h3><div id="applications"></div>
+<small>Decisions are saved in RentBoss1. Email buttons open a draft in your email app; no email is sent automatically.</small>
+</section>
+
+<section class="card" id="leaseSection">
+<h2>Leases</h2>
+<p>Use your own reviewed lease agreement. A saved draft is not a signed agreement.</p>
+
+<h3>Application-linked lease drafts</h3>
+<form id="leaseForm">
+<input type="hidden" id="leaseId">
+<label>Approved application (optional for drafts, required before sending)<select id="leaseApplication"></select></label>
+<div class="grid">
+<label>Property<select id="leaseProperty" required></select></label>
+<label>Tenant Name<input id="leaseTenant" required maxlength="200"></label>
+<label>Lease State<select id="leaseState" required></select></label>
+</div>
+<label>Full lease agreement<textarea id="leaseContent" rows="7" required placeholder="Paste the complete agreement here."></textarea></label>
+<label>Additional Terms and Conditions<textarea id="leaseTerms" rows="4" placeholder="Optional additional terms"></textarea></label>
+<button type="submit">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
+</form>
+<h3>Saved drafts and sent agreements</h3>
+<div id="leases"></div>
+
+<hr>
+<h3>Send a New York electronic lease</h3>
+<p>Use a verified tenant account email. This sends a new agreement directly to that account through the separate New York lease workflow.</p>
+<form id="nyLeaseForm">
+<label>New York Property<select id="nyProperty" required></select></label>
+<div class="grid">
+<label>Tenant Full Name<input id="nyTenant" required maxlength="200"></label>
+<label>Verified Tenant Email<input id="nyEmail" type="email" required maxlength="254"></label>
+<label>Monthly Rent ($)<input id="nyRent" type="number" min=".01" step=".01" required></label>
+<label>Security Deposit ($)<input id="nyDeposit" type="number" min="0" step=".01" required></label>
+<label>Lease Start<input id="nyStart" type="date" required></label>
+<label>Lease End<input id="nyEnd" type="date" required></label>
+</div>
+<label>Full lease agreement<textarea id="nyText" rows="7" required></textarea></label>
+<label>Additional terms<textarea id="nyTerms" rows="4"></textarea></label>
+<button type="submit">Send NY electronic lease</button>
+</form>
+<h3>New York electronic agreements</h3><div id="nyLeases"></div>
+</section>
+
+<section class="card" id="screeningSection">
+<h2>Background Checks</h2>
+<p>Use an authorized screening provider. Obtain applicant consent through the provider. RentBoss1 saves invitation links; it does not perform a background check or charge a screening fee.</p>
+<div id="screeningList"></div>
+</section>
+
+<section class="card" id="paymentSection">
+<h2>Rent Payment Instructions</h2>
+<p>Save instructions only. RentBoss1 does not collect or verify payments yet.</p>
+<form id="paymentForm">
+<label>Property<select id="paymentProperty" required></select></label>
+<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="other">Other</option></select></label>
+<label>Public Payment Instructions<textarea id="paymentInstructions" rows="3" required placeholder="Example: Send Zelle to your business email"></textarea></label>
+<small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information.</small>
+<button type="submit">Save Instructions</button>
+</form>
+<div id="paymentList"></div>
+</section>
+<section class="card">
+<h2>My Subscription</h2>
+<p>Subscription checkout will be enabled after the billing provider is connected.</p>
+<button type="button" disabled>Subscription Billing Coming Soon</button>
+</section>
+</div>
+</main>
+<article id="printArea" aria-label="Lease document"></article>
+<script type="module">
+import { db } from './config.js';
+const $ = id => document.getElementById(id);
+let supabase, userId = null, landlordName = '', properties = [], applications = [];
+let authorized = false;
+
+function notify(text,error=false){
+  $('message').textContent = text;
+  $('message').classList.toggle('error',error);
+}
+function node(tag,text,className){
+  const e=document.createElement(tag);
+  if(text!==undefined && text!==null) e.textContent=String(text);
+  if(className) e.className=className;
+  return e;
+}
+function value(id){return String($(id).value??'').trim();}
+function detail(parent,label,val){
+  if(val===undefined || val===null || val==='') return;
+  parent.append(node('dt',label),node('dd',val));
+}
+function details(parent,pairs){
+  const dl=node('dl',undefined,'details');
+  for(const [label,v] of pairs) detail(dl,label,v);
+  parent.append(dl);
+}
+function action(label,callback,danger=false){
+  const b=node('button',label,danger?'danger':'');
+  b.type='button';
+  b.onclick=async()=>{
+    if(!authorized) return;
+    b.disabled=true;
+    try{await callback();}
+    catch(e){notify(e.message||'Action failed.',true);}
+    finally{b.disabled=false;}
+  };
+  return b;
+}
+function bindForm(id,callback){
+  $(id).onsubmit=async e=>{
+    e.preventDefault();
+    if(!authorized)return;
+    const button=e.submitter||$(id).querySelector('[type=submit]');
+    button.disabled=true;
+    try{await callback();}
+    catch(err){notify(err.message||'Unable to save.',true);}
+    finally{button.disabled=false;}
+  };
+}
+async function result(request){
+  const {data,error}=await request;
+  if(error)throw new Error(error.message||'Database request failed.');
+  return data;
+}
+async function rpc(name,args){
+  return result(supabase.rpc(name,args));
+}
+async function query(table){
+  return (await result(supabase.from(table).select('*').eq('landlord_id',userId)))||[];
+}
+async function save(table,record,id=null,extra={}){
+  let request;
+  if(id){
+    request=supabase.from(table).update(record).eq('id',id).eq('landlord_id',userId);
+    for(const [key,val] of Object.entries(extra)) request=request.eq(key,val);
+  }else{
+    request=supabase.from(table).insert({...record,landlord_id:userId});
+  }
+  const saved=await result(request.select('id').single());
+  if(!saved?.id)throw new Error('Record was not saved or is no longer accessible.');
+  return saved.id;
+}
+async function remove(table,id){
+  const removed=await result(supabase.from(table).delete().eq('id',id).eq('landlord_id',userId).select('id').single());
+  if(!removed?.id)throw new Error('Record was not removed.');
+}
+function money(v){
+  if(v===undefined||v===null||v==='')return '';
+  const n=Number(v);
+  return Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):String(v);
+}
+function propertyById(id){return properties.find(p=>p.id===id);}
+function propertyAddress(p){
+  return p?[p.address,p.unit_number?'Unit '+p.unit_number:'',p.city,p.state].filter(Boolean).join(', '):'Property unavailable';
+}
+function propertyLabel(id){const p=propertyById(id);return p?propertyAddress(p):'Property unavailable';}
+function isNY(p){return ['NY','NEW YORK'].includes(String(p.state||'').trim().toUpperCase());}
+function option(select,v,label){
+  const o=node('option',label);o.value=v;select.append(o);
+}
+function setSelect(id,list,placeholder){
+  const select=$(id), previous=select.value;
+  select.replaceChildren();
+  option(select,'',placeholder);
+  for(const [v,label] of list)option(select,v,label);
+  if([...select.options].some(o=>o.value===previous))select.value=previous;
+}
+function setExisting(id,v){
+  const select=$(id),s=String(v??'');
+  if(s && ![...select.options].some(o=>o.value===s))option(select,s,s);
+  select.value=s;
+}
+const states=[
+ ['AL','Alabama'],['AK','Alaska'],['AZ','Arizona'],['AR','Arkansas'],['CA','California'],['CO','Colorado'],['CT','Connecticut'],['DE','Delaware'],['DC','District of Columbia'],['FL','Florida'],['GA','Georgia'],['HI','Hawaii'],['ID','Idaho'],['IL','Illinois'],['IN','Indiana'],['IA','Iowa'],['KS','Kansas'],['KY','Kentucky'],['LA','Louisiana'],['ME','Maine'],['MD','Maryland'],['MA','Massachusetts'],['MI','Michigan'],['MN','Minnesota'],['MS','Mississippi'],['MO','Missouri'],['MT','Montana'],['NE','Nebraska'],['NV','Nevada'],['NH','New Hampshire'],['NJ','New Jersey'],['NM','New Mexico'],['NY','New York'],['NC','North Carolina'],['ND','North Dakota'],['OH','Ohio'],['OK','Oklahoma'],['OR','Oregon'],['PA','Pennsylvania'],['RI','Rhode Island'],['SC','South Carolina'],['SD','South Dakota'],['TN','Tennessee'],['TX','Texas'],['UT','Utah'],['VT','Vermont'],['VA','Virginia'],['WA','Washington'],['WV','West Virginia'],['WI','Wisconsin'],['WY','Wyoming'],['OTHER','Other']
+];
+for(const id of ['propertyState','leaseState'])setSelect(id,states,'Select State');
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);notify('Copied.');}
+  catch{
+    const input=node('textarea');input.value=text;input.readOnly=true;input.setAttribute('aria-label','Copy this link manually');
+    const box=node('div',undefined,'notice');
+    box.append(node('p','Copy the text below:'),input);$('message').replaceChildren(box);input.focus();input.select();
+  }
+}
+function applicationLink(p){
+  // Existing register.html and rentals.js require property UUID.
+  // Address appears first and in the visible link label; retain UUID for compatibility.
+  const url=new URL('register.html',location.href);
+  url.searchParams.set('address',propertyAddress(p));
+  url.searchParams.set('role','tenant');
+  url.searchParams.set('property',p.id);
+  return url.href;
+}
+function refreshPropertySelects(){
+  const list=properties.map(p=>[p.id,propertyAddress(p)]);
+  for(const id of ['leaseProperty','paymentProperty'])setSelect(id,list,'Choose property');
+  setSelect('nyProperty',properties.filter(isNY).map(p=>[p.id,propertyAddress(p)]),'Choose NY property');
+}
+const PHOTO_BUCKET='rentboss-property-photos';
+const photoSlots=Array.from({length:10},(_,i)=>i+1);
+const photoField=n=>'photo_'+n;
+const photoPath=(p,n)=>p.id+'/'+n+'.jpg';
+let mediaOpen=new Set();
+function youtubeURL(raw){
+  const text=String(raw||'').trim();
+  if(!text)return null;
+  let u;try{u=new URL(text);}catch{throw Error('Paste a valid YouTube video link.');}
+  if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('Use an HTTPS YouTube video link.');
+  const h=u.hostname.toLowerCase().replace(/^www\./,'');
+  let id='';
+  if(h==='youtu.be')id=u.pathname.split('/')[1]||'';
+  else if(['youtube.com','m.youtube.com','youtube-nocookie.com'].includes(h)){
+    if(u.pathname==='/watch')id=u.searchParams.get('v')||'';
+    else {const m=u.pathname.match(/^\/(shorts|embed|live)\/([A-Za-z0-9_-]{11})\/?$/);if(m)id=m[2];}
+  }
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id))throw Error('Use a YouTube watch, Shorts, or youtu.be link.');
+  return 'https://www.youtube.com/watch?v='+id;
+}
+async function photoURL(p,n){
+  const raw=String(p[photoField(n)]||'').trim();
+  if(!raw)return null;
+  if(raw===photoPath(p,n)){
+    const {data,error}=await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(raw,1800);
+    if(error)throw Error(error.message);
+    return data?.signedUrl||null;
+  }
+  // Keep the five original photo URL fields working.
+  try{const u=new URL(raw);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}
+  throw Error('Existing picture link is unavailable.');
+}
+function publicListingURL(p){
+  const u=new URL('property.html',location.href);
+  if(p.public_slug)u.searchParams.set('slug',p.public_slug);
+  else u.searchParams.set('id',p.id);
+  return u.href;
+}
+async function jpeg(file){
+  if(!file||!file.type.startsWith('image/')||file.size>25*1024*1024)
+    throw Error('Choose an image up to 25 MB.');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;
+    await img.decode();
+    const w=img.naturalWidth,h=img.naturalHeight;
+    if(!w||!h)throw Error('The image could not be decoded.');
+    const ratio=Math.min(1,1800/Math.max(w,h));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(w*ratio));
+    canvas.height=Math.max(1,Math.round(h*ratio));
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for(const quality of [.88,.75,.6,.45]){
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      if(blob&&blob.size<=5*1024*1024)return blob;
+    }
+    throw Error('The image is too large after compression.');
+  }catch(e){
+    throw Error('Could not prepare '+file.name+'. Use a supported JPEG, PNG or WebP image. '+(e.message||''));
+  }finally{URL.revokeObjectURL(url);}
+}
+async function storePhoto(p,n,file){
+  const path=photoPath(p,n);
+  const blob=await jpeg(file);
+  const {error}=await supabase.storage.from(PHOTO_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'60'});
+  if(error)throw Error(error.message);
+  try{
+    await save('properties',{[photoField(n)]:path},p.id);
+    p[photoField(n)]=path;
+  }catch(e){
+    // A deterministic slot may be in use by another open dashboard.
+    // Do not delete it automatically on a metadata error.
+    throw Error('File uploaded but the listing record could not be saved. Refresh and retry this same slot. '+e.message);
+  }
+}
+async function clearPhoto(p,n){
+  const field=photoField(n),path=photoPath(p,n);
+  const remaining=photoSlots.filter(x=>x!==n&&p[photoField(x)]);
+  const record={[field]:null};
+  if(Number(p.main_photo||1)===n)record.main_photo=remaining[0]||1;
+  // Remove an uploaded file first; existing external links are simply unlinked.
+  if(p[field]===path){
+    const {error}=await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+    if(error)throw Error(error.message);
+  }
+  await save('properties',record,p.id);
+  Object.assign(p,record);
+}
+function renderMedia(p){
+  const d=node('details');d.className='property-media';
+  const count=photoSlots.filter(n=>p[photoField(n)]).length;
+  d.append(node('summary','Photos & optional video ('+count+'/10)'));
+  d.open=mediaOpen.has(p.id);
+  d.addEventListener('toggle',()=>{if(d.open)mediaOpen.add(p.id);else mediaOpen.delete(p.id);});
+  const panel=node('div');panel.className='media-content';
+  panel.append(node('p','Upload up to 10 pictures. Pick a main picture and add an optional YouTube tour.'));
+  const message=node('p');message.setAttribute('role','status');panel.append(message);
+  let busy=false;
+  const run=async(fn)=>{
+    if(!authorized||busy)return;
+    busy=true;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;
+    try{await fn();mediaOpen.add(p.id);await loadProperties();}
+    catch(e){message.textContent=e.message||'Photo update failed.';message.className='error';notify(message.textContent,true);}
+    finally{busy=false;for(const b of panel.querySelectorAll('button,input'))b.disabled=false;}
+  };
+  const multi=node('input');multi.type='file';multi.accept='image/*';multi.multiple=true;
+  const multiLabel=node('label','Add several photos to empty slots');multiLabel.append(multi);panel.append(multiLabel);
+  const add=node('button','Upload selected photos');add.type='button';
+  add.onclick=()=>run(async()=>{
+    const files=[...multi.files],free=photoSlots.filter(n=>!p[photoField(n)]);
+    if(!files.length)throw Error('Choose at least one photo.');
+    if(files.length>free.length)throw Error('Only '+free.length+' empty photo slots remain.');
+    let done=0;
+    try{
+      for(let i=0;i<files.length;i++){await storePhoto(p,free[i],files[i]);done++;message.textContent=done+' of '+files.length+' photos saved.';}
+    }catch(e){throw Error(done+' photo(s) saved. '+e.message+' Refresh the dashboard before trying again.');}
+    notify(done+' photo(s) uploaded.');
+  });
+  panel.append(add);
+  const grid=node('div',undefined,'photo-grid');
+  for(const n of photoSlots){
+    const field=photoField(n),card=node('div',undefined,'photo-slot'),present=!!p[field];
+    card.append(node('strong','Photo '+n+(present&&Number(p.main_photo||1)===n?' â Main':'')));
+    if(present){
+      const img=node('img');img.alt='Property photo '+n;img.loading='lazy';img.referrerPolicy='no-referrer';
+      card.append(img);
+      photoURL(p,n).then(url=>{if(url)img.src=url;}).catch(()=>{img.alt='Photo unavailable';});
+    }else card.append(node('div','Empty slot','empty-photo'));
+    const file=node('input');file.type='file';file.accept='image/*';
+    file.setAttribute('aria-label',(present?'Replace':'Choose')+' photo '+n);card.append(file);
+    const upload=node('button',present?'Replace':'Upload');upload.type='button';
+    upload.onclick=()=>run(async()=>{
+      if(!file.files?.[0])throw Error('Choose a picture for slot '+n+'.');
+      await storePhoto(p,n,file.files[0]);
+      notify('Photo '+n+' saved.');
+    });
+    card.append(upload);
+    if(present){
+      const main=node('button','Make main');main.type='button';main.className='secondary';
+      main.onclick=()=>run(async()=>{await save('properties',{main_photo:n},p.id);notify('Main photo updated.');});
+      const del=node('button','Remove');del.type='button';del.className='danger';
+      del.onclick=()=>{
+        if(confirm('Remove photo '+n+' from '+p.property_name+'?'))run(async()=>{
+          await clearPhoto(p,n);notify('Photo removed.');
+        });
+      };
+      card.append(main,del);
+    }
+    grid.append(card);
+  }
+  panel.append(grid);
+  const y=node('input');y.type='url';y.placeholder='https://youtu.be/... (optional)';y.value=p.youtube_url||'';
+  const label=node('label','YouTube video link (optional)');label.append(y);panel.append(label);
+  const saveVideo=node('button','Save video link');saveVideo.type='button';
+  saveVideo.onclick=()=>run(async()=>{
+    const url=youtubeURL(y.value);await save('properties',{youtube_url:url},p.id);
+    notify(url?'Video link saved.':'Video link removed.');
+  });
+  panel.append(saveVideo);
+  if(p.youtube_url){try{
+    const a=node('a','Open current video');a.href=youtubeURL(p.youtube_url);a.target='_blank';a.rel='noopener noreferrer';panel.append(a);
+  }catch{}}
+  d.append(panel);return d;
+}
+
+async function loadProperties(){
+  properties=await query('properties');
+  const root=$('properties');root.replaceChildren();
+  for(const p of properties){
+    const box=node('div',undefined,'item');
+    box.append(node('h3',p.property_name),node('p',propertyAddress(p)),node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Status: '+(p.status||'Not set')));
+    const link=node('a','Apply for '+propertyAddress(p));link.href=applicationLink(p);link.target='_blank';link.rel='noopener noreferrer';
+    box.append(link,node('div'));
+    box.append(action('Copy application link',()=>copy(applicationLink(p))));
+    box.append(action('Copy public listing link',()=>copy(publicListingURL(p))));
+    const listing=node('a','View property listing');listing.href=publicListingURL(p);listing.target='_blank';listing.rel='noopener noreferrer';
+    box.append(listing);
+
+    box.append(action('Edit',()=>{
+      $('propertyId').value=p.id;
+      $('propertyName').value=p.property_name||'';
+      $('propertyAddress').value=p.address||'';
+      $('propertyUnit').value=p.unit_number||'';
+      $('propertyCity').value=p.city||'';
+      setExisting('propertyState',p.state);
+      $('propertyRent').value=p.monthly_rent??'';
+      setExisting('propertyType',p.property_type);
+      $('propertyForm').scrollIntoView({behavior:'smooth'});
+    }));
+    box.append(action('Delete',async()=>{
+      if(!confirm('Delete '+propertyAddress(p)+'? Linked records may prevent deletion.'))return;
+      await remove('properties',p.id);await loadProperties();notify('Property deleted.');
+    },true));
+    box.append(renderMedia(p));
+    root.append(box);
+  }
+  if(!properties.length)root.textContent='No properties yet.';
+  refreshPropertySelects();
+}
+function clearProperty(){$('propertyForm').reset();$('propertyId').value='';}
+$('clearProperty').onclick=clearProperty;
+bindForm('propertyForm',async()=>{
+  const id=value('propertyId')||null;
+  const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType')};
+  if(!id)record.status='available';
+  await save('properties',record,id);
+  clearProperty();await loadProperties();notify('Property saved. Open Photos & optional video to add your media.');
+});
+
+function emailLink(email,subject,body){
+  const address=String(email||'').trim();
+  if(!/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(address))return null;
+  const link=node('a','Open email draft');
+  link.href='mailto:'+encodeURIComponent(address)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  return link;
+}
+function refreshApplicationSelect(){
+  setSelect('leaseApplication',applications.filter(a=>a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)).map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' â '+propertyLabel(a.property_id)]),'No linked application');
+}
+function chooseApplication(a){
+  setExisting('leaseApplication',a.id);
+  $('leaseProperty').value=a.property_id;
+  $('leaseTenant').value=a.applicant_name||'';
+  const p=propertyById(a.property_id);
+  if(p)setExisting('leaseState',p.state);
+}
+$('leaseApplication').onchange=()=>{
+  const a=applications.find(x=>x.id===value('leaseApplication'));
+  if(a)chooseApplication(a);
+};
+$('leaseProperty').onchange=()=>{
+  const p=propertyById(value('leaseProperty'));if(p)setExisting('leaseState',p.state);
+  const a=applications.find(x=>x.id===value('leaseApplication'));
+  if(a&&a.property_id!==value('leaseProperty'))$('leaseApplication').value='';
+};
+async function loadApplications(){
+  applications=await query('applications');
+  const root=$('applications');root.replaceChildren();
+  refreshApplicationSelect();
+  for(const a of applications){
+    const box=node('div',undefined,'item');
+    box.append(node('h3',a.applicant_name||'Applicant'));
+    details(box,[['Property',propertyLabel(a.property_id)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
+    const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
+    const notesLabel=node('label','Landlord notes');notesLabel.append(notes);box.append(notesLabel);
+    for(const [label,status] of [['Approve','approved'],['Reject','rejected'],['Ignore','ignored'],['Pending','pending']]){
+      box.append(action(label,async()=>{
+        if(!confirm(label+' this rental application?'))return;
+        await rpc('review_rental_application',{p_application_id:a.id,p_status:status,p_notes:notes.value.trim()||null});
+        await loadApplications();notify('Application decision saved.');
+      },status==='rejected'));
+    }
+    const mail=emailLink(a.applicant_email,'RentBoss1 rental application update','Hello '+(a.applicant_name||'')+',\n\nYour application for '+propertyLabel(a.property_id)+' is currently '+(a.status||'pending')+'.\n\nThank you.');
+    if(mail)box.append(node('p'),mail);
+    if(a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)){
+      box.append(action('Create lease draft',()=>{
+        clearLease();chooseApplication(a);$('leaseForm').scrollIntoView({behavior:'smooth'});
+      }));
+      const p=propertyById(a.property_id);
+      if(isNY(p))box.append(action('Prepare NY electronic lease',()=>{
+        $('nyProperty').value=p.id;$('nyTenant').value=a.applicant_name||'';$('nyEmail').value=a.applicant_email||'';$('nyRent').value=p.monthly_rent??'';$('nyLeaseForm').scrollIntoView({behavior:'smooth'});
+      }));
+    }
+    const form=node('form');
+    const provider=node('input');provider.required=true;provider.maxLength=100;provider.placeholder='Provider name';
+    const url=node('input');url.type='url';url.required=true;url.maxLength=2048;url.placeholder='https://...';
+    const lp=node('label','Screening provider');lp.append(provider);
+    const lu=node('label','Provider invitation link (HTTPS)');lu.append(url);
+    const submit=node('button','Save background check invitation');submit.type='submit';
+    form.append(lp,lu,submit);
+    form.onsubmit=async e=>{
+      e.preventDefault();if(!authorized)return;submit.disabled=true;
+      try{
+        const parsed=safeHttps(url.value);
+        if(!provider.value.trim())throw new Error('Enter the provider name.');
+        if(!confirm('Save this screening invitation for '+(a.applicant_name||'this applicant')+'?'))return;
+        await rpc('create_screening_request',{p_application_id:a.id,p_screening_url:parsed.href,p_provider:provider.value.trim()});
+        notify('Screening invitation saved. Use the email draft in Background Checks to share it.');
+        await loadScreening();form.reset();
+      }catch(err){notify(err.message,true);}
+      finally{submit.disabled=false;}
+    };
+    const screening=node('details');screening.append(node('summary','Create background check invitation'),form);box.append(screening);
+    root.append(box);
+  }
+  if(!applications.length)root.textContent='No rental applications yet.';
+}
+function safeHttps(raw){
+  let url;try{url=new URL(String(raw||'').trim());}catch{throw new Error('Enter a valid HTTPS provider link.');}
+  if(url.protocol!=='https:'||url.username||url.password)throw new Error('Enter a valid HTTPS provider link.');
+  return url;
+}
+async function loadScreening(){
+  const rows=await query('screening_requests');const root=$('screeningList');root.replaceChildren();
+  for(const r of rows){
+    const box=node('div',undefined,'item');const a=applications.find(x=>x.id===r.application_id);
+    box.append(node('h3',a?.applicant_name||'Screening invitation'));
+    details(box,[['Provider',r.provider],['Status',r.status],['Created',r.created_at]]);
+    try{
+      const url=safeHttps(r.screening_url);
+      box.append(action('Copy invitation link',()=>copy(url.href)));
+      const mail=emailLink(a?.applicant_email,'RentBoss1 screening invitation','Hello '+(a?.applicant_name||'')+',\n\nPlease review the screening providerâs disclosures, fees, consent form, and invitation here:\n'+url.href+'\n\nOpening this link does not authorize a check.');
+      if(mail)box.append(mail);
+    }catch{box.append(node('p','Invitation link is unavailable.'));}
+    root.append(box);
+  }
+  if(!rows.length)root.textContent='No saved screening invitations.';
+}
+function clearLease(){$('leaseForm').reset();$('leaseId').value='';}
+$('clearLease').onclick=clearLease;
+bindForm('leaseForm',async()=>{
+  const id=value('leaseId')||null,appId=value('leaseApplication')||null,propId=value('leaseProperty');
+  const a=appId?applications.find(x=>x.id===appId&&x.status==='approved'&&x.tenant_id):null;
+  if(appId&&(!a||a.property_id!==propId))throw new Error('Select an approved application for this property.');
+  const content=value('leaseContent'),terms=value('leaseTerms');
+  if(!content)throw new Error('Enter the complete lease agreement.');
+  const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft'};
+  if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;}
+  else if(id){record.tenant_email=null;record.tenant_id=null;}
+  await save('lease_drafts',record,id,{status:'draft'});clearLease();await loadLeases();notify('Lease draft saved.');
+});
+$('nyProperty').onchange=()=>{const p=propertyById(value('nyProperty'));if(p)$('nyRent').value=p.monthly_rent??'';};
+bindForm('nyLeaseForm',async()=>{
+  const p=propertyById(value('nyProperty'));
+  if(!p||!isNY(p))throw new Error('Choose a New York property.');
+  const rent=Number(value('nyRent')),deposit=Number(value('nyDeposit')),start=value('nyStart'),end=value('nyEnd');
+  if(!(rent>0)||deposit<0||deposit>rent||!start||!end||end<=start)throw new Error('Check rent, deposit and lease dates.');
+  const args={p_property_id:p.id,p_tenant_email:value('nyEmail'),p_tenant_name:value('nyTenant'),p_monthly_rent:rent,p_security_deposit:deposit,p_lease_start:start,p_lease_end:end,p_lease_text:value('nyText'),p_custom_terms:value('nyTerms')};
+  if(!args.p_lease_text||!args.p_tenant_name)throw new Error('Enter the tenant name and full agreement.');
+  if(!confirm('Send this complete New York agreement to '+args.p_tenant_email+' for review?'))return;
+  await rpc('rb_create_lease',args);$('nyLeaseForm').reset();await loadNyLeases();notify('New York lease sent to the tenant account. No email was sent.');
+});
+function documentText(lease,ny){
+  const lines=['RENTBOSS1 â RENTAL LEASE','Status: '+(lease.status||'unknown'),'Lease ID: '+lease.id,''];
+  const add=(label,val)=>{if(val!==null&&val!==undefined&&val!=='')lines.push(label+': '+val);};
+  add(lease.property_address||ny?'Property':'Current property record (not a lease snapshot)',ny?lease.property_address:(lease.property_address||propertyLabel(lease.property_id)));
+  add('State',lease.state);add(ny||lease.landlord_name?'Landlord':'Current landlord profile',ny?lease.landlord_name:(lease.landlord_name||landlordName));add('Tenant',lease.tenant_name);
+  add('Tenant email',lease.tenant_email);add('Monthly rent',money(lease.monthly_rent));add('Security deposit',money(lease.security_deposit));
+  add('Lease start',lease.lease_start);add('Lease end',lease.lease_end);
+  lines.push('','LEASE AGREEMENT',String((ny?lease.lease_text:lease.lease_content)||lease.custom_terms||''));
+  if(lease.custom_terms&&(ny?lease.lease_text:lease.lease_content))lines.push('','ADDITIONAL TERMS',lease.custom_terms);
+  lines.push('','SIGNATURES');add('Tenant signature',lease.tenant_signature);add('Tenant signed at',lease.tenant_signed_at);add('Landlord signature',lease.landlord_signature);add('Landlord signed at',lease.landlord_signed_at);add('Completed at',lease.completed_at);
+  if(!lease.tenant_signature&&!lease.landlord_signature)lines.push('No signatures recorded.');
+  return lines.join('\n');
+}
+function printLease(lease,ny){
+  $('printArea').textContent=documentText(lease,ny);
+  document.body.classList.add('printing');
+  try{window.print();}finally{document.body.classList.remove('printing');$('printArea').textContent='';}
+}
+function downloadLease(lease,ny){
+  const url=URL.createObjectURL(new Blob([documentText(lease,ny)],{type:'text/plain;charset=utf-8'}));
+  const a=node('a');a.href=url;a.download='rentboss1-lease-'+lease.id+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function signatureForm(box,lease,ny){
+  const form=node('form'),input=node('input'),consent=node('input'),submit=node('button','Countersign electronically');
+  input.required=true;input.maxLength=200;input.minLength=ny?2:3;input.autocomplete='name';
+  consent.type='checkbox';consent.required=true;
+  const l=node('label','Type your full legal name');l.append(input);
+  const c=node('label');c.append(consent,document.createTextNode('I reviewed the complete agreement above and consent to signing electronically.'));
+  submit.type='submit';form.append(l,c,submit);
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!authorized)return;submit.disabled=true;
+    try{
+      if(!consent.checked)throw new Error('Electronic signature consent is required.');
+      const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
+      if(name.length<(ny?2:3)||!expected||name.toLowerCase()!==expected.toLowerCase())throw new Error('Enter the full landlord name recorded for this agreement.');
+      if(!confirm('Apply your electronic signature to this agreement?'))return;
+      const args={p_lease_id:lease.id,p_signature:name,p_consent:true};
+      if(ny)args.p_reviewed_lease=lease;
+      await rpc(ny?'rb_sign_lease':'countersign_lease',args);
+      await (ny?loadNyLeases():loadLeases());notify('Landlord signature recorded.');
+    }catch(err){notify(err.message,true);}
+    finally{submit.disabled=false;}
+  };
+  box.append(form);
+}
+function renderLease(root,l,ny){
+  const box=node('div',undefined,'item'),paper=node('details');
+  box.append(node('h3',l.tenant_name||'Lease'),node('p','Status: '+(l.status||'unknown')));
+  paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny),'lease-text'));
+  box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
+  if(!ny&&l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
+    box.append(action('Edit draft',()=>{
+      $('leaseId').value=l.id;
+      setExisting('leaseApplication',l.application_id);
+      setExisting('leaseProperty',l.property_id);
+      $('leaseTenant').value=l.tenant_name||'';
+      setExisting('leaseState',l.state);
+      $('leaseContent').value=l.lease_content||l.custom_terms||'';
+      $('leaseTerms').value=l.custom_terms||'';
+      $('leaseForm').scrollIntoView({behavior:'smooth'});
+    }));
+    if(l.application_id&&applications.some(a=>a.id===l.application_id&&a.status==='approved'&&a.tenant_id)&&String(l.lease_content||'').trim()){
+      box.append(action('Send lease to tenant',async()=>{
+        if(!confirm('Send this agreement for tenant signature? Its contents will be locked.'))return;
+        await rpc('send_rental_lease',{p_lease_id:l.id});await loadLeases();notify('Lease sent to tenant account. No email was sent.');
+      }));
+    }else box.append(node('p','Link an approved application and enter the complete agreement before sending.','muted'));
+  }
+  if((ny&&l.status==='tenant_signed')||(!ny&&l.status==='signed')){paper.open=true;signatureForm(box,l,ny);}
+  const mail=emailLink(l.tenant_email,'RentBoss1 lease update','Hello '+(l.tenant_name||'')+',\n\nYour lease status is '+l.status+'. Please sign in to your RentBoss1 tenant portal to review it.');
+  if(mail&&l.status!=='draft')box.append(node('p'),mail);
+  root.append(box);
+}
+async function loadLeases(){
+  const rows=await query('lease_drafts'),root=$('leases');root.replaceChildren();
+  for(const lease of rows)renderLease(root,lease,false);
+  if(!rows.length)root.textContent='No lease drafts yet.';
+}
+async function loadNyLeases(){
+  const rows=await query('lease_agreements'),root=$('nyLeases');root.replaceChildren();
+  for(const lease of rows)renderLease(root,lease,true);
+  if(!rows.length)root.textContent='No New York electronic agreements yet.';
+}
+bindForm('paymentForm',async()=>{
+  await save('payment_settings',{property_id:value('paymentProperty'),method:value('paymentMethod'),instructions:value('paymentInstructions')});
+  $('paymentForm').reset();await loadPayments();notify('Payment instructions saved.');
+});
+async function loadPayments(){
+  const rows=await query('payment_settings'),root=$('paymentList');root.replaceChildren();
+  for(const p of rows){
+    const box=node('div',undefined,'item');
+    box.append(node('h3',p.method),node('p',propertyLabel(p.property_id)),node('p',p.instructions));
+    box.append(action('Delete',async()=>{
+      if(!confirm('Delete these payment instructions?'))return;
+      await remove('payment_settings',p.id);await loadPayments();notify('Instructions deleted.');
+    },true));root.append(box);
+  }
+  if(!rows.length)root.textContent='No payment instructions saved.';
+}
+async function loadInbox(){
+  // Preserve the original portal request workflow and its privacy filtering.
+  // Retain the enhanced applicant inbox when the associated RPCs exist.
+  try {
+    const {landlordInbox}=await import('./applicant-inbox.js');
+    const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
+      !String(d.lease_content||'').trim() ||
+      String(d.lease_content).trim()===String(d.custom_terms||'').trim()
+    );
+    await landlordInbox(supabase,$('inbox'),{properties,drafts:await refreshDrafts(),refreshDrafts});
+  } catch {
+    const {landlordRequests}=await import('./rentals.js');
+    await landlordRequests(supabase,$('inbox'));
+  }
+}
+async function runSection(id,work){
+  try{await work();return true;}
+  catch(e){$(id).textContent='Could not load this section: '+e.message;return false;}
+}
+async function refresh(){
+  if(!authorized)return;
+  const propertyOk=await runSection('properties',loadProperties);
+  const applicationOk=await runSection('applications',loadApplications);
+  const results=await Promise.all([
+    runSection('inbox',loadInbox),runSection('leases',loadLeases),
+    runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
+    runSection('paymentList',loadPayments)
+  ]);
+  const ok=propertyOk&&applicationOk&&results.every(Boolean);
+  notify(ok?'Dashboard loaded.':'Some dashboard sections could not load. See the section for details.',!ok);
+}
+$('refresh').onclick=async()=>{
+  $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
+};
+function lock(message){
+  authorized=false;userId=null;landlordName='';properties=[];applications=[];
+  $('dashboard').hidden=true;notify(message,true);
+  for(const id of ['properties','applications','inbox','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
+}
+$('logout').onclick=async()=>{
+  try{
+    if(supabase)await result(supabase.auth.signOut());
+    lock('Signed out.');location.href='index.html';
+  }catch(e){notify(e.message,true);}
+};
+async function initialize(){
+  try{
+    supabase=await db();
+    const data=await result(supabase.auth.getUser());
+    if(!data?.user){lock('Please sign in first.');return;}
+    userId=data.user.id;
+    const profile=await result(supabase.from('landlords').select('full_name,status').eq('id',userId).maybeSingle());
+    if(!profile||profile.status!=='approved'){lock('Your landlord account must be approved first.');return;}
+    landlordName=profile.full_name||'Landlord';
+    $('landlordName').textContent=landlordName;
+    authorized=true;$('dashboard').hidden=false;
+    supabase.auth.onAuthStateChange(event=>{
+      if(event==='SIGNED_OUT'){lock('Please sign in first.');location.replace('login.html?role=landlord');}
+    });
+    await refresh();
+  }catch(e){lock('Unable to load dashboard: '+e.message);}
+}
+initialize();
+</script>
+</body>
+</html>
