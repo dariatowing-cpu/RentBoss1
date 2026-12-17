@@ -40,6 +40,15 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 }
 
 .rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
+ .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
+.property-upload-form h3{margin-top:0}
+.photo-picker-label{font-weight:bold;color:#075d55}
+#propertyPhotos{border:2px dashed #08796b;background:#fff;padding:14px;cursor:pointer}
+#propertyPhotos::file-selector-button{background:#08796b;color:white;border:0;border-radius:6px;padding:10px;margin-right:8px;cursor:pointer;font:inherit}
+.pending-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin-top:12px}
+.pending-photo{background:white;border:1px solid #dce5eb;border-radius:8px;padding:8px;overflow-wrap:anywhere;min-width:0}
+.pending-photo img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.pending-photo button{font-size:13px;padding:6px 9px}
 .property-media{margin-top:14px;border-top:1px solid #dce5eb;padding-top:8px}
 .photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px;margin:16px 0}
 .photo-slot{border:1px solid #dce5eb;border-radius:10px;padding:10px;min-width:0;overflow:hidden}
@@ -68,8 +77,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="propertySection">
 <h2>My Properties</h2>
-<div id="properties"></div>
-<h3>Add or Edit Property</h3>
+<h3 id="propertyFormHeading">Add Property</h3>
 <form id="propertyForm">
 <input type="hidden" id="propertyId">
 <label>Property Name<input id="propertyName" required maxlength="120"></label>
@@ -81,8 +89,21 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Monthly Rent ($)<input id="propertyRent" type="number" min="0" step=".01" required></label>
 <label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
 </div>
-<button type="submit">Save Property</button><button type="button" class="secondary" id="clearProperty">Clear</button>
+<div class="property-upload-form">
+  <h3>Property pictures</h3>
+  <p id="propertyPhotoCount" class="muted">0 of 10 pictures selected.</p>
+  <label for="propertyPhotos" class="photo-picker-label">Choose property photos (up to 10)</label>
+  <input type="file" id="propertyPhotos" accept="image/*" multiple aria-describedby="propertyPhotoHelp">
+  <small id="propertyPhotoHelp">Select pictures from your phone or computer. They will upload when you save the property.</small>
+  <div id="propertyPhotoQueue" class="pending-photos" aria-live="polite"></div>
+  <p id="propertyPhotoProgress" role="status" aria-live="polite"></p>
+  <label for="propertyYoutube">YouTube video link (optional)</label>
+  <input type="url" id="propertyYoutube" placeholder="https://youtu.be/..." maxlength="2048">
+</div>
+<button type="submit" id="propertySave">Save Property &amp; Upload Photos</button><button type="button" class="secondary" id="clearProperty">Clear</button>
 </form>
+<h3>Saved Properties</h3>
+<div id="properties"></div>
 </section>
 
 <section class="card" id="applicationSection">
@@ -387,7 +408,7 @@ function renderMedia(p){
   const message=node('p');message.setAttribute('role','status');panel.append(message);
   let busy=false;
   const run=async(fn)=>{
-    if(!authorized||busy)return;
+    if(!authorized||busy||propertySaving)return;
     busy=true;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;
     try{await fn();mediaOpen.add(p.id);await loadProperties();}
     catch(e){message.textContent=e.message||'Photo update failed.';message.className='error';notify(message.textContent,true);}
@@ -410,7 +431,7 @@ function renderMedia(p){
   const grid=node('div',undefined,'photo-grid');
   for(const n of photoSlots){
     const field=photoField(n),card=node('div',undefined,'photo-slot'),present=!!p[field];
-    card.append(node('strong','Photo '+n+(present&&Number(p.main_photo||1)===n?' â Main':'')));
+    card.append(node('strong','Photo '+n+(present&&Number(p.main_photo||1)===n?' — Main':'')));
     if(present){
       const img=node('img');img.alt='Property photo '+n;img.loading='lazy';img.referrerPolicy='no-referrer';
       card.append(img);
@@ -467,17 +488,11 @@ async function loadProperties(){
     box.append(listing);
 
     box.append(action('Edit',()=>{
-      $('propertyId').value=p.id;
-      $('propertyName').value=p.property_name||'';
-      $('propertyAddress').value=p.address||'';
-      $('propertyUnit').value=p.unit_number||'';
-      $('propertyCity').value=p.city||'';
-      setExisting('propertyState',p.state);
-      $('propertyRent').value=p.monthly_rent??'';
-      setExisting('propertyType',p.property_type);
-      $('propertyForm').scrollIntoView({behavior:'smooth'});
+      if(pendingPropertyPhotos.length&&!confirm('Discard the pictures selected for the current form?'))return;
+      editPropertyForm(p);
     }));
     box.append(action('Delete',async()=>{
+      if(propertySaving)return;
       if(!confirm('Delete '+propertyAddress(p)+'? Linked records may prevent deletion.'))return;
       await remove('properties',p.id);await loadProperties();notify('Property deleted.');
     },true));
@@ -486,15 +501,129 @@ async function loadProperties(){
   }
   if(!properties.length)root.textContent='No properties yet.';
   refreshPropertySelects();
+  if(!propertySaving)updatePhotoQueue();
 }
-function clearProperty(){$('propertyForm').reset();$('propertyId').value='';}
-$('clearProperty').onclick=clearProperty;
+// Always-visible photo and video controls in the property creation/edit form.
+let pendingPropertyPhotos=[];
+let propertySaving=false;
+function currentFormProperty(){
+  return propertyById(value('propertyId'))||null;
+}
+function savedPhotoCount(p){return p?photoSlots.filter(n=>p[photoField(n)]).length:0;}
+function discardPendingPhotos(){
+  for(const item of pendingPropertyPhotos)if(item.preview)URL.revokeObjectURL(item.preview);
+  pendingPropertyPhotos=[];
+  $('propertyPhotos').value='';
+}
+function updatePhotoQueue(){
+  const p=currentFormProperty(),saved=savedPhotoCount(p),remaining=10-saved;
+  $('propertyPhotoCount').textContent=saved+' saved + '+pendingPropertyPhotos.length+' new = '+(saved+pendingPropertyPhotos.length)+' of 10 pictures.';
+  $('propertyPhotos').disabled=propertySaving||pendingPropertyPhotos.length>=remaining;
+  const root=$('propertyPhotoQueue');root.replaceChildren();
+  for(const item of pendingPropertyPhotos){
+    const card=node('div',undefined,'pending-photo');
+    if(item.preview){
+      const img=node('img');img.alt='Selected property photo';img.src=item.preview;img.loading='lazy';card.append(img);
+    }
+    card.append(node('p',item.file.name||'Selected photo'));
+    const removeButton=node('button','Remove selected photo','secondary');removeButton.type='button';removeButton.disabled=propertySaving;
+    removeButton.onclick=()=>{
+      if(propertySaving)return;
+      if(item.preview)URL.revokeObjectURL(item.preview);
+      pendingPropertyPhotos=pendingPropertyPhotos.filter(x=>x!==item);updatePhotoQueue();
+    };
+    card.append(removeButton);root.append(card);
+  }
+}
+$('propertyPhotos').onchange=()=>{
+  if(propertySaving)return;
+  const files=Array.from($('propertyPhotos').files||[]);
+  $('propertyPhotos').value='';
+  const available=10-savedPhotoCount(currentFormProperty())-pendingPropertyPhotos.length;
+  if(files.length>available){$('propertyPhotoProgress').textContent='Choose no more than '+available+' additional pictures.';return;}
+  if(files.some(f=>!f.type.startsWith('image/')||f.size>25*1024*1024)){
+    $('propertyPhotoProgress').textContent='Select image files up to 25 MB each.';return;
+  }
+  for(const file of files){
+    let preview=null;try{preview=URL.createObjectURL(file);}catch{}
+    pendingPropertyPhotos.push({file,preview});
+  }
+  $('propertyPhotoProgress').textContent='Pictures selected. Save the property to upload them.';
+  updatePhotoQueue();
+};
+function clearProperty(){
+  discardPendingPhotos();$('propertyForm').reset();$('propertyId').value='';
+  $('propertyFormHeading').textContent='Add Property';
+  $('propertyPhotoProgress').textContent='';updatePhotoQueue();
+}
+function editPropertyForm(p){
+  if(propertySaving)return;
+  discardPendingPhotos();
+  $('propertyId').value=p.id;
+  $('propertyName').value=p.property_name||'';
+  $('propertyAddress').value=p.address||'';
+  $('propertyUnit').value=p.unit_number||'';
+  $('propertyCity').value=p.city||'';
+  setExisting('propertyState',p.state);
+  $('propertyRent').value=p.monthly_rent??'';
+  setExisting('propertyType',p.property_type);
+  $('propertyYoutube').value=p.youtube_url||'';
+  $('propertyFormHeading').textContent='Edit Property';
+  $('propertyPhotoProgress').textContent='';updatePhotoQueue();
+  $('propertyForm').scrollIntoView({behavior:'smooth'});
+}
+$('clearProperty').onclick=()=>{
+  if(propertySaving)return;
+  if(pendingPropertyPhotos.length&&!confirm('Discard the selected pictures?'))return;
+  clearProperty();
+};
 bindForm('propertyForm',async()=>{
-  const id=value('propertyId')||null;
-  const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType')};
-  if(!id)record.status='available';
-  await save('properties',record,id);
-  clearProperty();await loadProperties();notify('Property saved. Open Photos & optional video to add your media.');
+  if(propertySaving)return;
+  propertySaving=true;
+  const clear=$('clearProperty'),saveButton=$('propertySave'),progress=$('propertyPhotoProgress');
+  clear.disabled=true;saveButton.textContent='Saving...';progress.textContent='Saving property details...';updatePhotoQueue();
+  let savedId=null,loaded=null,uploaded=0;
+  try{
+    const id=value('propertyId')||null;
+    const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType'),youtube_url:youtubeURL(value('propertyYoutube'))};
+    if(!id)record.status='available';
+    // Recheck the most recent saved slots before beginning an upload.
+    if(id){
+      loaded=await result(supabase.from('properties').select('*').eq('id',id).eq('landlord_id',userId).single());
+      if(!loaded)throw Error('Property is no longer available.');
+    }
+    if(pendingPropertyPhotos.length>10-savedPhotoCount(loaded))throw Error('This property can have no more than 10 pictures. Remove some selected or existing pictures.');
+    savedId=await save('properties',record,id);
+    // Preserve the new ID immediately: retrying a failed upload edits the same property.
+    $('propertyId').value=savedId;$('propertyFormHeading').textContent='Edit Property';
+    const p=loaded||{id:savedId,...record};
+    Object.assign(p,record);
+    const total=pendingPropertyPhotos.length;
+    while(pendingPropertyPhotos.length){
+      const slot=photoSlots.find(n=>!p[photoField(n)]);
+      if(!slot)throw Error('All 10 photo slots are filled.');
+      const item=pendingPropertyPhotos[0];
+      progress.textContent='Uploading picture '+(uploaded+1)+' of '+total+'...';
+      await storePhoto(p,slot,item.file);
+      pendingPropertyPhotos.shift();
+      if(item.preview)URL.revokeObjectURL(item.preview);
+      uploaded++;
+    }
+    clearProperty();
+    try{await loadProperties();}
+    catch(e){notify('Property saved, but the list could not refresh. '+e.message,true);return;}
+    notify('Property saved'+(uploaded?' with '+uploaded+' new picture'+(uploaded===1?'':'s'):'')+'.');
+  }catch(e){
+    if(savedId){
+      try{await loadProperties();}catch{}
+      const message='Property details saved. '+uploaded+' picture(s) uploaded. '+e.message+' Remaining selected pictures can be retried.';
+      progress.textContent=message;notify(message,true);
+    }else{
+      progress.textContent=e.message||'Unable to save property.';notify(progress.textContent,true);
+    }
+  }finally{
+    propertySaving=false;clear.disabled=false;saveButton.textContent='Save Property & Upload Photos';updatePhotoQueue();
+  }
 });
 
 function emailLink(email,subject,body){
@@ -505,7 +634,7 @@ function emailLink(email,subject,body){
   return link;
 }
 function refreshApplicationSelect(){
-  setSelect('leaseApplication',applications.filter(a=>a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)).map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' â '+propertyLabel(a.property_id)]),'No linked application');
+  setSelect('leaseApplication',applications.filter(a=>a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)).map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)]),'No linked application');
 }
 function chooseApplication(a){
   setExisting('leaseApplication',a.id);
@@ -589,7 +718,7 @@ async function loadScreening(){
     try{
       const url=safeHttps(r.screening_url);
       box.append(action('Copy invitation link',()=>copy(url.href)));
-      const mail=emailLink(a?.applicant_email,'RentBoss1 screening invitation','Hello '+(a?.applicant_name||'')+',\n\nPlease review the screening providerâs disclosures, fees, consent form, and invitation here:\n'+url.href+'\n\nOpening this link does not authorize a check.');
+      const mail=emailLink(a?.applicant_email,'RentBoss1 screening invitation','Hello '+(a?.applicant_name||'')+',\n\nPlease review the screening provider’s disclosures, fees, consent form, and invitation here:\n'+url.href+'\n\nOpening this link does not authorize a check.');
       if(mail)box.append(mail);
     }catch{box.append(node('p','Invitation link is unavailable.'));}
     root.append(box);
@@ -621,7 +750,7 @@ bindForm('nyLeaseForm',async()=>{
   await rpc('rb_create_lease',args);$('nyLeaseForm').reset();await loadNyLeases();notify('New York lease sent to the tenant account. No email was sent.');
 });
 function documentText(lease,ny){
-  const lines=['RENTBOSS1 â RENTAL LEASE','Status: '+(lease.status||'unknown'),'Lease ID: '+lease.id,''];
+  const lines=['RENTBOSS1 — RENTAL LEASE','Status: '+(lease.status||'unknown'),'Lease ID: '+lease.id,''];
   const add=(label,val)=>{if(val!==null&&val!==undefined&&val!=='')lines.push(label+': '+val);};
   add(lease.property_address||ny?'Property':'Current property record (not a lease snapshot)',ny?lease.property_address:(lease.property_address||propertyLabel(lease.property_id)));
   add('State',lease.state);add(ny||lease.landlord_name?'Landlord':'Current landlord profile',ny?lease.landlord_name:(lease.landlord_name||landlordName));add('Tenant',lease.tenant_name);
