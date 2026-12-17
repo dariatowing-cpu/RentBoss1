@@ -55,13 +55,13 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 </section>
 
 <section class="card">
-<h2>Landlord Accounts</h2>
+<h2>Registration approvals</h2>
 <div class="scroll">
 <table>
 <thead>
-<tr><th>Name</th><th>Status</th><th>Actions</th></tr>
+<tr><th>Name</th><th>Email</th><th>Account type</th><th>Status</th><th>Actions</th></tr>
 </thead>
-<tbody id="landlords"></tbody>
+<tbody id="registrations"></tbody>
 </table>
 </div>
 </section>
@@ -87,7 +87,9 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 
 <script type="module">
 const el = id => document.getElementById(id);
+import { protectSession } from './config.js';
 let supabase;
+let protectedUser;
 
 function message(text) {
   el('message').textContent = text;
@@ -104,7 +106,7 @@ function showLogin() {
   el('login').hidden = false;
   el('logout').hidden = true;
   el('account').textContent = '';
-  el('landlords').replaceChildren();
+  el('registrations').replaceChildren();
   for (const id of ['applications','screenings','subscriptions']) {
     el(id).textContent = '';
   }
@@ -136,6 +138,10 @@ async function checkAdmin() {
     return false;
   }
 
+  if (!protectedUser) {
+    protectedUser = auth.user.id;
+    protectSession(supabase, protectedUser, el('dashboard'));
+  }
   el('login').hidden = true;
   el('dashboard').hidden = false;
   el('logout').hidden = false;
@@ -143,27 +149,25 @@ async function checkAdmin() {
   return true;
 }
 
-async function loadLandlords() {
-  const tbody = el('landlords');
+async function loadRegistrations() {
+  const tbody = el('registrations');
   tbody.replaceChildren();
 
   const { data, error } = await supabase
-    .from('landlords')
-    .select('id,full_name,status')
-    .order('full_name');
+    .rpc('registration_queue');
 
   if (error || !data?.length) {
     const tr = document.createElement('tr');
-    const td = cell(error ? error.message : 'No landlord accounts found.');
-    td.colSpan = 3;
+    const td = cell(error ? error.message : 'No registrations found.');
+    td.colSpan = 5;
     tr.append(td);
     tbody.append(tr);
     return !error;
   }
 
-  for (const landlord of data) {
+  for (const registration of data.sort((a,b) => Number(b.status === 'pending') - Number(a.status === 'pending'))) {
     const tr = document.createElement('tr');
-    tr.append(cell(landlord.full_name || landlord.id), cell(landlord.status));
+    tr.append(cell(registration.full_name || registration.id), cell(registration.email), cell(registration.account_type), cell(registration.status));
     const actions = cell('');
 
     for (const status of ['approved','rejected','pending']) {
@@ -172,29 +176,23 @@ async function loadLandlords() {
         status === 'rejected' ? 'Reject' : 'Pending';
       button.className = status === 'rejected' ? 'danger' :
         status === 'pending' ? 'secondary' : '';
-      button.disabled = landlord.status === status;
+      button.disabled = registration.status === status;
 
       button.onclick = async () => {
         button.disabled = true;
         try {
           if (!await checkAdmin()) return;
 
-          const { data: updated, error } = await supabase
-            .from('landlords')
-            .update({ status })
-            .eq('id', landlord.id)
-            .select('id,status')
-            .maybeSingle();
-
+          const { error } = await supabase.rpc('review_registration', {
+            target: registration.id, kind: registration.account_type, decision: status
+          });
           if (error) throw error;
-          if (!updated) throw new Error('No account was updated.');
-
-          message('Landlord status updated.');
-          await loadLandlords();
+          message('Registration status updated.');
+          await loadRegistrations();
         } catch (error) {
           message(error.message);
         } finally {
-          button.disabled = landlord.status === status;
+          button.disabled = registration.status === status;
         }
       };
       actions.append(button);
@@ -223,7 +221,7 @@ async function refresh() {
     message('Loading dashboard...');
 
     const results = await Promise.all([
-      loadLandlords(),
+      loadRegistrations(),
       loadSummary('applications','applications'),
       loadSummary('screening_requests','screenings'),
       loadSummary('subscriptions','subscriptions')

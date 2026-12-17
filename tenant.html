@@ -98,7 +98,10 @@ footer {
 
 <body>
 
+<p id="notice" role="status">Checking your tenant account…</p>
+<div hidden id="portal">
 <header>
+  <button id="logout" type="button">Sign Out</button>
   <strong>RentBoss1</strong>
   <a href="index.html" style="color:white">Home</a>
 </header>
@@ -345,6 +348,30 @@ footer {
   RentBoss1 &copy; 2026. All rights reserved.
 </footer>
 
+</div>
+<script type="module">
+import { db, isTenant, protectSession, $, say } from './config.js';
+
+try {
+  const client = await db();
+  const { data, error } = await client.auth.getUser();
+  if (error || !await isTenant(client, data?.user)) {
+    location.replace('login.html?role=tenant');
+  } else {
+    protectSession(client, data.user.id, $('portal'));
+    $('logout').onclick = async () => {
+      $('portal').hidden = true;
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      if (error) say('Sign out failed. Reload to retry.', true);
+      else location.replace('login.html');
+    };
+    say('');
+    $('portal').hidden = false;
+  }
+} catch {
+  say('Unable to verify your account. Reload to retry.', true);
+}
+</script>
 <script>
 
 function showSection(id) {

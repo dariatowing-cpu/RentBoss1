@@ -51,3 +51,24 @@ export function say(message, isError = false) {
   }
 }
 
+
+export async function isTenant(client, user) {
+  if (!user?.id || user.is_anonymous) return false;
+  const { data, error } = await client.rpc('tenant_approved');
+  if (error) throw new Error('Unable to check tenant approval. Please try again later.');
+  return data === true;
+}
+
+export function protectSession(client, userId, container) {
+  function leave() {
+    container.hidden = true;
+    location.replace('login.html');
+  }
+  client.auth.onAuthStateChange((event, session) => {
+    if (session?.user?.id !== userId) leave();
+  });
+  window.addEventListener('pagehide', () => { container.hidden = true; });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) location.reload();
+  });
+}
