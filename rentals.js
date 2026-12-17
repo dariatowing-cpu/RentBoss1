@@ -1,3 +1,4 @@
+import {getPublicListing,listingAddress} from './listing.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
   const n=document.createElement(tag);
@@ -104,7 +105,25 @@ export async function tenantRequests(db) {
   const {data:{user}}=await db.auth.getUser();
   const values=draft?.answers||{};
   for(const key of ['email','phone','full_name']) form.elements[key].value=values[key]??(key==='email'?user.email:user.user_metadata?.[key])??'';
-  form.elements.code.value=new URLSearchParams(location.search).get('property')||draft?.property_code||'';
+  const property=new URLSearchParams(location.search).get('property');
+  form.elements.code.value=property||draft?.property_code||'';
+  const codeLabel=form.elements.code.closest('label');
+  codeLabel.hidden=false;
+  codeLabel.style.display='';
+  byId('linkedRental')?.remove();
+  if(property){
+    try{
+      const p=await getPublicListing(db,property);
+      if(p){
+        form.elements.code.value=p.id;
+        codeLabel.hidden=true;
+        codeLabel.style.display='none';
+        const label=node('p','Rental: '+listingAddress(p));
+        label.id='linkedRental';
+        codeLabel.before(label);
+      }
+    }catch{}
+  }
   renderFields(byId('answers'),{...values,...draft?.personal});
   form.onsubmit=async e=>{
     e.preventDefault();
