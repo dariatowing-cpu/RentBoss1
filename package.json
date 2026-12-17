@@ -1,0 +1,1 @@
+{"name":"rentboss1","private":true,"dependencies":{"@supabase/ssr":"^0.12.7","@supabase/supabase-js":"^2.120.1"}}

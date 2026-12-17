@@ -355,10 +355,10 @@ import { db, isTenant, protectSession, $, say } from './config.js';
 try {
   const client = await db();
   const { data, error } = await client.auth.getUser();
-  if (error || !isTenant(data?.user)) {
+  if (error || !await isTenant(client, data?.user)) {
     location.replace('login.html?role=tenant');
   } else {
-    protectSession(client, data.user.id, $('portal'), isTenant);
+    protectSession(client, data.user.id, $('portal'));
     $('logout').onclick = async () => {
       $('portal').hidden = true;
       const { error } = await client.auth.signOut({ scope: 'local' });
