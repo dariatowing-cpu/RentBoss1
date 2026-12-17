@@ -25,6 +25,11 @@
   color: #c5f6e2;
 }
 </style>
+<script>
+if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].includes(location.hostname)) {
+  location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+}
+</script>
 </head>
 
 <body>
@@ -34,8 +39,8 @@
 
   <nav>
     <a href="#features">Features</a>
-    <a href="#login">Sign In</a>
-    <a href="#start">Register</a>
+    <a href="login.html">Sign In</a>
+    <a href="register.html">Register</a>
     <a href="landlord.html">Landlord Dashboard</a>
     <a href="admin.html">Admin Dashboard</a>
   </nav>
@@ -51,7 +56,7 @@
     Property management for independent landlords.
   </p>
 
-  <a href="#login">Sign in to get started</a>
+  <a href="login.html">Sign in to get started</a>
 </section>
 
 <section id="features" class="card">
@@ -70,34 +75,9 @@
 </section>
 
 <section id="login" class="card">
-  <h2>Landlord Login</h2>
-
-  <form id="loginForm">
-
-    <label>
-      Email Address
-      <input
-        id="email"
-        type="email"
-        autocomplete="username"
-        required>
-    </label>
-
-    <label>
-      Password
-      <input
-        id="password"
-        type="password"
-        autocomplete="current-password"
-        required>
-    </label>
-
-    <button type="submit">
-      Sign In
-    </button>
-
-  </form>
-
+  <h2>Account access</h2>
+  <a id="loginForm" class="button" href="login.html">Sign In</a>
+  <a class="button" href="register.html">Create Account</a>
   <div id="signedIn" hidden>
     <p>You are signed in.</p>
 
@@ -105,6 +85,7 @@
       Landlord Dashboard
     </a>
 
+    <a class="button" href="tenant.html">Tenant Dashboard</a>
     <a class="button" href="admin.html">
       Admin Dashboard
     </a>
@@ -118,14 +99,9 @@
 </section>
 
 <section id="start" class="card">
-  <h2>Register Your Interest</h2>
-
-  <p>
-    Account self-registration is not enabled
-    in this release. Contact the RentBoss1
-    administrator to create your account
-    and landlord profile.
-  </p>
+  <h2>Join RentBoss1</h2>
+  <a class="button" href="register.html?role=landlord">Register as a landlord</a>
+  <a class="button" href="register.html?role=tenant">Register as a tenant</a>
 </section>
 
 </main>
@@ -144,29 +120,6 @@ async function refresh() {
 }
 
 await refresh();
-
-$('loginForm').onsubmit = async (e) => {
-  e.preventDefault();
-
-  const btn = e.submitter;
-  btn.disabled = true;
-
-  const { error } = await s.auth.signInWithPassword({
-    email: $('email').value.trim(),
-    password: $('password').value
-  });
-
-  $('password').value = '';
-  btn.disabled = false;
-
-  if (error) {
-    say('Login failed: ' + error.message, true);
-    return;
-  }
-
-  say('Signed in. Open your dashboard.');
-  await refresh();
-};
 
 $('logout').onclick = async () => {
   const { error } = await s.auth.signOut();

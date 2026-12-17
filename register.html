@@ -106,6 +106,11 @@ footer {
 }
 </style>
 
+<script>
+if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].includes(location.hostname)) {
+  location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+}
+</script>
 </head>
 
 <body>
@@ -116,13 +121,14 @@ footer {
 
 <h1>Create Your Account</h1>
 
-<p>Welcome to smarter property management.</p>
+<p>Choose Landlord to manage rentals or Tenant to access your tenant portal.</p>
 
 <form id="registerForm">
 
 <label for="role">Account type</label>
 
 <select id="role" required>
+  <option value="">Choose account type</option>
   <option value="landlord">Landlord</option>
   <option value="tenant">Tenant</option>
 </select>
@@ -154,7 +160,7 @@ footer {
   required
 >
 
-<div id="landlordFields">
+<fieldset id="landlordFields" hidden disabled style="border:0;padding:0;margin:0;min-width:0">
 
 <label for="company">Company name (optional)</label>
 
@@ -180,9 +186,9 @@ footer {
   value="1"
 >
 
-</div>
+</fieldset>
 
-<label for="password">Password</label>
+<label for="password">Password (at least 12 characters)</label>
 
 <input
   id="password"
@@ -214,7 +220,7 @@ Show passwords
 
 </label>
 
-<p>
+<p id="approval" hidden>
   Landlord accounts require administrator approval
   before accessing the landlord dashboard.
 </p>
@@ -231,7 +237,7 @@ Show passwords
 
 Already registered?
 
-<a href="login.html">Sign In</a>
+<a id="signIn" href="login.html">Sign In</a>
 
 <br><br>
 
@@ -249,14 +255,19 @@ Already registered?
 
 import { db, $, say } from './config.js';
 
-$('role').addEventListener('change', () => {
-
-  $('landlordFields').classList.toggle(
-    'hidden',
-    $('role').value !== 'landlord'
-  );
-
-});
+function updateRole() {
+  const role = $('role').value;
+  const hide = role !== 'landlord';
+  $('landlordFields').hidden = hide;
+  $('landlordFields').disabled = hide;
+  $('approval').hidden = hide;
+  $('signIn').href = role ? 'login.html?role=' + role : 'login.html';
+}
+const requested = new URLSearchParams(location.search).get('role');
+if (['tenant','landlord'].includes(requested)) $('role').value = requested;
+$('role').onchange = updateRole;
+window.addEventListener('pageshow', updateRole);
+updateRole();
 
 $('showPassword').addEventListener('change', () => {
 
@@ -349,7 +360,7 @@ $('registerForm').addEventListener('submit', async event => {
 
           emailRedirectTo:
             new URL(
-              './login.html',
+              './login.html?role=' + role,
               window.location.href
             ).href,
 
@@ -370,14 +381,10 @@ $('registerForm').addEventListener('submit', async event => {
     }
 
     $('registerForm').reset();
-
-    $('landlordFields').classList.remove('hidden');
-
-    say(
-      'Registration request processed. ' +
-      'Check your email for any confirmation instructions. ' +
-      'Landlord access requires profile setup and approval.'
-    );
+    $('registerForm').hidden = true;
+    say('Check your email for a confirmation link, then sign in as a ' + role + '.' +
+      (role === 'landlord' ? ' An administrator must approve your account before dashboard access.' : ''));
+    $('notice').scrollIntoView({block:'center'});
 
   } catch (error) {
 
