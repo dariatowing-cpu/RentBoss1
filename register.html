@@ -104,6 +104,24 @@ footer {
     padding: 22px;
   }
 }
+
+body { background:white; padding:18px; color:#182722 }
+header { text-align:left; padding:32px; border-radius:20px; font-size:28px;
+background:linear-gradient(#10191399,transparent 38%,#091712dc), url("registration/room.jpg") center/cover }
+header span { display:none }
+.register-box { box-shadow:none; margin:16px auto; padding:12px; width:100% }
+.register-box h1 { text-align:left; letter-spacing:-1px; margin-bottom:4px }
+.register-box p { color:#52645d; margin-top:4px }
+label { font-size:14px; margin-top:12px }
+input,select { margin-top:4px; padding:11px }
+footer { background:white }
+@media(min-width:900px) {
+ body { display:grid; grid-template-columns:46% 1fr; column-gap:24px }
+ header { position:sticky; top:18px; height:calc(100vh - 36px); padding:4vw;
+ display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between }
+ header span { display:block; font:normal 5vw/1.04 Georgia; letter-spacing:-2px }
+ footer { grid-column:2 }
+}
 </style>
 
 <script>
@@ -115,7 +133,7 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
 
 <body>
 
-<header>RentBoss1</header>
+<header>RentBoss1<span>Renting made<br>simple.</span></header>
 
 <div class="register-box">
 
