@@ -23,6 +23,18 @@ button:disabled{opacity:.5}
 .item{border:1px solid #ddd;padding:15px;border-radius:9px;margin:10px 0}
 small{color:#526578}
 [hidden]{display:none!important}
+.rb-check{display:flex;gap:9px;align-items:center;margin:8px 0;cursor:pointer}
+.rb-check input[type=checkbox]{display:inline-block;width:auto;margin:0;min-width:18px;min-height:18px;flex-shrink:0}
+.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rb-toolbar select{width:auto;max-width:100%;margin:0}
+.rb-compose{padding:12px;border:1px solid #dce5eb;border-radius:10px;margin:12px 0;background:#f5f8fc}
+.rb-compose small{display:block}
+.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rb-applicant p{margin:5px 0;overflow-wrap:anywhere}
+.rb-applicant details{margin:10px 0}.rb-applicant summary{cursor:pointer;color:#075d55;font-weight:bold}
+.rb-lease{padding:15px;border:1px solid #dce5eb;border-radius:8px;margin:10px 0}
+.rb-link{display:block;margin:10px 0}
+.rb-actions button[aria-pressed=true]{background:#08796b}
 </style>
 </head>
 
@@ -101,9 +113,9 @@ small{color:#526578}
 </section>
 
 <section class="card">
-<h2>Tenant Applications</h2>
-<h3>Portal requests</h3><div id="inbox"></div><h3>Other applications</h3><div id="applications"></div>
-<small>Application decisions are recorded in RentBoss1. Automated notification emails are not yet enabled.</small>
+<h2>Applications and Messages</h2>
+<div id="inbox">Loading applications…</div><h3>Other applications (legacy)</h3><div id="applications"></div>
+<small>Application decisions are recorded in RentBoss1. Messages are private portal messages; automatic emails are not yet enabled.</small>
 </section>
 
 <section class="card">
@@ -383,6 +395,8 @@ async function loadApplications() {
 
     box.append(
       node('h3',a.applicant_name || 'Applicant'),
+      node('p',[a.applicant_phone || a.phone, a.applicant_email || a.email].filter(Boolean).join(' · ') || 'No contact details'),
+      node('p', 'Property: '+ (properties.find(p=>p.id===a.property_id)?.address || a.property_address || 'Not specified')),
       node('p','Status: '+a.status)
     );
 
@@ -554,10 +568,20 @@ async function initialize() {
 
     $('dashboard').hidden=false;
 
-    import('./rentals.js').then(m=>m.landlordRequests(supabase,$('inbox')))
-      .catch(()=>{ $('inbox').textContent='Could not load portal requests.'; });
+    await loadProperties();
+    try {
+      const m=await import('./applicant-inbox.js');
+      await m.landlordInbox(supabase,$('inbox'),{
+        phone:user.user_metadata?.phone || '',
+        properties,
+        refreshDrafts:()=>query('lease_drafts')
+      });
+    } catch(err) {
+      const fallback=await import('./rentals.js');
+      await fallback.landlordRequests(supabase,$('inbox'));
+      $('inbox').prepend(node('p','New inbox is not active yet. The existing application system remains available.'));
+    }
     await Promise.all([
-      loadProperties(),
       loadApplications(),
       loadLeases(),
       loadPayments()

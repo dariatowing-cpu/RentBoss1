@@ -93,6 +93,18 @@ footer {
   padding: 25px;
   color: #64748b;
 }
+.rb-check{display:flex;gap:9px;align-items:center;margin:8px 0;cursor:pointer}
+.rb-check input[type=checkbox]{display:inline-block;width:auto;margin:0;min-width:18px;min-height:18px;flex-shrink:0}
+.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rb-toolbar select{width:auto;max-width:100%;margin:0}
+.rb-compose{padding:12px;border:1px solid #dce5eb;border-radius:10px;margin:12px 0;background:#f5f8fc}
+.rb-compose small{display:block}
+.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rb-applicant p{margin:5px 0;overflow-wrap:anywhere}
+.rb-applicant details{margin:10px 0}.rb-applicant summary{cursor:pointer;color:#075d55;font-weight:bold}
+.rb-lease{padding:15px;border:1px solid #dce5eb;border-radius:8px;margin:10px 0}
+.rb-link{display:block;margin:10px 0}
+.rb-actions button[aria-pressed=true]{background:#08796b}
 </style>
 </head>
 
@@ -183,7 +195,7 @@ footer {
 
 <h2>My Lease Agreement</h2>
 
-<p>Your landlord's lease agreement will appear here once available.</p>
+<div id="rbLeases"><p>Your landlord's lease agreement will appear here once available.</p>
 
 <button onclick="unavailable('Lease retrieval')">
   View Lease
@@ -196,6 +208,7 @@ footer {
 <button onclick="unavailable('Lease download')">
   Download Lease
 </button>
+</div>
 
 </section>
 
@@ -275,7 +288,7 @@ footer {
 
 <h2>Contact Your Landlord</h2>
 
-<form id="messageForm">
+<div id="rbMessages"><form id="messageForm">
 
 <label>Subject</label>
 <input required>
@@ -353,6 +366,9 @@ try {
           loaded=false;
           access.hidden=false;
           access.textContent=e.message;
+        });
+        import('./applicant-inbox.js').then(m=>m.tenantInbox(client,document.getElementById('rbMessages'),document.getElementById('rbLeases'))).catch(()=>{
+          // Keep the existing portal functional if the new database migration has not been installed.
         });
       }
     } catch { lock(); }
