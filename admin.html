@@ -23,6 +23,10 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 .scroll { overflow-x: auto; }
 #message { text-align: center; font-weight: bold; }
 [hidden] { display: none !important; }
+dialog {width:min(94vw,510px);border:none;border-radius:14px;color:#172b40;padding:24px}
+dialog::backdrop {background:#103b4088}
+#details {overflow-wrap:anywhere;font-size:14px;background:#f5f8fc;padding:1px 14px;border-radius:8px}
+#feedback {color:#b32635}
 </style>
 </head>
 <body>
@@ -55,7 +59,7 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 </section>
 
 <section class="card">
-<h2>Landlord Accounts</h2>
+<h2>Landlord Accounts</h2><p id="landlordNote"></p>
 <div class="scroll">
 <table>
 <thead>
@@ -66,6 +70,13 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 </div>
 </section>
 
+<section class="card">
+<h2>Tenant Accounts</h2>
+<p id="tenantNote"></p>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Email</th><th>Actions</th></tr></thead>
+<tbody id="tenants"></tbody></table></div>
+</section>
 <section class="card">
 <h2>Tenant Applications</h2>
 <div id="applications"></div>
@@ -84,6 +95,14 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 </section>
 </div>
 </main>
+<dialog id="editor" aria-labelledby="title">
+<h2 id="title"></h2>
+<form id="profile" autocomplete="off">
+<div id="inputs"></div><div id="details"></div>
+<p id="feedback" role="alert"></p>
+<button id="save">Save changes</button>
+<button type="button" class="secondary" id="cancel">Cancel</button>
+</form></dialog>
 
 <script type="module">
 const el = id => document.getElementById(id);
@@ -100,6 +119,8 @@ function cell(text) {
 }
 
 function showLogin() {
+  dialog.close();
+  el('tenants').replaceChildren();
   el('dashboard').hidden = true;
   el('login').hidden = false;
   el('logout').hidden = true;
@@ -143,14 +164,130 @@ async function checkAdmin() {
   return true;
 }
 
+const fields = {
+  full_name:'Full name', phone:'Phone number', company_name:'Company name',
+  address:'Mailing address', apartment_count:'Rental units'
+};
+const details = {
+  email:'Sign-in email', status:'Status', created_at:'Registered',
+  email_confirmed_at:'Email confirmed', last_sign_in_at:'Last sign-in', id:'Account ID'
+};
+const dialog = el('editor');
+dialog.onclose = () => {
+  el('inputs').replaceChildren();
+  el('details').replaceChildren();
+  el('profile').onsubmit = null;
+  el('feedback').textContent = '';
+};
+el('cancel').onclick = () => dialog.close();
+
+function editButton(kind, row, direct) {
+  const button = document.createElement('button');
+  button.textContent = 'Edit';
+  button.onclick = () => {
+    el('title').textContent = 'Edit ' + kind;
+    for (const [key,label] of Object.entries(details)) {
+      if (!(key in row)) continue;
+      const line = document.createElement('p');
+      const value = row[key];
+      line.textContent = label + ': ' + (value && key.endsWith('_at')
+        ? new Date(value).toLocaleString() : value || '—');
+      el('details').append(line);
+    }
+    const inputs = {};
+    for (const [key,label] of Object.entries(fields)) {
+      if (!(key in row)) continue;
+      const wrap = document.createElement('label');
+      wrap.textContent = label;
+      const input = document.createElement('input');
+      input.required = key === 'full_name';
+      input.maxLength = key === 'full_name' ? 150 : 500;
+      if (key === 'apartment_count') Object.assign(input,{type:'number',min:0,max:1000000});
+      input.value = row[key] ?? '';
+      inputs[key] = input;
+      wrap.append(input);
+      el('inputs').append(wrap);
+    }
+    el('profile').onsubmit = async event => {
+      event.preventDefault();
+      const changes = {};
+      for (const [key,input] of Object.entries(inputs)) {
+        const value = input.value.trim();
+        if (String(row[key] ?? '') !== value) changes[key] = key === 'apartment_count' ? Number(value) : value;
+      }
+      if (changes.full_name === '') return el('feedback').textContent = 'Enter a full name.';
+      if (!Object.keys(changes).length) return dialog.close();
+      el('save').disabled = true;
+      el('cancel').disabled = true;
+      try {
+        if (!await checkAdmin()) return;
+        const result = direct
+          ? await supabase.from(kind+'s').update(changes).eq('id',row.id).select('id').single()
+          : await supabase.rpc('rb_admin_profiles',{kind,target:row.id,changes}).single();
+        if (result.error || result.data?.id !== row.id) throw new Error('Could not save this profile. Check access and try again.');
+        dialog.close();
+        await refresh();
+        message('Profile saved.');
+      } catch (error) {
+        el('feedback').textContent = error.message;
+      } finally {
+        el('save').disabled = el('cancel').disabled = false;
+      }
+    };
+    dialog.showModal();
+  };
+  return button;
+}
+dialog.oncancel = event => { if (el('save').disabled) event.preventDefault(); };
+
+async function profiles(kind) {
+  const rows = [];
+  for (;;) {
+    const {data,error} = await supabase.rpc('rb_admin_profiles',{kind,page_offset:rows.length});
+    if (error) {
+      if (!['PGRST202','42883'].includes(error.code)) return {error};
+      // Older databases may only expose a subset of registration fields.
+      const columns = ['id','full_name'];
+      if (kind === 'landlord') columns.push('status');
+      const optional = ['email','phone','created_at'];
+      if (kind === 'landlord') optional.push('company_name','address','apartment_count');
+      for (const key of optional) {
+        const probe = await supabase.from(kind+'s').select(key,{head:true}).limit(1);
+        if (!probe.error) columns.push(key);
+        else if (probe.error.code !== '42703') break;
+      }
+      const result = await supabase.from(kind+'s').select(columns.join(',')).order('full_name');
+      return {...result,direct:true};
+    }
+    rows.push(...data);
+    if (data.length < 100) break;
+  }
+  return {data:rows.sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name)))};
+}
+
+async function loadTenants() {
+  const body = el('tenants');
+  body.replaceChildren();
+  const {data,error,direct} = await profiles('tenant');
+  el('tenantNote').textContent = error ? 'Tenant profiles unavailable. Check database setup and permissions.'
+    : direct ? 'Showing available tenant records only. Registration details require database setup.'
+    : data.length ? '' : 'No registered tenants.';
+  for (const row of data || []) {
+    const tr = document.createElement('tr');
+    const action = cell('');
+    action.append(editButton('tenant',row,direct));
+    tr.append(cell(row.full_name || row.id),cell(row.email || '—'),action);
+    body.append(tr);
+  }
+  return !error;
+}
+
 async function loadLandlords() {
   const tbody = el('landlords');
   tbody.replaceChildren();
 
-  const { data, error } = await supabase
-    .from('landlords')
-    .select('id,full_name,status')
-    .order('full_name');
+  const {data,error,direct} = await profiles('landlord');
+  el('landlordNote').textContent = direct ? 'Showing available fields only. Full registration details require database setup.' : '';
 
   if (error || !data?.length) {
     const tr = document.createElement('tr');
@@ -199,6 +336,7 @@ async function loadLandlords() {
       };
       actions.append(button);
     }
+    actions.append(editButton('landlord',landlord,direct));
     tr.append(actions);
     tbody.append(tr);
   }
@@ -224,6 +362,7 @@ async function refresh() {
 
     const results = await Promise.all([
       loadLandlords(),
+      loadTenants(),
       loadSummary('applications','applications'),
       loadSummary('screening_requests','screenings'),
       loadSummary('subscriptions','subscriptions')
