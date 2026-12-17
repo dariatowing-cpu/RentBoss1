@@ -281,11 +281,21 @@ $('showPassword').addEventListener('change', () => {
 
 });
 
+let retryAt = 0;
+function updateRetry() {
+  const seconds = Math.ceil((retryAt - Date.now()) / 1000);
+  const button = $('registerButton');
+  button.disabled = seconds > 0;
+  button.textContent = seconds > 0 ? 'Please wait ' + seconds + 's' : 'Create Account';
+  if (seconds > 0) setTimeout(updateRetry, 1000);
+}
+
 $('registerForm').addEventListener('submit', async event => {
 
   event.preventDefault();
 
   const button = $('registerButton');
+  if (button.disabled || Date.now() < retryAt) return;
 
   const role = $('role').value;
   const fullName = $('fullName').value.trim();
@@ -386,21 +396,27 @@ $('registerForm').addEventListener('submit', async event => {
     clearReferral();
     $('registerForm').reset();
     $('registerForm').hidden = true;
-    say('Check your email for a confirmation link, then sign in as a ' + role + '.' +
+    say((data.session ? 'Account created. Sign in as a ' : 'Check your email for a confirmation link, then sign in as a ') + role + '.' +
       (role === 'landlord' ? ' An administrator must approve your account before dashboard access.' : ''));
     $('notice').scrollIntoView({block:'center'});
 
   } catch (error) {
 
-    say(
-      error.message || 'Registration failed.',
-      true
-    );
-
+    const emailLimit = error.code === 'over_email_send_rate_limit' ||
+      /email rate limit exceeded/i.test(error.message || '');
+    if (emailLimit || error.status === 429) {
+      retryAt = Date.now() + 60000;
+      $('showPassword').checked = false;
+      $('password').type = $('confirmPassword').type = 'password';
+      say(emailLimit
+        ? 'We couldn’t send a confirmation email. Check your inbox and spam folder for an earlier link. If none arrived, try again in about an hour.'
+        : 'Too many requests. Please wait before trying again.', true);
+      $('notice').scrollIntoView({block:'center'});
+    } else {
+      say(error.message || 'Registration failed.', true);
+    }
   } finally {
-
-    button.disabled = false;
-    button.textContent = 'Create Account';
+    updateRetry();
 
   }
 
