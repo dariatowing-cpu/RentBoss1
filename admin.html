@@ -1,134 +1,93 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RentBoss1 | Admin Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBoss1 | Administrator</title>
 <link rel="stylesheet" href="styles.css">
-
 <style>
-body {
-  font-family: Arial, sans-serif;
-  background: #f5f8fc;
-  color: #172b40;
-  margin: 0;
-}
-header {
-  background: #103b40;
-  color: white;
-  padding: 20px;
-}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, sans-serif; background: #f5f8fc; color: #172b40; }
+header { background: #103b40; color: white; padding: 20px; }
 header a { color: white; }
-main {
-  max-width: 1200px;
-  margin: auto;
-  padding: 20px;
-}
-.card {
-  background: white;
-  padding: 20px;
-  margin: 16px 0;
-  border-radius: 12px;
-  border: 1px solid #ddd;
-}
-button {
-  padding: 10px 14px;
-  margin: 4px;
-  border: 0;
-  border-radius: 7px;
-  background: #08796b;
-  color: white;
-  cursor: pointer;
-}
+main { max-width: 1200px; margin: auto; padding: 20px; }
+.card { background: white; padding: 20px; margin: 16px 0; border-radius: 12px; border: 1px solid #ddd; }
+.login { max-width: 420px; margin: 40px auto; }
+input { width: 100%; padding: 14px; margin: 8px 0 18px; border: 1px solid #ccc; border-radius: 7px; font-size: 16px; }
+button { padding: 12px 16px; margin: 4px; border: 0; border-radius: 7px; background: #08796b; color: white; cursor: pointer; }
 button:disabled { opacity: .5; }
 .danger { background: #b32635; }
 .secondary { background: #526578; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-th, td {
-  padding: 12px;
-  border-bottom: 1px solid #ddd;
-  text-align: left;
-}
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 .scroll { overflow-x: auto; }
+#message { text-align: center; font-weight: bold; }
 [hidden] { display: none !important; }
 </style>
 </head>
-
 <body>
-
 <header>
-  <h1>RentBoss1 Admin</h1>
-  <a href="index.html">Home</a>
-  <button id="logout">Sign Out</button>
+<h1>RentBoss1 Admin</h1>
+<a href="index.html">Home</a>
+<button id="logout" hidden>Sign Out</button>
 </header>
 
 <main>
+<p id="message" role="status">Connecting...</p>
 
-<p id="message" role="status">
-  Checking administrator access...
-</p>
+<section class="card login" id="login">
+<h2>Administrator Login</h2>
+<p>Authorized administrators only.</p>
+<form id="loginForm">
+<label for="email">Administrator Email</label>
+<input id="email" type="email" autocomplete="username" required>
+<label for="password">Password</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="signIn" type="submit" disabled>Administrator Sign In</button>
+</form>
+</section>
 
 <div id="dashboard" hidden>
-
 <section class="card">
-  <h2>Administrator Dashboard</h2>
-  <p>Manage your RentBoss1 platform.</p>
-
-  <button id="refresh">Refresh Dashboard</button>
+<h2>Administrator Dashboard</h2>
+<p id="account"></p>
+<button id="refresh">Refresh Dashboard</button>
 </section>
 
 <section class="card">
-  <h2>Landlord Accounts</h2>
-  <div class="scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody id="landlords"></tbody>
-    </table>
-  </div>
+<h2>Landlord Accounts</h2>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Name</th><th>Status</th><th>Actions</th></tr>
+</thead>
+<tbody id="landlords"></tbody>
+</table>
+</div>
 </section>
 
 <section class="card">
-  <h2>Tenant Applications</h2>
-  <div id="applications"></div>
+<h2>Tenant Applications</h2>
+<div id="applications"></div>
 </section>
 
 <section class="card">
-  <h2>Background Checks</h2>
-  <div id="screenings"></div>
-  <p>
-    Screening orders require an authorized
-    provider and appropriate consent.
-  </p>
+<h2>Background Checks</h2>
+<div id="screenings"></div>
+<p>Screening requires an authorized provider and appropriate consent.</p>
 </section>
 
 <section class="card">
-  <h2>Landlord Subscriptions</h2>
-  <div id="subscriptions"></div>
-  <p>
-    Subscription billing requires a
-    payment provider integration.
-  </p>
+<h2>Landlord Subscriptions</h2>
+<div id="subscriptions"></div>
+<p>Billing requires payment provider integration.</p>
 </section>
-
 </div>
 </main>
 
 <script type="module">
-import { db } from './config.js';
-
-const supabase = await db();
-
 const el = id => document.getElementById(id);
+let supabase;
 
 function message(text) {
   el('message').textContent = text;
@@ -140,28 +99,47 @@ function cell(text) {
   return td;
 }
 
-async function checkAdmin() {
-  const { data: auth, error } =
-    await supabase.auth.getUser();
+function showLogin() {
+  el('dashboard').hidden = true;
+  el('login').hidden = false;
+  el('logout').hidden = true;
+  el('account').textContent = '';
+  el('landlords').replaceChildren();
+  for (const id of ['applications','screenings','subscriptions']) {
+    el(id).textContent = '';
+  }
+}
 
-  if (error || !auth.user) {
-    message('Please sign in first.');
+async function checkAdmin() {
+  const { data: auth, error } = await supabase.auth.getUser();
+
+  if (error || !auth?.user) {
+    showLogin();
+    message('Please sign in as administrator.');
     return false;
   }
 
-  const { data, error: roleError } =
-    await supabase
-      .from('admin_users')
-      .select('user_id')
-      .eq('user_id', auth.user.id)
-      .maybeSingle();
+  const { data, error: roleError } = await supabase
+    .from('admin_users')
+    .select('user_id')
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
 
   if (roleError || !data) {
-    message('Administrator access required.');
+    showLogin();
+    const { error: logoutError } = await supabase.auth.signOut({ scope: 'local' });
+    message(logoutError
+      ? 'Access denied. Sign out failed.'
+      : roleError
+        ? 'Administrator verification failed: ' + roleError.message
+        : 'Access denied. Administrator account required.');
     return false;
   }
 
+  el('login').hidden = true;
   el('dashboard').hidden = false;
+  el('logout').hidden = false;
+  el('account').textContent = 'Signed in as: ' + auth.user.email;
   return true;
 }
 
@@ -174,127 +152,137 @@ async function loadLandlords() {
     .select('id,full_name,status')
     .order('full_name');
 
-  if (error) {
-    message('Landlords: ' + error.message);
-    return;
+  if (error || !data?.length) {
+    const tr = document.createElement('tr');
+    const td = cell(error ? error.message : 'No landlord accounts found.');
+    td.colSpan = 3;
+    tr.append(td);
+    tbody.append(tr);
+    return !error;
   }
 
-  for (const landlord of data || []) {
+  for (const landlord of data) {
     const tr = document.createElement('tr');
-
-    tr.append(
-      cell(landlord.full_name || landlord.id),
-      cell(landlord.status)
-    );
-
+    tr.append(cell(landlord.full_name || landlord.id), cell(landlord.status));
     const actions = cell('');
 
-    for (const status of [
-      'approved',
-      'rejected',
-      'pending'
-    ]) {
+    for (const status of ['approved','rejected','pending']) {
       const button = document.createElement('button');
-
-      button.textContent =
-        status === 'approved' ? 'Approve' :
-        status === 'rejected' ? 'Reject' :
-        'Pending';
-
-      if (status === 'rejected') {
-        button.className = 'danger';
-      }
-
+      button.textContent = status === 'approved' ? 'Approve' :
+        status === 'rejected' ? 'Reject' : 'Pending';
+      button.className = status === 'rejected' ? 'danger' :
+        status === 'pending' ? 'secondary' : '';
       button.disabled = landlord.status === status;
 
       button.onclick = async () => {
         button.disabled = true;
+        try {
+          if (!await checkAdmin()) return;
 
-        const { error } = await supabase
-          .from('landlords')
-          .update({ status })
-          .eq('id', landlord.id);
+          const { data: updated, error } = await supabase
+            .from('landlords')
+            .update({ status })
+            .eq('id', landlord.id)
+            .select('id,status')
+            .maybeSingle();
 
-        if (error) {
-          message(error.message);
-        } else {
+          if (error) throw error;
+          if (!updated) throw new Error('No account was updated.');
+
           message('Landlord status updated.');
+          await loadLandlords();
+        } catch (error) {
+          message(error.message);
+        } finally {
+          button.disabled = landlord.status === status;
         }
-
-        await loadLandlords();
       };
-
       actions.append(button);
     }
-
     tr.append(actions);
     tbody.append(tr);
   }
-
-  if (!data?.length) {
-    const tr = document.createElement('tr');
-    const td = cell('No landlord accounts found.');
-    td.colSpan = 3;
-    tr.append(td);
-    tbody.append(tr);
-  }
+  return true;
 }
 
 async function loadSummary(table, target) {
-  const area = el(target);
-  area.textContent = 'Loading...';
-
   const { count, error } = await supabase
     .from(table)
-    .select('*', {
-      count: 'exact',
-      head: true
-    });
+    .select('*', { count: 'exact', head: true });
 
-  if (error) {
-    area.textContent =
-      'Unable to load: ' + error.message;
-    return;
-  }
+  el(target).textContent = error
+    ? 'Unable to load: ' + error.message
+    : 'Total records: ' + (count ?? 0);
 
-  area.textContent =
-    'Total records: ' + (count ?? 0);
+  return !error;
 }
 
 async function refresh() {
-  message('Loading dashboard...');
+  try {
+    if (!await checkAdmin()) return;
+    message('Loading dashboard...');
 
-  await Promise.all([
-    loadLandlords(),
-    loadSummary(
-      'applications',
-      'applications'
-    ),
-    loadSummary(
-      'screening_requests',
-      'screenings'
-    ),
-    loadSummary(
-      'subscriptions',
-      'subscriptions'
-    )
-  ]);
+    const results = await Promise.all([
+      loadLandlords(),
+      loadSummary('applications','applications'),
+      loadSummary('screening_requests','screenings'),
+      loadSummary('subscriptions','subscriptions')
+    ]);
 
-  message('Dashboard refreshed.');
+    message(results.every(Boolean)
+      ? 'Administrator dashboard ready.'
+      : 'Dashboard loaded with some errors.');
+  } catch (error) {
+    showLogin();
+    message(error.message);
+  }
 }
+
+el('loginForm').onsubmit = async event => {
+  event.preventDefault();
+  el('signIn').disabled = true;
+
+  try {
+    message('Signing in...');
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: el('email').value.trim(),
+      password: el('password').value
+    });
+
+    if (error) throw error;
+    await refresh();
+  } catch (error) {
+    showLogin();
+    message(error.message);
+  } finally {
+    el('password').value = '';
+    el('signIn').disabled = false;
+  }
+};
+
+el('logout').onclick = async () => {
+  showLogin();
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    message('Signed out successfully.');
+  } catch (error) {
+    message('Sign out failed: ' + error.message);
+  }
+};
 
 el('refresh').onclick = refresh;
 
-el('logout').onclick = async () => {
-  await supabase.auth.signOut();
-  window.location.href = 'index.html';
-};
-
-if (await checkAdmin()) {
+try {
+  const { db } = await import('./config.js');
+  supabase = await db();
+  el('signIn').disabled = false;
   await refresh();
+} catch (error) {
+  showLogin();
+  message('Connection error: ' + error.message);
 }
 </script>
-
 </body>
 </html>
-
