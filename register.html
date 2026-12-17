@@ -220,10 +220,7 @@ Show passwords
 
 </label>
 
-<p id="approval" hidden>
-  Landlord accounts require administrator approval
-  before accessing the landlord dashboard.
-</p>
+<p>All accounts require administrator approval before dashboard access.</p>
 
 <p>We save the referring website or campaign source with your registration when available.</p>
 <button id="registerButton" type="submit">
@@ -262,7 +259,7 @@ function updateRole() {
   const hide = role !== 'landlord';
   $('landlordFields').hidden = hide;
   $('landlordFields').disabled = hide;
-  $('approval').hidden = hide;
+
   $('signIn').href = role ? 'login.html?role=' + role : 'login.html';
 }
 const requested = new URLSearchParams(location.search).get('role');
@@ -387,17 +384,28 @@ $('registerForm').addEventListener('submit', async event => {
       throw error;
     }
 
+    let setupFailed = false;
     if (data.session) {
-
-      await supabase.auth.signOut();
-
+      try {
+        if (role === 'landlord') {
+          const profile = await supabase.from('landlords').select('id').eq('id',data.user.id).maybeSingle();
+          if (profile.error) setupFailed = true;
+          else if (!profile.data) {
+            const created = await supabase.from('landlords').insert({
+              id:data.user.id, full_name:fullName, status:'pending'
+            });
+            setupFailed = !!created.error;
+          }
+        }
+      } catch { setupFailed = true; }
+      finally { await supabase.auth.signOut({scope:'local'}); }
     }
-
     clearReferral();
     $('registerForm').reset();
     $('registerForm').hidden = true;
-    say((data.session ? 'Account created. Sign in as a ' : 'Check your email for a confirmation link, then sign in as a ') + role + '.' +
-      (role === 'landlord' ? ' An administrator must approve your account before dashboard access.' : ''));
+    say(setupFailed ? 'Account created. Sign in to finish submitting your landlord profile.'
+      : (data.session ? 'Registration received. ' : 'Check your email for a confirmation link. ') +
+        'An administrator must approve your account before you can access the dashboard.');
     $('notice').scrollIntoView({block:'center'});
 
   } catch (error) {

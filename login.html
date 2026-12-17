@@ -300,6 +300,13 @@ $('loginForm').addEventListener('submit', async event => {
 
     if (role === 'tenant') {
 
+      const review = await supabase.rpc('rb_tenant_status');
+      if (review.error || review.data !== 'approved') {
+        await supabase.auth.signOut({scope:'local'});
+        throw new Error(review.data === 'pending'
+          ? 'Your tenant account is awaiting administrator approval.'
+          : 'Tenant access is unavailable. Contact the administrator.');
+      }
       window.location.replace('tenant.html');
       return;
 

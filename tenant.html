@@ -103,7 +103,8 @@ footer {
   <a href="index.html" style="color:white">Home</a>
 </header>
 
-<main>
+<p id="access" role="status">Checking tenant approval…</p>
+<main hidden id="portal" style="display:none">
 
 <h1>Tenant Portal</h1>
 <p>Manage your rental applications, leases and payments.</p>
@@ -375,6 +376,40 @@ Object.entries(forms).forEach(([id, feature]) => {
 
 </script>
 
+<script type="module">
+const portal = document.getElementById('portal');
+const access = document.getElementById('access');
+function lock() {
+  portal.hidden = true;
+  portal.style.display = 'none';
+  access.hidden = false;
+  access.textContent = 'Tenant approval required. Sign in from the home page.';
+}
+try {
+  const {db} = await import('./config.js');
+  const client = await db();
+  let version = 0;
+  async function verify() {
+    const check = ++version;
+    try {
+      const {data,error} = await client.rpc('rb_tenant_status');
+      if (check !== version) return;
+      if (error || data !== 'approved') return lock();
+      access.hidden = true;
+      portal.hidden = false;
+      portal.style.display = '';
+    } catch { lock(); }
+  }
+  client.auth.onAuthStateChange(event => {
+    if (event === 'SIGNED_OUT') { ++version; lock(); }
+    if (event === 'SIGNED_IN') setTimeout(verify,0);
+  });
+  window.addEventListener('pagehide',()=>{ ++version; lock(); });
+  window.addEventListener('pageshow',event=>{if(event.persisted) verify();});
+  window.addEventListener('focus',verify);
+  await verify();
+} catch { lock(); }
+</script>
 </body>
 </html>
 

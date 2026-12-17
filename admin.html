@@ -74,7 +74,7 @@ dialog::backdrop {background:#103b4088}
 <h2>Tenant Accounts</h2>
 <p id="tenantNote"></p>
 <div class="scroll"><table>
-<thead><tr><th>Name</th><th>Email</th><th>Actions</th></tr></thead>
+<thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
 <section class="card">
@@ -281,8 +281,30 @@ async function loadTenants() {
   for (const row of data || []) {
     const tr = document.createElement('tr');
     const action = cell('');
+    if (!direct && row.status) {
+      for (const [decision,label] of Object.entries({approved:'Approve',rejected:'Reject',pending:'Pending'})) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.className = decision === 'rejected' ? 'danger' : decision === 'pending' ? 'secondary' : '';
+        button.disabled = row.status === decision;
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            if (!await checkAdmin()) return;
+            const result = await supabase.rpc('rb_review_tenant',{target:row.id,decision});
+            if (result.error || result.data !== decision) throw new Error('Tenant status could not be saved.');
+            await loadTenants();
+            message('Tenant status updated.');
+          } catch (error) {
+            message(error.message);
+            button.disabled = false;
+          }
+        };
+        action.append(button);
+      }
+    }
     action.append(editButton('tenant',row,direct));
-    tr.append(cell(row.full_name || row.id),cell(row.email || '—'),action);
+    tr.append(cell(row.full_name || row.id),cell(row.email || '—'),cell(row.status || 'Setup required'),action);
     body.append(tr);
   }
   return !error;
