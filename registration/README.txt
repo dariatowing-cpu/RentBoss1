@@ -1,0 +1,1 @@
+Run python -m pip install -r requirements.txt then python app.py and visit http://localhost:8000/tenant or http://localhost:8000/landlord. Local development only. Before public deployment configure HTTPS, secure cookies, persistent SECRET_KEY, rate limiting, email verification and a production WSGI server.
