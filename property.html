@@ -1,1 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>RentBoss1 | Rental Listing</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
+header{background:#103b40;color:white;padding:18px 24px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header a{color:white}
+main{max-width:1000px;margin:auto;padding:22px}
+.card{background:white;border:1px solid #dce5eb;border-radius:15px;padding:24px;margin:16px 0}
+.hero{display:grid;grid-template-columns:1.5fr 1fr;gap:22px;align-items:start}
+.gallery{min-width:0}
+#mainPhoto{width:100%;aspect-ratio:4/3;object-fit:contain;background:#e8edf0;border-radius:12px;display:block}
+.thumbs{display:flex;gap:8px;overflow:auto;padding:12px 0}
+.thumbs button{flex:0 0 84px;padding:2px;border:2px solid transparent;background:white;border-radius:8px;cursor:pointer}
+.thumbs button[aria-pressed=true]{border-color:#08796b}
+.thumbs img{display:block;width:100%;height:62px;object-fit:cover;border-radius:5px}
+.no-photo{min-height:180px;display:grid;place-items:center;border-radius:12px;background:#e9eef2;color:#526578}
+.price{font-weight:bold;font-size:28px;margin:10px 0;color:#075d55}
+a.cta,button.video-button{display:inline-block;padding:13px 20px;background:#08796b;color:white;border:0;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
+.amenities{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.amenity{background:#f5f8fc;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+.desc{white-space:pre-wrap;overflow-wrap:anywhere}
+iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
+[hidden]{display:none!important}
+@media(max-width:700px){main{padding:12px}.card{padding:16px}.hero{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><strong>RentBoss1</strong><a href="index.html">Home</a></header>
+<main>
+<p id="notice" role="status">Loading rental listing...</p>
+<div id="listing" hidden>
+<section class="card hero">
+<div class="gallery">
+<img id="mainPhoto" alt="Rental property" hidden referrerpolicy="no-referrer">
+<div id="noPhoto" class="no-photo" hidden>No photos available</div>
+<div id="thumbs" class="thumbs" aria-label="Property photos"></div>
+</div>
+<div>
+<h1 id="propertyName"></h1>
+<p id="address"></p>
+<p id="price" class="price"></p>
+<p id="summary"></p>
+<p id="available"></p>
+<a id="apply" class="cta">Apply for this property</a>
+</div>
+</section>
+<section class="card" id="about" hidden><h2>About this property</h2><p id="description" class="desc"></p></section>
+<section class="card" id="features" hidden><h2>Property details</h2><div id="amenities" class="amenities"></div></section>
+<section class="card" id="videoSection" hidden><h2>Video tour</h2><button type="button" id="playVideo" class="video-button">Play YouTube tour</button> <a id="youtubeLink" target="_blank" rel="noopener noreferrer">Watch on YouTube</a><div id="video"></div></section>
+</div>
+</main>
+<script type="module">
+import {db} from './config.js';
+const $=id=>document.getElementById(id);
+const bucket='rentboss-property-photos';
+const slots=Array.from({length:10},(_,i)=>i+1);
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text=(id,t)=>{$(id).textContent=t??'';};
+function address(p){return [p.address,p.unit_number?'Unit '+p.unit_number:null,p.city,p.state].filter(Boolean).join(', ');}
+function money(v){if(v===null||v===undefined||v==='')return '';const n=Number(v);return Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):'';}
+function make(tag,t){const n=document.createElement(tag);if(t!==undefined)n.textContent=String(t);return n;}
+function videoId(raw){const m=String(raw||'').match(/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/);return m?.[1]||null;}
+async function photoURL(client,p,n){
+ const raw=String(p['photo_'+n]||'').trim();
+ if(!raw)return null;
+ if(raw===p.id+'/'+n+'.jpg'){
+  const {data,error}=await client.storage.from(bucket).createSignedUrl(raw,1800);
+  if(error)return null;
+  return data?.signedUrl||null;
+ }
+ try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}
+}
+async function renderPhotos(client,p){
+ const candidates=await Promise.all(slots.map(async n=>({n,url:await photoURL(client,p,n).catch(()=>null)})));
+ const pictures=candidates.filter(x=>x.url).sort((a,b)=>Number(b.n===Number(p.main_photo||1))-Number(a.n===Number(p.main_photo||1))||a.n-b.n);
+ const main=$('mainPhoto'),thumbs=$('thumbs');thumbs.replaceChildren();
+ if(!pictures.length){$('noPhoto').hidden=false;return;}
+ let current=0;
+ const choose=i=>{
+   current=i;main.src=pictures[i].url;main.alt='Property photo '+pictures[i].n;
+   [...thumbs.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ };
+ for(const [i,pic] of pictures.entries()){
+  const b=make('button');b.type='button';b.setAttribute('aria-label','View property photo '+pic.n);
+  const img=make('img');img.src=pic.url;img.alt='Photo '+pic.n;img.loading='lazy';img.referrerPolicy='no-referrer';b.append(img);b.onclick=()=>choose(i);thumbs.append(b);
+ }
+ main.onerror=()=>{if(current+1<pictures.length){choose(current+1);}else{$('noPhoto').hidden=false;main.hidden=true;}};
+ main.hidden=false;choose(0);
+}
+function render(p){
+ text('propertyName',p.property_name||'Rental property');text('address',address(p));text('price',money(p.monthly_rent)?money(p.monthly_rent)+' / month':'Contact landlord for rent');
+ text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' Â· '));
+ if(p.available_from)text('available','Available from '+p.available_from);
+ if(p.description){$('about').hidden=false;text('description',p.description);}
+ const amenities=$('amenities'),values=[
+ ['Security deposit',money(p.security_deposit)],['Furnished',p.furnished],['Parking',p.parking],['Wi-Fi',p.wifi],
+ ['Private entrance',p.private_entrance],['Utilities included',p.utilities_included],['Pets allowed',p.pets_allowed]
+ ];
+ for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
+ $('features').hidden=!amenities.children.length;
+ const apply=new URL('register.html',location.href);apply.searchParams.set('address',address(p));apply.searchParams.set('role','tenant');apply.searchParams.set('property',p.id);$('apply').href=apply.href;
+ const id=videoId(p.youtube_url);
+ if(id){
+  $('videoSection').hidden=false;$('youtubeLink').href='https://www.youtube.com/watch?v='+id;
+  $('playVideo').onclick=()=>{
+   const frame=make('iframe');frame.title='YouTube property video tour';frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1';
+   frame.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';$('video').replaceChildren(frame);$('playVideo').hidden=true;
+  };
+ }
+}
+async function init(){
+ try{
+  const params=new URLSearchParams(location.search),slug=params.get('slug'),id=params.get('id');
+  if((!slug||slug.length>400)&&(!id||!UUID.test(id)))throw Error('Invalid or missing listing link.');
+  const client=await db();
+  let req=client.from('rentboss_public_listings').select('*');
+  req=slug&&slug.length<=400?req.eq('public_slug',slug):req.eq('id',id);
+  const {data:p,error}=await req.maybeSingle();
+  if(error)throw Error('Could not load the listing. Please try again.');
+  if(!p)throw Error('This rental property is not currently available.');
+  render(p);$('listing').hidden=false;$('notice').hidden=true;
+  await renderPhotos(client,p);
+ }catch(e){text('notice',e.message||'Could not load listing.');$('notice').hidden=false;}
+}
+init();
+</script>
+</body>
+</html>
 
