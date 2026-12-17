@@ -292,6 +292,8 @@ $('registerForm').addEventListener('submit', async event => {
 
   const password = $('password').value;
   const confirmation = $('confirmPassword').value;
+  $('showPassword').checked = false;
+  $('password').type = $('confirmPassword').type = 'password';
 
   if (!fullName || !phone) {
 
@@ -388,10 +390,12 @@ $('registerForm').addEventListener('submit', async event => {
 
   } catch (error) {
 
-    say(
-      error.message || 'Registration failed.',
-      true
-    );
+    const limited = error.code === 'over_email_send_rate_limit' ||
+      /email rate limit exceeded/i.test(error.message || '');
+    say(limited
+      ? 'We reached our email limit. Check your inbox and spam folder for an earlier confirmation. If none arrived, wait an hour before trying again. If this continues, contact RentBoss1 support.'
+      : error.message || 'Registration failed.', true);
+    $('notice').scrollIntoView({block:'center'});
 
   } finally {
 
