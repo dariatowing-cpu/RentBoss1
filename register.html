@@ -225,6 +225,7 @@ Show passwords
   before accessing the landlord dashboard.
 </p>
 
+<p>We save the referring website or campaign source with your registration when available.</p>
 <button id="registerButton" type="submit">
   Create Account
 </button>
@@ -254,6 +255,7 @@ Already registered?
 <script type="module">
 
 import { db, $, say } from './config.js';
+import { referralSource, clearReferral } from "./referral.js";
 
 function updateRole() {
   const role = $('role').value;
@@ -333,7 +335,8 @@ $('registerForm').addEventListener('submit', async event => {
     const metadata = {
       full_name: fullName,
       phone: phone,
-      requested_role: role
+      requested_role: role,
+      referral_source: referralSource
     };
 
     if (role === 'landlord') {
@@ -380,6 +383,7 @@ $('registerForm').addEventListener('submit', async event => {
 
     }
 
+    clearReferral();
     $('registerForm').reset();
     $('registerForm').hidden = true;
     say('Check your email for a confirmation link, then sign in as a ' + role + '.' +

@@ -169,6 +169,7 @@ const fields = {
   address:'Mailing address', apartment_count:'Rental units'
 };
 const details = {
+  referral_source:"Referral source",
   email:'Sign-in email', status:'Status', created_at:'Registered',
   email_confirmed_at:'Email confirmed', last_sign_in_at:'Last sign-in', id:'Account ID'
 };
@@ -190,6 +191,11 @@ function editButton(kind, row, direct) {
       if (!(key in row)) continue;
       const line = document.createElement('p');
       const value = row[key];
+      if (key === 'referral_source' && !value) {
+        line.textContent = 'Referral source: Not recorded';
+        el('details').append(line);
+        continue;
+      }
       line.textContent = label + ': ' + (value && key.endsWith('_at')
         ? new Date(value).toLocaleString() : value || '—');
       el('details').append(line);
