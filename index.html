@@ -21,7 +21,7 @@
   font-size: clamp(2rem, 5vw, 3.5rem);
 }
 
-.hero a {
+.hero a:not(.button) {
   color: #c5f6e2;
 }
 </style>
@@ -29,6 +29,13 @@
 if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].includes(location.hostname)) {
   location.replace('https://' + location.host + location.pathname + location.search + location.hash);
 }
+function openRegistration() {
+  if (location.hash === '#start') {
+    location.replace(new URL('register.html' + location.search, location.href));
+  }
+}
+window.addEventListener('hashchange', openRegistration);
+openRegistration();
 </script>
 </head>
 
@@ -56,7 +63,9 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
     Property management for independent landlords.
   </p>
 
-  <a href="login.html">Sign in to get started</a>
+  <a class="button" href="register.html?role=landlord">Register as a landlord</a>
+  <a class="button" href="register.html?role=tenant">Register as a tenant</a>
+  <p>Already registered? <a href="login.html">Sign in</a></p>
 </section>
 
 <section id="features" class="card">
