@@ -25,8 +25,8 @@ small{color:#526578}
 [hidden]{display:none!important}
 </style>
 </head>
-<body>
 
+<body>
 <header>
 <h1>RentBoss1 Landlord Dashboard</h1>
 <a href="index.html">Home</a>
@@ -48,6 +48,7 @@ small{color:#526578}
 <div id="properties"></div>
 
 <h3>Add or Edit Property</h3>
+
 <form id="propertyForm">
 <input type="hidden" id="propertyId">
 
@@ -60,6 +61,7 @@ small{color:#526578}
 </label>
 
 <div class="grid">
+
 <label>City
 <input id="propertyCity" required>
 </label>
@@ -90,6 +92,7 @@ small{color:#526578}
 <option>Other</option>
 </select>
 </label>
+
 </div>
 
 <button type="submit">Save Property</button>
@@ -105,9 +108,11 @@ small{color:#526578}
 
 <section class="card">
 <h2>Lease Drafts</h2>
+
 <p>Create a draft with your own terms and conditions. This is not a state-approved lease template or electronic signature service.</p>
 
 <form id="leaseForm">
+
 <label>Property
 <select id="leaseProperty" required></select>
 </label>
@@ -140,9 +145,11 @@ small{color:#526578}
 
 <section class="card">
 <h2>Rent Payment Instructions</h2>
+
 <p>Choose how tenants should pay you. This saves payment instructions only; RentBoss1 does not collect or verify payments yet.</p>
 
 <form id="paymentForm">
+
 <label>Property
 <select id="paymentProperty" required></select>
 </label>
@@ -166,6 +173,7 @@ small{color:#526578}
 
 <button type="submit">Save Instructions</button>
 </form>
+
 <div id="paymentList"></div>
 </section>
 
@@ -185,6 +193,7 @@ small{color:#526578}
 </main>
 
 <script type="module">
+
 import { db } from './config.js';
 
 const supabase = await db();
@@ -255,43 +264,54 @@ function fillProperties(selectId) {
   for(const p of properties) {
     const option = document.createElement('option');
     option.value = p.id;
-    option.textContent = p.name;
+    option.textContent = p.property_name;
     select.append(option);
   }
 }
 
 async function loadProperties() {
+
   properties = await query('properties');
 
   const area = $('properties');
   area.replaceChildren();
 
   for(const p of properties) {
+
     const box = node('div',undefined,'item');
+
     box.append(
-      node('h3',p.name),
-      node('p',`${p.address}, ${p.city}, ${p.state}`),
+      node('h3',p.property_name),
+      node('p',`${p.address}, ${p.city || ''}, ${p.state || ''}`),
       node('p',`Rent: $${Number(p.monthly_rent).toFixed(2)}`)
     );
 
     box.append(action('Edit',()=>{
+
       $('propertyId').value=p.id;
-      $('propertyName').value=p.name;
+      $('propertyName').value=p.property_name;
       $('propertyAddress').value=p.address;
-      $('propertyCity').value=p.city;
-      $('propertyState').value=p.state;
+      $('propertyCity').value=p.city || '';
+      $('propertyState').value=p.state || '';
       $('propertyRent').value=p.monthly_rent;
       $('propertyType').value=p.property_type;
+
       $('propertyForm').scrollIntoView();
+
     }));
 
     box.append(action('Delete',async()=>{
+
       if(!confirm('Delete this property?')) return;
+
       try {
         await remove('properties',p.id);
         await loadProperties();
         notify('Property deleted.');
-      } catch(e) { notify(e.message); }
+      } catch(e) {
+        notify(e.message);
+      }
+
     },true));
 
     area.append(box);
@@ -305,12 +325,13 @@ async function loadProperties() {
 }
 
 $('propertyForm').onsubmit=async e=>{
+
   e.preventDefault();
 
   const id=$('propertyId').value || null;
 
   const record={
-    name:$('propertyName').value.trim(),
+    property_name:$('propertyName').value.trim(),
     address:$('propertyAddress').value.trim(),
     city:$('propertyCity').value.trim(),
     state:$('propertyState').value,
@@ -319,12 +340,19 @@ $('propertyForm').onsubmit=async e=>{
   };
 
   try {
+
     await save('properties',record,id);
+
     $('propertyForm').reset();
     $('propertyId').value='';
+
     await loadProperties();
+
     notify('Property saved.');
-  } catch(err) { notify(err.message); }
+
+  } catch(err) {
+    notify(err.message);
+  }
 };
 
 $('clearProperty').onclick=()=>{
@@ -333,12 +361,14 @@ $('clearProperty').onclick=()=>{
 };
 
 async function loadApplications() {
+
   const area=$('applications');
   area.replaceChildren();
 
   const data=await query('applications');
 
   for(const a of data) {
+
     const box=node('div',undefined,'item');
 
     box.append(
@@ -351,12 +381,17 @@ async function loadApplications() {
       ['Reject','rejected'],
       ['Pending','pending']
     ]) {
+
       box.append(action(label,async()=>{
+
         try {
           await save('applications',{status},a.id);
           await loadApplications();
           notify('Application updated.');
-        } catch(e) { notify(e.message); }
+        } catch(e) {
+          notify(e.message);
+        }
+
       },status==='rejected'));
     }
 
@@ -368,9 +403,11 @@ async function loadApplications() {
 }
 
 $('leaseForm').onsubmit=async e=>{
+
   e.preventDefault();
 
   try {
+
     await save('lease_drafts',{
       property_id:$('leaseProperty').value,
       tenant_name:$('leaseTenant').value.trim(),
@@ -380,18 +417,25 @@ $('leaseForm').onsubmit=async e=>{
     });
 
     $('leaseForm').reset();
+
     await loadLeases();
+
     notify('Lease draft saved.');
-  } catch(err) { notify(err.message); }
+
+  } catch(err) {
+    notify(err.message);
+  }
 };
 
 async function loadLeases() {
+
   const area=$('leases');
   area.replaceChildren();
 
   const data=await query('lease_drafts');
 
   for(const lease of data) {
+
     const box=node('div',undefined,'item');
 
     box.append(
@@ -409,9 +453,11 @@ async function loadLeases() {
 }
 
 $('paymentForm').onsubmit=async e=>{
+
   e.preventDefault();
 
   try {
+
     await save('payment_settings',{
       property_id:$('paymentProperty').value,
       method:$('paymentMethod').value,
@@ -419,18 +465,25 @@ $('paymentForm').onsubmit=async e=>{
     });
 
     $('paymentForm').reset();
+
     await loadPayments();
+
     notify('Payment instructions saved.');
-  } catch(err) { notify(err.message); }
+
+  } catch(err) {
+    notify(err.message);
+  }
 };
 
 async function loadPayments() {
+
   const area=$('paymentList');
   area.replaceChildren();
 
   const data=await query('payment_settings');
 
   for(const payment of data) {
+
     const box=node('div',undefined,'item');
 
     box.append(
@@ -439,11 +492,16 @@ async function loadPayments() {
     );
 
     box.append(action('Delete',async()=>{
+
       if(!confirm('Delete these instructions?')) return;
+
       try {
         await remove('payment_settings',payment.id);
         await loadPayments();
-      } catch(e) { notify(e.message); }
+      } catch(e) {
+        notify(e.message);
+      }
+
     },true));
 
     area.append(box);
@@ -456,7 +514,9 @@ $('logout').onclick=async()=>{
 };
 
 async function initialize() {
+
   try {
+
     const {data:{user},error}=await supabase.auth.getUser();
 
     if(error || !user) {
@@ -492,13 +552,16 @@ async function initialize() {
     ]);
 
     notify('Dashboard loaded.');
+
   } catch(err) {
+
     notify('Unable to load dashboard: '+err.message);
+
   }
 }
 
 initialize();
+
 </script>
 </body>
 </html>
-
