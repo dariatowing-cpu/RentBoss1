@@ -148,7 +148,7 @@ footer {
 <p>Manage your rental experience from one convenient location.</p>
 
 <div class="notice">
-  Application status: Not available
+  <div id="requests">Loading applications…</div><a href="#screening" onclick="showSection('screening')">View screening invitations</a>
 </div>
 
 <p>Lease status: Not available</p>
@@ -161,75 +161,24 @@ footer {
 <h2>Rental Application</h2>
 
 <form id="applicationForm">
-
-<label>Property reference</label>
-<input name="property_reference" required>
-
-<label>Full legal name</label>
-<input name="full_name" autocomplete="name" required>
-
-<label>Email address</label>
-<input type="email" name="email" required>
-
-<label>Phone number</label>
-<input type="tel" name="phone" required>
-
-<label>Current address</label>
-<input name="current_address" required>
-
-<label>Employer</label>
-<input name="employer">
-
-<label>Monthly gross income ($)</label>
-<input type="number" name="monthly_income" min="0">
-
-<label>Number of occupants</label>
-<input type="number" name="occupants" min="1" required>
-
-<label>Preferred move-in date</label>
-<input type="date" name="move_in_date" required>
-
-<label>Pets</label>
-<select name="pets">
-  <option value="no">No</option>
-  <option value="yes">Yes</option>
-</select>
-
-<label>Additional information</label>
-<textarea name="notes"></textarea>
-
-<button type="submit">Submit Application</button>
-
+<fieldset disabled>
+<p>Only email and phone are required to save. A property code identifies the recipient when you send. Your landlord receives the shared details and contact information, excluding the private section.</p>
+<label>Full name<input name="full_name" maxlength="150"></label>
+<label>Email address *<input name="email" type="email" required></label>
+<label>Phone number *<input name="phone" type="tel" required></label>
+<label>Property code<input name="code" maxlength="100"></label>
+<div id="answers"></div>
+<button value="draft">Save private draft</button>
+<button value="send">Send application</button>
+</fieldset>
+<p role="status" id="formStatus"></p>
 </form>
-
 </section>
-
 <section id="screening" class="panel hidden">
-
-<h2>Background Check</h2>
-
-<p>Tenant screening services may include:</p>
-
-<ul>
-  <li>Credit history</li>
-  <li>Rental history</li>
-  <li>Permitted criminal record screening</li>
-  <li>Identity verification</li>
-</ul>
-
-<div class="notice">
-  Screening requires a connected screening provider,
-  applicable disclosures and tenant authorization.
-</div>
-
-<p>Screening price: Not yet configured.</p>
-
-<button onclick="unavailable('Background screening')">
-  Request Background Check
-</button>
-
+<h2>Background check invitations</h2>
+<p>Verify the property and provider before continuing. Review the provider’s disclosures, fees and consent form. Opening a link does not authorize a check.</p>
+<div id="checks"></div>
 </section>
-
 <section id="leases" class="panel hidden">
 
 <h2>My Lease Agreement</h2>
@@ -361,7 +310,7 @@ function unavailable(feature) {
 }
 
 const forms = {
-  applicationForm: "Rental application",
+
   paymentForm: "Rent payment",
   maintenanceForm: "Maintenance request",
   messageForm: "Messaging"
@@ -388,7 +337,7 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
-  let version = 0;
+  let version = 0, loaded = false;
   async function verify() {
     const check = ++version;
     try {
@@ -398,10 +347,18 @@ try {
       access.hidden = true;
       portal.hidden = false;
       portal.style.display = '';
+      if (!loaded) {
+        loaded=true;
+        import('./rentals.js').then(m=>m.tenantRequests(client)).catch(e=>{
+          loaded=false;
+          access.hidden=false;
+          access.textContent=e.message;
+        });
+      }
     } catch { lock(); }
   }
   client.auth.onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') { ++version; lock(); }
+    if (event === 'SIGNED_OUT') { ++version; lock(); location.replace('login.html?role=tenant'); }
     if (event === 'SIGNED_IN') setTimeout(verify,0);
   });
   window.addEventListener('pagehide',()=>{ ++version; lock(); });

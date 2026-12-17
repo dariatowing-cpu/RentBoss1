@@ -102,7 +102,7 @@ small{color:#526578}
 
 <section class="card">
 <h2>Tenant Applications</h2>
-<div id="applications"></div>
+<h3>Portal requests</h3><div id="inbox"></div><h3>Other applications</h3><div id="applications"></div>
 <small>Application decisions are recorded in RentBoss1. Automated notification emails are not yet enabled.</small>
 </section>
 
@@ -286,6 +286,16 @@ async function loadProperties() {
       node('p',`Rent: $${Number(p.monthly_rent).toFixed(2)}`)
     );
 
+    box.append(node('p','Application code: '+p.id));
+    box.append(action('Copy application link',async()=>{
+      try {
+        const url=new URL('register.html',location.href);
+        url.searchParams.set('role','tenant');
+        url.searchParams.set('property',p.id);
+        await navigator.clipboard.writeText(url.href);
+        notify('Application link copied.');
+      } catch { notify('Share the application code shown above.'); }
+    }));
     box.append(action('Edit',()=>{
 
       $('propertyId').value=p.id;
@@ -544,6 +554,8 @@ async function initialize() {
 
     $('dashboard').hidden=false;
 
+    import('./rentals.js').then(m=>m.landlordRequests(supabase,$('inbox')))
+      .catch(()=>{ $('inbox').textContent='Could not load portal requests.'; });
     await Promise.all([
       loadProperties(),
       loadApplications(),

@@ -188,6 +188,12 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
 
 </fieldset>
 
+<fieldset hidden disabled id="tenantFields">
+<h2>Rental application</h2>
+<p>Optional private draft. After approval, review it in your tenant portal and choose whether to send it to a landlord.</p>
+<label>Property code (optional)<input id="propertyCode" maxlength="100"></label>
+<div id="answers"></div>
+</fieldset>
 <label for="password">Password (at least 8 characters)</label>
 
 <input
@@ -254,9 +260,15 @@ Already registered?
 import { db, $, say } from './config.js';
 import { referralSource, clearReferral } from "./referral.js";
 
+import {renderFields,saveDraft} from './rentals.js';
+renderFields($('answers'));
+$('propertyCode').value=new URLSearchParams(location.search).get('property')||'';
 function updateRole() {
   const role = $('role').value;
   const hide = role !== 'landlord';
+  $('tenantFields').hidden = $('tenantFields').disabled = role !== 'tenant';
+  $('fullName').required = role === 'landlord';
+  document.querySelector('label[for=fullName]').textContent=role==='tenant'?'Full name (optional)':'Full name';
   $('landlordFields').hidden = hide;
   $('landlordFields').disabled = hide;
 
@@ -302,7 +314,7 @@ $('registerForm').addEventListener('submit', async event => {
   const password = $('password').value;
   const confirmation = $('confirmPassword').value;
 
-  if (!fullName || !phone) {
+  if ((!fullName && role==='landlord') || !phone) {
 
     say('Please complete all required fields.', true);
     return;
@@ -387,6 +399,9 @@ $('registerForm').addEventListener('submit', async event => {
     let setupFailed = false;
     if (data.session) {
       try {
+        if (role === 'tenant') {
+          await saveDraft(supabase,$('answers'),{email,phone,full_name:fullName},$('propertyCode').value);
+        }
         if (role === 'landlord') {
           const profile = await supabase.from('landlords').select('id').eq('id',data.user.id).maybeSingle();
           if (profile.error) setupFailed = true;
@@ -403,7 +418,7 @@ $('registerForm').addEventListener('submit', async event => {
     clearReferral();
     $('registerForm').reset();
     $('registerForm').hidden = true;
-    say(setupFailed ? 'Account created. Sign in to finish submitting your landlord profile.'
+    say(setupFailed ? (role==='tenant' ? 'Account created, but the application draft was not saved. Complete it after approval in the tenant portal.' : 'Account created. Sign in to finish submitting your landlord profile.')
       : (data.session ? 'Registration received. ' : 'Check your email for a confirmation link. ') +
         'An administrator must approve your account before you can access the dashboard.');
     $('notice').scrollIntoView({block:'center'});

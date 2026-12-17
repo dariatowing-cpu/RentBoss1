@@ -1,0 +1,190 @@
+const byId = id => document.getElementById(id);
+function node(tag,text) {
+  const n=document.createElement(tag);
+  if(text!=null) n.textContent=text;
+  return n;
+}
+async function api(db,op,args={}) {
+  const {data,error}=await db.rpc('rb_requests_api',{op,...args});
+  if(error) throw new Error(error.code==='P0001' ? error.message :
+    error.code==='PGRST202' ? 'The administrator needs to install the rental application SQL.' :
+    'Request failed. Check your approval, property and invitation details.');
+  return data;
+}
+const groups = {
+  'Property & move-in': {
+    interest:'Which property interests you?',source:'How did you hear about this landlord?',
+    move:'Desired move-in date|date', others:'Will others live with you?|Yes,No',
+    occupants:'Other occupants (include adults and minors, no birth dates)',
+    cosign:'Will you have a co-signer?|Yes,No',cosigner:'Co-signer name',pets:'Pets',notes:'Additional information'
+  },
+  'Employment & credit': {
+    employer:'Employer',job:'Job title',tenure:'Time at this job',income:'Monthly gross income ($)|number',
+    credit:'Self-reported credit score|number'
+  },
+  'House rules': {smoke:'I will smoke only outside where permitted|checkbox'},
+  'Private applicant details': {
+    age:'Age|number',sex:'Sex|Male,Female,Prefer not to say',birth:'Date of birth|date',
+    drugs:'I do not use illegal drugs|checkbox',alcohol:'I do not drink alcohol|checkbox'
+  }
+};
+const address={
+  type:'Residence type|Rent,Own,Other',start:'Moved in (month and year)|month',street:'Street address',
+  unit:'Unit',city:'City',state:'State',zip:'ZIP code',rent:'Monthly rent ($)|number',
+  reason:'Reason for moving',contact:'Landlord full name',mail:'Landlord email|email',tel:'Landlord phone|tel'
+};
+function section(root,title,fields,values,prefix='',privateFields=false) {
+  const box=node('details');
+  box.className='rb-section';
+  box.append(node('summary',title));
+  if(privateFields) box.append(node('p','Optional. Only visible in your draft. Never sent to the landlord. Leave blank if you prefer.'));
+  for(const [key,spec] of Object.entries(fields)) {
+    const [label,type='text']=spec.split('|');
+    const wrap=node('label',label);
+    const input=node(type.includes(',')?'select':'input');
+    input.dataset.answer=prefix+key;
+    if(privateFields) input.dataset.private='yes';
+    if(input.tagName==='SELECT') {
+      input.add(new Option('Choose if applicable',''));
+      for(const item of type.split(',')) input.add(new Option(item,item));
+    } else {
+      input.type=type;
+      input.maxLength=500;
+      if(type==='number'){ input.min=0; input.step=['age','credit'].includes(key)?1:0.01; }
+      if(key==='birth') input.max=new Date().toISOString().slice(0,10);
+    }
+    const value=values[prefix+key];
+    if(type==='checkbox') input.checked=value===true;
+    else input.value=value??'';
+    wrap.append(input);
+    box.append(wrap);
+  }
+  root.append(box);
+}
+export function renderFields(root,values={}) {
+  root.replaceChildren();
+  for(const [title,fields] of Object.entries(groups)) section(root,title,fields,values,'',fields===groups['Private applicant details']);
+  section(root,'Current residence',address,values,'home_');
+  let count=0;
+  function previous(){
+    count++;
+    section(root,'Previous residence '+count,{...address,end:'Moved out|month'},values,'past'+count+'_');
+  }
+  while(count<20 && Object.keys(values).some(k=>k.startsWith('past'+(count+1)+'_'))) previous();
+  const add=node('button','+ Add previous residence');
+  add.type='button';
+  add.className='secondary';
+  add.onclick=()=>{previous(); root.lastChild.open=true;root.append(add);add.disabled=count>=20;};
+  root.append(add);
+}
+export function saveDraft(db,root,contact,code) {
+  const answers_in={...contact},personal_in={};
+  for(const input of root.querySelectorAll('[data-answer]')){
+    const value=input.type==='checkbox'?input.checked:input.value.trim();
+    if(value) (input.dataset.private?personal_in:answers_in)[input.dataset.answer]=value;
+  }
+  return api(db,'draft',{answers_in,personal_in,code:code.trim()||null});
+}
+function action(root,label,task) {
+  const button=node('button',label),note=node('p');
+  button.type='button';
+  note.setAttribute('role','status');
+  button.onclick=async()=>{
+    button.disabled=true;
+    note.textContent='';
+    try { await task(); } catch(e){ note.textContent=e.message; }
+    finally {button.disabled=false;}
+  };
+  root.append(button,note);
+}
+export async function tenantRequests(db) {
+  const list=byId('requests'),checks=byId('checks'),form=byId('applicationForm');
+  const rows=await api(db,'mine');
+  const draft=rows.find(r=>r.is_draft);
+  const {data:{user}}=await db.auth.getUser();
+  const values=draft?.answers||{};
+  for(const key of ['email','phone','full_name']) form.elements[key].value=values[key]??(key==='email'?user.email:user.user_metadata?.[key])??'';
+  form.elements.code.value=new URLSearchParams(location.search).get('property')||draft?.property_code||'';
+  renderFields(byId('answers'),{...values,...draft?.personal});
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const submit=e.submitter, note=byId('formStatus');
+    const code=form.elements.code.value.trim();
+    const sending=submit?.value==='send';
+    submit.disabled=true;
+    try{
+      const contact={};
+      for(const key of ['email','phone','full_name']) contact[key]=form.elements[key].value.trim();
+      await saveDraft(db,byId('answers'),contact,code);
+      note.textContent='Private draft saved.';
+      if(!sending) return;
+      if(!code){note.textContent+=' Ask your landlord for a property code to send it.';return;}
+      const {label,owner}=await api(db,'lookup',{code});
+      if(!confirm('Send your contact information and shared application answers to the landlord for '+label+'?')) return;
+      await api(db,'send',{code,choice:owner});
+      note.textContent='Application sent.';
+      await tenantRequests(db);
+    }catch(e){note.textContent=e.message;}
+    finally {submit.disabled=false;}
+  };
+  form.querySelector('fieldset').disabled=false;
+  list.replaceChildren(); checks.replaceChildren();
+  for(const r of rows.filter(r=>r!==draft)){
+    list.append(node('p',r.property_name+' · '+r.decision));
+    if(!r.invited_at) continue;
+    checks.append(node('h3',r.property_name));
+    if(r.declined){checks.append(node('p','Invitation declined.')); continue;}
+    const url=new URL(r.screening_url);
+    if(url.protocol!=='https:' || !/^(www\.)?(mysmartmove\.com|turbotenant\.com|avail\.co|apartments\.com)$/.test(url.hostname)) continue;
+    const link=node('a','Review invitation on '+url.hostname);
+    link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';
+    checks.append(link);
+    action(checks,'Decline invitation',async()=>{
+      if(!confirm('Decline this invitation?'))return;
+      await api(db,'decline',{request_id:r.id});
+      await tenantRequests(db);
+    });
+  }
+  if(!list.children.length) list.textContent='No submitted requests.';
+  if(!checks.children.length) checks.textContent='No screening invitations.';
+}
+export async function landlordRequests(db,root){
+  root.replaceChildren();
+  try {
+    const rows=await api(db,'inbox');
+    if(!rows.length) root.textContent='No new requests.';
+    for(const r of rows){
+      const box=node('details');
+      box.className='rb-section';
+      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+r.property_name+' · '+r.decision));
+      for(const k of ['email','phone']) box.append(node('p',r.answers[k]));
+      const shared=node('fieldset');
+      shared.disabled=true;
+      renderFields(shared,r.answers);
+      for(const item of shared.querySelectorAll('details')){
+        if(item.querySelector('[data-private]') || ![...item.querySelectorAll('[data-answer]')].some(i=>r.answers[i.dataset.answer])) item.remove();
+        else for(const i of item.querySelectorAll('[data-answer]')) if(!r.answers[i.dataset.answer]) i.parentElement.remove();
+      }
+      shared.querySelector('button').remove();
+      box.append(shared);
+      const change=async(op,choice)=>{
+        await api(db,op,{request_id:r.id,choice});
+        await landlordRequests(db,root);
+      };
+      if(r.declined) box.append(node('p','Screening invitation declined.'));
+      else if(r.decision==='pending'){
+        box.append(node('p',r.invited_at?'Invitation posted to tenant portal.':'Create an applicant invitation with SmartMove, TurboTenant, Avail or Apartments.com. Paste the provider invitation URL below. Obtain authorization through the provider.'));
+        const url=node('input'); url.type='url';url.placeholder='https://…';url.setAttribute('aria-label','Provider invitation URL');
+        box.append(url);
+        action(box,r.invited_at?'Replace invitation':'Send background check invitation',async()=>{
+          if(!url.value.trim()) throw Error('Enter the provider invitation URL.');
+          await change('invite',url.value.trim());
+        });
+      }
+      for(const [label,value] of [['Approve','approved'],['Reject','rejected'],['Pending','pending']]){
+        if(value!==r.decision) action(box,label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
+      }
+      root.append(box);
+    }
+  } catch(e){root.textContent=e.message;}
+}
