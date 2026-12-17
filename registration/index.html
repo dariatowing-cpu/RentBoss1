@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dwell — Registration</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;display:grid;grid-template-columns:47% 1fr;min-height:100svh;font:15px Arial,sans-serif;color:#182722;--green:#14614d}
+aside{background:linear-gradient(#10191388,transparent 32%,transparent 46%,#091712d9),url(/room.jpg) center/cover;border-radius:24px;color:white;padding:clamp(30px,4vw,72px);display:flex;flex-direction:column;justify-content:space-between}
+header{display:flex;align-items:center;gap:10px;font-size:30px;font-weight:bold;letter-spacing:-1.5px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+header svg{width:38px;height:38px}
+h2{font:normal clamp(42px,4.5vw,84px)/1.03 Georgia;letter-spacing:-2px;margin:0 0 22px}
+aside p{font-size:17px;line-height:1.55;max-width:390px;color:#fffe}
+button,input{font:inherit}button{cursor:pointer;border:0;background:none;color:var(--green);font-weight:600;padding:0}
+nav{display:flex;gap:7px;margin-top:32px}nav button{padding:10px 0;width:28px}nav button:after{content:'';display:block;height:4px;border-radius:5px;background:#fff6}nav .active:after{background:white}
+main{align-self:center;width:min(80%,460px);margin:auto;padding:32px 0}
+h1{font-size:38px;letter-spacing:-1.6px;margin:0 0 10px}
+main p{color:#69736f;margin:0 0 30px;line-height:1.5}
+label,legend{display:block;font-size:14px;font-weight:600;padding:0}label{margin:20px 0 0;position:relative}
+fieldset{margin:0;border:0;padding:0;display:flex;gap:14px}
+fieldset label{margin:10px 0 4px;border:1px solid #d6ddd9;border-radius:12px;display:flex;align-items:center;gap:11px;flex:1;padding:20px 15px;cursor:pointer;font-size:16px}
+fieldset label:has(:checked){background:#eff8f4;color:var(--green);border-color:var(--green);box-shadow:inset 0 0 0 .5px}
+input[type=radio]{margin:0 0 0 auto;width:17px;height:17px;accent-color:var(--green)}
+input:not([type=radio]){display:block;margin-top:8px;width:100%;height:50px;padding:0 44px 0 15px;border:1px solid #d6ddd9;border-radius:9px;font:15px Arial;color:inherit}
+input::placeholder{color:#88918e} :focus-visible{outline:2px solid #279f80;outline-offset:2px}
+#eye{position:absolute;right:0;bottom:0;height:50px;width:48px;color:#69736f}#eye svg{width:21px;vertical-align:middle}
+.primary{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;background:var(--green);color:white;border-radius:10px;height:52px;margin:26px 0 20px;font-size:16px}
+.primary:hover{background:#0c4939}footer{text-align:center;color:#66716c;font-size:14px}
+#error{color:#a32726;margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:850px){body{display:block;padding:0}aside{padding:22px;border-radius:0;background-position:center}aside section{display:none}main{width:min(90%,460px)}h1{font-size:32px}fieldset label{padding:16px 9px;gap:6px;font-size:14px}}
+</style>
+<aside id="hero"><header><svg viewBox="0 0 32 32"><path stroke-width="2.8" d="M3 28V13L16 3l13 10v15H12V16l8-6m0 18V17"/></svg>Dwell</header>
+<section><h2>Renting made<br>simple.</h2><p>One place for landlords and tenants to manage their rental, together.</p><nav aria-label="Property photos"></nav></section></aside>
+<main>
+<form id="form">
+<h1 id="heading">Create your account</h1><p id="intro">Choose your role and enter your details to get started.</p>
+<fieldset id="roles"><legend>I’m a</legend>
+<label><svg viewBox="0 0 24 24"><path d="M2 21h20M4 21V3h11v18m0-12h5v12M8 7h3m-3 4h3m-3 4h3m-2 6v-3"/></svg>Landlord<input type="radio" name="role" value="Landlord" checked></label>
+<label><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10H3zM9 20v-7h6v7"/></svg>Tenant<input type="radio" name="role" value="Tenant"></label></fieldset>
+<label id="full">Full name<input id="person" autocomplete="name" placeholder="Enter your full name" required pattern=".*\S.*"></label>
+<label>Email address<input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+<label>Password<input id="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"><button type="button" id="eye" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3l18 18" style="display:none"/></svg></button></label>
+<div id="error" role="alert"></div>
+<button class="primary"><span id="action">Create account</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+<footer><span id="question">Already have an account?</span> <button id="toggle" type="button">Sign in</button></footer>
+</form>
+<section hidden id="done"><h1 id="welcome"></h1><p id="statusText"></p><button class="primary" id="logout">Sign out</button></section>
+</main>
+<script>
+const photos=['room','1600607687920-4e2a09cf159d','1600585154340-be6161a56a0c']
+photos.forEach((file,i)=>{
+ const b=document.createElement('button')
+ b.ariaLabel='Show property photo '+(i+1)
+ if(!i)b.className='active'
+ b.onclick=()=>{
+ document.querySelector('.active').className=''
+ b.className='active'
+ hero.style.backgroundImage='linear-gradient(#10191388,transparent 32%,transparent 46%,#091712d9),url(/'+file+'.jpg)'
+ }
+ document.querySelector('nav').append(b)
+})
+if(location.pathname==='/tenant')form.elements.role.value='Tenant'
+let login=false
+eye.onclick=()=>{
+ const show=password.type==='password'
+ password.type=show?'text':'password'
+ slash.style.display=show?'':'none'
+ eye.ariaLabel=show?'Hide password':'Show password'
+}
+toggle.onclick=()=>{
+ login=!login
+ roles.hidden=full.hidden=person.disabled=login
+ heading.textContent=login?'Welcome back':'Create your account'
+ intro.textContent=login?'Sign in to your Dwell account.':'Choose your role and enter your details to get started.'
+ action.textContent=login?'Sign in':'Create account'
+ question.textContent=login?'New to Dwell?':'Already have an account?'
+ toggle.textContent=login?'Create account':'Sign in'
+ password.autocomplete=login?'current-password':'new-password'
+ password.value=error.textContent=''
+ password.placeholder=login?'Enter your password':'At least 8 characters'
+ if(password.type==='text')eye.click()
+}
+async function send(route,data){
+ const response=await fetch('/account/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ return response.json()
+}
+form.onsubmit=async event=>{
+ event.preventDefault()
+ const button=form.querySelector('.primary')
+ button.disabled=toggle.disabled=true
+ try{
+ const result=await send(login?'login':'register',{name:person.value,email:email.value,password:password.value,role:form.elements.role.value})
+ if(result.error){error.textContent=result.error;return}
+ form.reset()
+ form.hidden=true
+ done.hidden=false
+ welcome.textContent='Welcome, '+result.name+'!'
+ statusText.textContent=login?'You’re signed in as a '+result.role.toLowerCase()+'.':'Your '+result.role.toLowerCase()+' account has been created.'
+ }catch{error.textContent='Unable to connect. Please try again.'}
+ finally{button.disabled=toggle.disabled=false}
+}
+logout.onclick=async()=>{await send('logout',{});location.reload()}
+</script></html>
