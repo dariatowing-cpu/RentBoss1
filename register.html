@@ -188,12 +188,12 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
 
 </fieldset>
 
-<label for="password">Password (at least 12 characters)</label>
+<label for="password">Password (at least 8 characters)</label>
 
 <input
   id="password"
   type="password"
-  minlength="12"
+  minlength="8"
   autocomplete="new-password"
   required
 >
@@ -203,7 +203,7 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
 <input
   id="confirmPassword"
   type="password"
-  minlength="12"
+  minlength="8"
   autocomplete="new-password"
   required
 >
@@ -307,9 +307,9 @@ $('registerForm').addEventListener('submit', async event => {
 
   }
 
-  if (password.length < 12) {
+  if (password.length < 8) {
 
-    say('Password must contain at least 12 characters.', true);
+    say('Password must contain at least 8 characters.', true);
     return;
 
   }
