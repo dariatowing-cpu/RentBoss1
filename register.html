@@ -261,8 +261,23 @@ import { db, $, say } from './config.js';
 import { referralSource, clearReferral } from "./referral.js";
 
 import {renderFields,saveDraft} from './rentals.js';
+import {getPublicListing,listingAddress,tenantLink} from './listing.js';
 renderFields($('answers'));
-$('propertyCode').value=new URLSearchParams(location.search).get('property')||'';
+const property = new URLSearchParams(location.search).get('property');
+$('propertyCode').value=property||'';
+if(property) {
+  db().then(client=>getPublicListing(client,property)).then(p=>{
+    if(p && $('propertyCode').value===property) {
+      $('propertyCode').value=p.id;
+      const label=$('propertyCode').closest('label');
+      const address=document.createElement('p');
+      address.textContent='Rental: '+listingAddress(p);
+      label.hidden=true;
+      label.style.display='none';
+      label.before(address);
+    }
+  }).catch(()=>{});
+}
 function updateRole() {
   const role = $('role').value;
   const hide = role !== 'landlord';
@@ -272,7 +287,7 @@ function updateRole() {
   $('landlordFields').hidden = hide;
   $('landlordFields').disabled = hide;
 
-  $('signIn').href = role ? 'login.html?role=' + role : 'login.html';
+  $('signIn').href = role==='tenant' ? tenantLink('login.html',property) : role ? 'login.html?role=' + role : 'login.html';
 }
 const requested = new URLSearchParams(location.search).get('role');
 if (['tenant','landlord'].includes(requested)) $('role').value = requested;
@@ -381,10 +396,7 @@ $('registerForm').addEventListener('submit', async event => {
         options: {
 
           emailRedirectTo:
-            new URL(
-              './login.html?role=' + role,
-              window.location.href
-            ).href,
+            role==='tenant' ? tenantLink('login.html',property) : new URL('./login.html?role='+role,window.location.href).href,
 
           data: metadata
 

@@ -286,16 +286,23 @@ async function loadProperties() {
       node('p',`Rent: $${Number(p.monthly_rent).toFixed(2)}`)
     );
 
-    box.append(node('p','Application code: '+p.id));
-    box.append(action('Copy application link',async()=>{
-      try {
-        const url=new URL('register.html',location.href);
-        url.searchParams.set('role','tenant');
-        url.searchParams.set('property',p.id);
-        await navigator.clipboard.writeText(url.href);
-        notify('Application link copied.');
-      } catch { notify('Share the application code shown above.'); }
-    }));
+    if(p.status==='available'){
+      const url=new URL('listing.html',location.href);
+      url.searchParams.set('property',p.public_slug || p.id);
+      const link=node('a', [p.address,p.unit_number?'Unit '+p.unit_number:null,p.city,p.state].filter(Boolean).join(', '));
+      link.href=url.href;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      const line=node('p');
+      line.append(node('span','Public rental link: '),link);
+      box.append(line);
+      box.append(action('Copy application link',async()=>{
+        try{
+          await navigator.clipboard.writeText(url.href);
+          notify('Application link copied.');
+        }catch{notify('Open the address link and copy it from your browser.');}
+      }));
+    }
     box.append(action('Edit',()=>{
 
       $('propertyId').value=p.id;

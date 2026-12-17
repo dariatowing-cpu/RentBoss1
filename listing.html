@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RentBoss1 | Rental Listing</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
+header{background:#103b40;color:white;padding:18px}
+header a{color:white}
+main{max-width:900px;margin:auto;padding:20px}
+.card{background:white;border:1px solid #dce5eb;border-radius:14px;padding:clamp(16px,4vw,32px);margin:16px 0}
+h1{line-height:1.2}
+#photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+#photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}
+#facts{display:flex;flex-wrap:wrap;gap:8px}
+#facts span{background:#edf5f2;border-radius:7px;padding:7px 11px}
+#description{white-space:pre-wrap;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.actions a{display:inline-block;padding:12px 18px;border-radius:8px;background:#08796b;color:white;text-decoration:none}
+.actions .secondary{background:#526578}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="index.html"><strong>RentBoss1</strong></a></header>
+<main>
+<p id="status" role="status">Loading apartment…</p>
+<article id="listing" class="card" hidden>
+<h1 id="address"></h1>
+<p id="name"></p>
+<h2 id="rent"></h2>
+<div id="photos"></div>
+<p id="facts"></p>
+<p id="description"></p>
+<h2>Apply for this rental</h2>
+<p>Sign in with an approved tenant account or register for a new account. Your application will be sent only when you choose to submit it.</p>
+<div class="actions"><a id="signIn">Sign in to apply</a><a id="signUp" class="secondary">Create tenant account</a></div>
+</article>
+</main>
+<script type="module">
+import {db} from './config.js';
+import {getPublicListing,listingAddress,tenantLink} from './listing.js';
+const $=id=>document.getElementById(id);
+async function start(){
+  try{
+    const client=await db();
+    const params=new URLSearchParams(location.search);
+    const p=await getPublicListing(client,params.get('property'));
+    if(!p)throw Error('This rental is unavailable or the link is invalid.');
+    const address=listingAddress(p);
+    $('address').textContent=address;
+    $('name').textContent=p.property_name||'Rental';
+    document.title=address+' | RentBoss1';
+    const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
+    $('rent').textContent=p.monthly_rent==null?'Contact landlord for rent':money(p.monthly_rent)+' / month';
+    $('description').textContent=p.description||'';
+    const facts=[p.property_type,p.bedrooms==null?null:p.bedrooms+' bedrooms',p.bathrooms==null?null:p.bathrooms+' bathrooms',p.square_feet==null?null:p.square_feet+' sq ft',p.security_deposit==null?null:'Deposit: '+money(p.security_deposit),p.available_from?'Available from '+p.available_from:null,p.furnished?'Furnished':null,p.parking?'Parking':null,p.wifi?'Wi-Fi':null,p.private_entrance?'Private entrance':null,p.utilities_included?'Utilities included':null,p.pets_allowed?'Pets allowed':null];
+    for(const fact of facts.filter(Boolean)){const s=document.createElement('span');s.textContent=fact;$('facts').append(s);}
+    for(let i=1;i<=5;i++){
+      try{const url=new URL(p['photo_'+i]);if(url.protocol!=='https:')continue;const img=document.createElement('img');img.src=url.href;img.alt='Rental photo '+i;img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();$('photos').append(img);}catch{}
+    }
+    $('signIn').href=tenantLink('login.html',p.id);
+    $('signUp').href=tenantLink('register.html',p.id);
+    const {data}=await client.auth.getUser();
+    if(data?.user){const r=await client.rpc('rb_tenant_status');if(!r.error&&r.data==='approved'){$('signIn').href=tenantLink('tenant.html',p.id);$('signIn').textContent='Open rental application';}}
+    $('status').hidden=true;$('listing').hidden=false;
+  }catch(e){$('status').textContent=e.message||'Unable to load rental.';}
+}
+start();
+</script>
+</body>
+</html>

@@ -183,7 +183,13 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
 import { db, $, say } from './config.js';
 import "./referral.js";
 
-const requested = new URLSearchParams(location.search).get('role');
+import {tenantLink} from './listing.js';
+const params = new URLSearchParams(location.search);
+const requested = params.get('role');
+const property = params.get('property');
+if(requested==='tenant' && property) {
+  document.querySelector('a[href="register.html"]').href=tenantLink('register.html',property);
+}
 if (['tenant','landlord'].includes(requested)) $('role').value = requested;
 
 $('showPassword').addEventListener('change', () => {
@@ -307,7 +313,7 @@ $('loginForm').addEventListener('submit', async event => {
           ? 'Your tenant account is awaiting administrator approval.'
           : 'Tenant access is unavailable. Contact the administrator.');
       }
-      window.location.replace('tenant.html');
+      window.location.replace(tenantLink('tenant.html',property));
       return;
 
     }
