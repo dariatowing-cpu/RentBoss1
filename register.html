@@ -383,7 +383,7 @@ $('registerForm').addEventListener('submit', async event => {
     $('registerForm').reset();
     $('registerForm').hidden = true;
     say('Check your email for a confirmation link, then sign in as a ' + role + '.' +
-      (role === 'landlord' ? ' An administrator must approve your account before dashboard access.' : ''));
+      (role === 'landlord' ? ' An administrator must approve your account before dashboard access.' : ' An administrator must grant tenant access before you can open the portal.'));
     $('notice').scrollIntoView({block:'center'});
 
   } catch (error) {

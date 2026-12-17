@@ -194,7 +194,7 @@ small{color:#526578}
 
 <script type="module">
 
-import { db } from './config.js';
+import { db, protectSession } from './config.js';
 
 const supabase = await db();
 const $ = id => document.getElementById(id);
@@ -509,8 +509,9 @@ async function loadPayments() {
 }
 
 $('logout').onclick=async()=>{
-  await supabase.auth.signOut();
-  location.href='index.html';
+  const {error} = await supabase.auth.signOut({scope:'local'});
+  if(error) notify('Sign out failed. Please retry.');
+  else location.replace('login.html');
 };
 
 async function initialize() {
@@ -520,7 +521,7 @@ async function initialize() {
     const {data:{user},error}=await supabase.auth.getUser();
 
     if(error || !user) {
-      notify('Please sign in first.');
+      location.replace('login.html');
       return;
     }
 
@@ -542,6 +543,7 @@ async function initialize() {
     $('landlordName').textContent=
       profile.full_name || 'Landlord';
 
+    protectSession(supabase, userId, $('dashboard'));
     $('dashboard').hidden=false;
 
     await Promise.all([

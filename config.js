@@ -51,3 +51,22 @@ export function say(message, isError = false) {
   }
 }
 
+
+// Only trusted backend code can assign app_metadata.role.
+export function isTenant(user) {
+  return Boolean(user?.id && !user.is_anonymous && user.app_metadata?.role === 'tenant');
+}
+
+export function protectSession(client, userId, container, allowed = () => true) {
+  function leave() {
+    container.hidden = true;
+    location.replace('login.html');
+  }
+  client.auth.onAuthStateChange((event, session) => {
+    if (session?.user?.id !== userId || !allowed(session.user)) leave();
+  });
+  window.addEventListener('pagehide', () => { container.hidden = true; });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) location.reload();
+  });
+}

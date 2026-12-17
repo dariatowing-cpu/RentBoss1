@@ -87,7 +87,9 @@ th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
 
 <script type="module">
 const el = id => document.getElementById(id);
+import { protectSession } from './config.js';
 let supabase;
+let protectedUser;
 
 function message(text) {
   el('message').textContent = text;
@@ -136,6 +138,10 @@ async function checkAdmin() {
     return false;
   }
 
+  if (!protectedUser) {
+    protectedUser = auth.user.id;
+    protectSession(supabase, protectedUser, el('dashboard'));
+  }
   el('login').hidden = true;
   el('dashboard').hidden = false;
   el('logout').hidden = false;
