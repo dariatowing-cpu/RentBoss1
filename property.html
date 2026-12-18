@@ -36,6 +36,10 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 .listing-form input,.listing-form textarea{display:block;width:100%;padding:12px;margin-top:5px;border:1px solid #aebcc8;border-radius:7px;font:inherit}
 .listing-form button{padding:12px 20px;background:#08796b;border:0;color:white;border-radius:8px;cursor:pointer;font:inherit}
 .listing-form button:disabled{opacity:.5}
+#inquiry{border:2px solid #08796b;scroll-margin-top:16px}
+#inquiryMessage{color:#172b40;background:white}
+#application summary{cursor:pointer;color:#075d55}
+#application{scroll-margin-top:16px}
 .honey{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 </style>
 </head>
@@ -57,7 +61,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <p id="price" class="price"></p>
 <p id="summary"></p>
 <p id="available"></p>
-<div class="listing-actions"><a href="#inquiry" class="cta">Message landlord</a><a id="apply" href="#application" class="cta secondary-cta">Apply for this property</a></div>
+<div class="listing-actions"><a href="#inquiry" class="cta">Send a message â no account required</a></div>
 </div>
 </section>
 <section class="card" id="about" hidden><h2>About this property</h2><p id="description" class="desc"></p></section>
@@ -65,18 +69,19 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <section class="card" id="inquiry">
 <h2>Message the landlord</h2>
 <p id="inquiryPropertyLabel" class="listing-reference"></p>
-<p>No registration or rental application is needed. The landlord will receive your message and reply email.</p>
+<p>Send your question directly to the landlord. No account, password or application is required.</p>
 <form id="inquiryForm" class="listing-form">
 <label>Your name<input id="inquiryName" required maxlength="120" autocomplete="name"></label>
 <label>Your email<input id="inquiryEmail" type="email" required maxlength="254" autocomplete="email"></label>
-<label>Message<textarea id="inquiryMessage" rows="5" required maxlength="2000" placeholder="Hi, I'm interested in this rental. Is it available to view?"></textarea></label>
+<label>Your phone (optional)<input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel"></label>
+<label>Message<textarea id="inquiryMessage" rows="5" required maxlength="2000">Hi, I'm interested in this rental. Is it available to view?</textarea></label>
 <div class="honey" aria-hidden="true"><label>Leave blank<input id="inquiryWebsite" tabindex="-1" autocomplete="off"></label></div>
-<button id="sendInquiry" type="submit">Send message</button>
+<button id="sendInquiry" type="submit" disabled>Send message to landlord</button>
 <p id="inquiryStatus" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section class="card" id="application">
-<h2>Rental application</h2>
+<details class="card" id="application">
+<summary><strong>Optional: Submit a full rental application (account required)</strong></summary>
 <p id="applicationPropertyLabel" class="listing-reference"></p>
 <p id="applicationAccess">A full rental application requires an approved tenant account. An inquiry above does not.</p>
 <div id="applicationAccountLinks" class="listing-actions"><a id="applicationLogin" class="cta">Sign in to apply</a><a id="applicationRegister" class="cta secondary-cta">Register as tenant</a></div>
@@ -92,7 +97,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <label>Additional information<textarea id="appNotes" rows="4" maxlength="3000"></textarea></label>
 <button id="sendApplication" type="submit">Submit full application</button>
 </form><p id="applicationStatus" role="status" aria-live="polite"></p>
-</section>
+</details>
 <section class="card" id="videoSection" hidden><h2>Video tour</h2><button type="button" id="playVideo" class="video-button">Play YouTube tour</button> <a id="youtubeLink" target="_blank" rel="noopener noreferrer">Watch on YouTube</a><div id="video"></div></section>
 </div>
 </main>
@@ -136,7 +141,7 @@ async function renderPhotos(client,p){
 }
 function render(p){
  text('propertyName',p.property_name||'Rental property');text('address',address(p));text('price',money(p.monthly_rent)?money(p.monthly_rent)+' / month':'Contact landlord for rent');
- text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' · '));
+ text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' Â· '));
  if(p.available_from)text('available','Available from '+p.available_from);
  if(p.description){$('about').hidden=false;text('description',p.description);}
  const amenities=$('amenities'),values=[
@@ -150,7 +155,6 @@ function render(p){
   amenities.replaceChildren();
   for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
  $('features').hidden=!amenities.children.length;
- $('apply').href='#application';
  const id=videoId(p.youtube_url);
  if(id){
   $('videoSection').hidden=false;$('youtubeLink').href='https://www.youtube.com/watch?v='+id;
@@ -166,7 +170,7 @@ function loginForListing(p,page){
   const url=new URL(page,location.href);url.searchParams.set('role','tenant');url.searchParams.set('property',p.id);return url.href;
 }
 async function wirePropertyForms(client,p){
-  const label=address(p)+' · Property #'+ref(p.id);
+  const label=address(p)+' Â· Property #'+ref(p.id);
   text('propertyReference','Property #'+ref(p.id));
   text('inquiryPropertyLabel',label);text('applicationPropertyLabel',label);
   $('applicationLogin').href=loginForListing(p,'login.html');
@@ -179,19 +183,23 @@ async function wirePropertyForms(client,p){
       if(formValue('inquiryWebsite'))throw Error('Unable to accept this submission.');
       const args={p_property_id:p.id,p_name:formValue('inquiryName'),p_email:formValue('inquiryEmail'),p_message:formValue('inquiryMessage')};
       if(!args.p_name||!args.p_email||!args.p_message)throw Error('Enter your name, email and message.');
-      const {error}=await client.from('rb_guest_inquiries').insert({property_id:args.p_property_id,guest_name:args.p_name,guest_email:args.p_email,message:args.p_message});
+      const phone=formValue('inquiryPhone');
+      const message=phone?'Phone: '+phone+'\n\n'+args.p_message:args.p_message;
+      const {error}=await client.from('rb_guest_inquiries').insert({property_id:args.p_property_id,guest_name:args.p_name,guest_email:args.p_email,message});
       if(error){
         if(['PGRST205','42P01','42501'].includes(error.code))throw Error('Property messaging is not installed yet. Please try again later.');
         if(error.code==='P0001')throw Error(error.message);
         throw Error('Could not send your message. Please check your details and try again.');
       }
-      $('inquiryMessage').value='';
+      $('inquiryForm').reset();
       text('inquiryStatus','Message sent to the landlord for Property #'+ref(p.id)+'. No rental application was submitted.');
     }catch(err){text('inquiryStatus',err.message||'Could not send your message.');}
     finally{b.disabled=false;}
   };
-  // A visitor can always submit the inquiry above. Only the full application
-  // requires the approved tenant account used by the existing portal.
+  $('sendInquiry').disabled=false;
+  // The optional application alone checks tenant approval.
+  // Guests can submit messages regardless of the outcome of this check.
+  async function checkApplication(){
   try{
     const {data,error}=await client.auth.getUser(),user=data?.user;
     if(error||!user)return;
@@ -227,6 +235,14 @@ async function wirePropertyForms(client,p){
   }catch{
     text('applicationAccess','Sign in to an approved tenant account to submit a full application. Inquiries do not require an account.');
   }
+  }
+  let checked=false;
+  function openApplication(){
+    if($('application').open&&!checked){checked=true;void checkApplication();}
+  }
+  $('application').addEventListener('toggle',openApplication);
+  if(location.hash==='#application')$('application').open=true;
+  openApplication();
 }
 
 async function init(){
@@ -239,8 +255,7 @@ async function init(){
   const {data:p,error}=await req.maybeSingle();
   if(error)throw Error('Could not load the listing. Please try again.');
   if(!p)throw Error('This rental property is not currently available.');
-  render(p);$('listing').hidden=false;$('notice').hidden=true;
-  await wirePropertyForms(client,p);
+  render(p);await wirePropertyForms(client,p);$('listing').hidden=false;$('notice').hidden=true;
   await renderPhotos(client,p);
   if(location.hash==='#messageLandlord')$('inquiry').scrollIntoView();
   else if(['#application','#inquiry'].includes(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -250,4 +265,5 @@ init();
 </script>
 </body>
 </html>
+
 
