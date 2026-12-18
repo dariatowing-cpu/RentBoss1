@@ -1,5 +1,5 @@
-import {layout,responsibility,utilityChoice} from './lease-fields.js?v=edit8';
-import {complete,makeLease} from './lease-pdf.js?v=edit8';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=rules9';
+import {complete,makeLease} from './lease-pdf.js?v=rules9';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
