@@ -198,11 +198,17 @@ footer {
 <h2>Background check invitations</h2>
 <p>Verify the property and provider before continuing. Review the provider’s disclosures, fees and consent form. Opening a link does not authorize a check.</p>
 <div id="checks"></div>
+<h3>Invitations from rental applications</h3>
+<button type="button" id="refreshLinkedChecks">Refresh invitations</button>
+<div id="linkedScreening" aria-live="polite"></div>
 </section>
 <section id="leases" class="panel hidden">
 
 <h2>My Lease Agreement</h2>
 
+<h3>Leases from rental applications</h3>
+<button type="button" id="refreshLinkedLeases">Refresh agreements</button>
+<div id="linkedLeases" aria-live="polite"></div>
 <div id="rbLeases"><p>Your landlord's lease agreement will appear here once available.</p>
 
 <button onclick="unavailable('Lease retrieval')">
@@ -446,7 +452,141 @@ async function loadMessageHistory(client) {
     if (current()) historyRefresh.disabled = false;
   }
 }
+
+const linkedChecks = document.getElementById('linkedScreening');
+const linkedLeases = document.getElementById('linkedLeases');
+let linkedVersion=0;
+function resetLinkedActions(){
+  ++linkedVersion;
+  linkedChecks.replaceChildren();
+  linkedLeases.replaceChildren();
+}
+function linkedLine(root,tag,text){
+  const element = document.createElement(tag);
+  element.textContent = text;
+  root.append(element);
+  return element;
+}
+function linkedDate(raw){
+  const date=new Date(raw||'');
+  return Number.isNaN(date.getTime())?'':date.toLocaleString();
+}
+async function loadLinkedActions(client){
+  const check=++linkedVersion, current=()=>check===linkedVersion;
+  linkedChecks.replaceChildren();linkedLeases.replaceChildren();
+  linkedLine(linkedChecks,'p','Loading invitations…');
+  linkedLine(linkedLeases,'p','Loading agreements…');
+  const own=(table,fields,uid)=>client.from(table).select(fields).eq('tenant_id',uid);
+  try{
+    const {data:auth,error:authError}=await client.auth.getUser();
+    if(!current())return;
+    if(authError||!auth?.user)throw Error('Sign in again.');
+    const uid=auth.user.id;
+    const applications=await own('applications','id,property_id',uid);
+    if(!current())return;
+    const byApplication=new Map((applications.data||[]).map(a=>[a.id,a]));
+    const propertyLabel=id=>{
+      const number=String(id||'').replace(/\D/g,'').slice(-4);
+      return number?'Property #'+number.padStart(4,'0'):'Rental property';
+    };
+    await Promise.all([
+      (async()=>{
+        try{
+          if(applications.error)throw applications.error;
+          const ids=[...byApplication.keys()];
+          const queries=[];
+          for(let i=0;i<ids.length;i+=75)queries.push(client.from('screening_requests')
+            .select('application_id,provider,screening_url,status,created_at').in('application_id',ids.slice(i,i+75)));
+          const results=await Promise.all(queries);
+          if(!current())return;
+          if(results.some(x=>x.error))throw Error('Invitations unavailable');
+          linkedChecks.replaceChildren();
+          let count=0;
+          for(const row of results.flatMap(x=>x.data||[]).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))){
+            if(!byApplication.has(row.application_id))continue;
+            let url;
+            try{url=new URL(row.screening_url);}catch{continue;}
+            if(url.protocol!=='https:'||url.username||url.password)continue;
+            if(['cancelled','canceled','declined','revoked'].includes(String(row.status||'').toLowerCase()))continue;
+            const entry=linkedLine(linkedChecks,'article','');entry.className='rb-history-card';
+            linkedLine(entry,'h3',propertyLabel(byApplication.get(row.application_id).property_id));
+            linkedLine(entry,'p',[row.provider||'Screening provider',linkedDate(row.created_at)].filter(Boolean).join(' · '));
+            const link=linkedLine(entry,'a','Review invitation on '+url.hostname);
+            link.href=url.href;link.rel='noopener noreferrer';link.target='_blank';
+            count++;
+          }
+          if(!count)linkedLine(linkedChecks,'p','No screening invitations for these applications.');
+        }catch{
+          if(!current())return;
+          linkedChecks.replaceChildren();linkedLine(linkedChecks,'p','Couldn’t load these screening invitations. Use Refresh to try again.');
+        }
+      })(),
+      (async()=>{
+        try{
+          const result=await own('lease_drafts','id,property_id,application_id,tenant_name,lease_content,custom_terms,status,tenant_signature,tenant_signed_at,landlord_signature,landlord_signed_at',uid)
+            .in('status',['sent','signed','completed']);
+          if(!current())return;
+          if(result.error)throw result.error;
+          linkedLeases.replaceChildren();
+          let count=0;
+          for(const lease of result.data||[]){
+            if(!lease.application_id||!String(lease.lease_content||'').trim())continue;
+            count++;
+            const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';
+            const statuses={sent:'Ready for tenant signature',signed:'Waiting for landlord signature',completed:'Signed by both parties'};
+            linkedLine(entry,'h3',propertyLabel(lease.property_id));
+            linkedLine(entry,'p',statuses[lease.status]||'Agreement available');
+            const agreement=linkedLine(entry,'details','');
+            linkedLine(agreement,'summary','Read the complete agreement');
+            const paper=linkedLine(agreement,'div',lease.lease_content);paper.className='rb-pre rb-lease';
+            if(lease.custom_terms&&lease.custom_terms!==lease.lease_content){
+              linkedLine(agreement,'h4','Additional terms');
+              linkedLine(agreement,'div',lease.custom_terms).className='rb-pre rb-lease';
+            }
+            if(lease.tenant_signature)linkedLine(entry,'p','Tenant signature: '+lease.tenant_signature+' · '+linkedDate(lease.tenant_signed_at));
+            if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
+            if(lease.status!=='sent')continue;
+            const form=linkedLine(agreement,'form','');
+            const name=linkedLine(linkedLine(form,'label','Type your full legal name'),'input','');
+            name.required=true;name.minLength=3;name.maxLength=200;name.autocomplete='name';
+            const consentLabel=linkedLine(form,'label','I reviewed this agreement and consent to sign electronically.');
+            const consent=linkedLine(consentLabel,'input','');consent.type='checkbox';consent.required=true;
+            const sign=linkedLine(form,'button','Sign and send to landlord');sign.type='submit';
+            const note=linkedLine(form,'p','');note.setAttribute('role','status');
+            form.onsubmit=async e=>{
+              e.preventDefault();
+              if(!current()||sign.disabled)return;
+              const signature=name.value.trim(),expected=String(lease.tenant_name||'').trim();
+              if(!consent.checked||signature.length<3||!expected||signature.toLowerCase()!==expected.toLowerCase()){
+                note.textContent='Enter the tenant name on the agreement and check the consent box.';return;
+              }
+              if(!confirm('Apply your electronic signature and send this agreement back to the landlord?'))return;
+              sign.disabled=true;
+              try{
+                const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
+                if(error)throw error;
+                if(current())await loadLinkedActions(client);
+              }catch{
+                if(current()){sign.disabled=false;note.textContent='Couldn’t sign this agreement. Refresh to check the current status before retrying.';}
+              }
+            };
+          }
+          if(!count)linkedLine(linkedLeases,'p','No application-linked leases have been sent yet.');
+        }catch{
+          if(!current())return;
+          linkedLeases.replaceChildren();linkedLine(linkedLeases,'p','Couldn’t load these leases. Use Refresh to try again.');
+        }
+      })()
+    ]);
+  }catch{
+    if(!current())return;
+    for(const root of [linkedChecks,linkedLeases]){
+      root.replaceChildren();linkedLine(root,'p','Couldn’t verify the signed-in account. Sign in again.');
+    }
+  }
+}
 function lock() {
+  resetLinkedActions();
   clearMessageHistory();
   portal.hidden = true;
   portal.style.display = 'none';
@@ -456,6 +596,8 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
+  document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
+  document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyButton.addEventListener('click', () => void loadMessageHistory(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   let version = 0, loaded = false;
@@ -470,6 +612,7 @@ try {
       portal.hidden = false;
       portal.style.display = '';
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
+      if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
       if (!loaded) {
         loaded=true;
         import('./rentals.js').then(m=>m.tenantRequests(client)).catch(e=>{
