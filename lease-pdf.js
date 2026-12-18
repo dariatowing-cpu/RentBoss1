@@ -1,4 +1,4 @@
-import {layout} from './lease-fields.js?v=pay3';
+import {layout,utilityChoice} from './lease-fields.js?v=utilities4';
 
 let library;
 async function load() {
@@ -44,11 +44,13 @@ export function complete(f) {
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
 export async function makeLease(fields,revision) {
   const {PDFDocument,StandardFonts,rgb}=await load();
-  const response=await fetch('./ny-lease.pdf?v=pay3');
+  const response=await fetch('./ny-lease.pdf?v=utilities4');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
   pdf.getForm().flatten({updateFieldAppearances:false});
+  // pdf-lib leaves radio widget references after flattening this form-only page.
+  pdf.getPage(4).node.delete(window.PDFLib.PDFName.of("Annots"));
   const pages=pdf.getPages(),more=[],ink=rgb(.06,.2,.27);
   if(fields.legacyPayment){
     pages[3].drawRectangle({x:490,y:588,width:12,height:12,borderWidth:1,borderColor:rgb(.93,.13,.14)});
@@ -88,6 +90,15 @@ export async function makeLease(fields,revision) {
   for(const [k,value] of Object.entries(complete(fields))){
     if(!value||!layout[k])continue;
     const [label,index,x,y,r,b,check]=layout[k],page=pages[index];
+    if(+k>=61&&+k<=71){
+      const choice=utilityChoice(value), top=178+(k-61)*25;
+      if(choice>=0)await put(page,'X',330+80*choice,792-top-10,10);
+      else{
+        more.push([label,String(value),index]);
+        await put(page,'See ['+more.length+']',235,792-top-10,9);
+      }
+      continue;
+    }
     const t=check?'X':String(value).replace(/\r/g,'').replace(/[\x00-\x09\x0b-\x1f]/g,' ');
     let size=check?10:10,rows;
     do { rows=lines(t,r-x-4,size); if(rows.length*(size+2)<=b-y)break; size--; }while(size>=8);

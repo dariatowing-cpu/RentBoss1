@@ -124,3 +124,9 @@ export const layout = {"1": ["Landlord / company", 0, 48.0, 138.0, 300.0, 160.0,
 "124": ["Other", 2, 482.0, 317.0, 494.0, 329.0, true],
 "125": ["Venmo", 3, 422, 192, 434, 204, true],
 "126": ["Zelle", 3, 422, 216, 434, 228, true]};
+
+export const responsibility=['Landlord','Tenant','Not applicable'];
+export function utilityChoice(value){
+  const normalized=String(value??'').trim().toLowerCase();
+  return normalized==='n/a'?2:responsibility.findIndex(v=>v.toLowerCase()===normalized);
+}

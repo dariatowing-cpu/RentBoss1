@@ -1,5 +1,5 @@
-import {layout} from './lease-fields.js?v=pay3';
-import {complete,makeLease} from './lease-pdf.js?v=pay3';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=utilities4';
+import {complete,makeLease} from './lease-pdf.js?v=utilities4';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -41,12 +41,44 @@ function unpack(fields){
   return result;
 }
 const choices=[platforms,[39,40],[41,42],[75,76],[81,82,83],[84,85],[91,92],[94,95]];
+function utilities(grid,fields,controls){
+  grid.style.cssText='grid-template-columns:1.6fr 1fr 1fr 1.2fr;align-items:center;gap:10px 4px;font-size:13px';
+  add(grid,'span','');
+  for(const name of responsibility){
+    add(grid,'strong',name.toUpperCase()).style.cssText='text-align:center;font:italic bold clamp(9px,2.5vw,13px) Arial;color:#60676b';
+  }
+  for(let k=61;k<=71;k++){
+    const label=layout[k][0], old=fields[k]??'', selected=utilityChoice(old);
+    add(grid,'span',label);
+    const boxes=responsibility.map((name,i)=>{
+      const box=add(grid,'input');
+      box.type='checkbox';
+      box.setAttribute('aria-label',label+' — '+name);
+      box.style.cssText='appearance:none;justify-self:center;width:20px;height:20px;margin:0;padding:0;border:2px solid #ed2224;border-radius:0;cursor:pointer';
+      box.checked=selected===i;
+      box.style.background=box.checked?'#07685f':'white';
+      box.onchange=()=>{
+        for(const other of boxes){
+          if(other!==box)other.checked=false;
+          other.style.background=other.checked?'#07685f':'white';
+        }
+        controls[k].value=box.checked?name:'';
+        if(previous)previous.hidden=true;
+      };
+      return box;
+    });
+    controls[k]={value:responsibility[selected]??old};
+    const previous=old&&selected<0?add(grid,'span','Existing agreement for '+label+' — '+old+'. Selecting a box replaces this entry.'):null;
+    if(previous)previous.style.gridColumn='1/-1';
+  }
+}
 function editor(parent,row){
   const controls={}, form=add(parent,'div',null,'rb-edit');
   for(const [title,start,end] of groups){
     const group=add(form,'details');
     add(group,'summary',title);
     const grid=add(group,'div',null,'rb-grid');
+    if(start===61){utilities(grid,row.fields,controls);continue;}
     const ids=Array.from({length:end-start+1},(_,i)=>start+i);
     if(start===32)ids.splice(ids.indexOf(41),0,...platforms);
     if(start===45){ids.splice(ids.indexOf(53),0,125);ids.push(126);}
