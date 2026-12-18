@@ -1188,7 +1188,7 @@ async function runSection(id,work){
   try{await work();return true;}
   catch(e){$(id).textContent='Could not load this section: '+e.message;return false;}
 }
-const refreshShared=(ref=null)=>import('./shared-leases.js?v=summary7').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=(ref=null)=>import('./shared-leases.js?v=edit8').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;

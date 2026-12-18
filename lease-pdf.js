@@ -1,4 +1,4 @@
-import {layout,utilityChoice} from './lease-fields.js?v=summary7';
+import {layout,utilityChoice} from './lease-fields.js?v=edit8';
 
 let library;
 async function load() {
@@ -44,7 +44,7 @@ export function complete(f) {
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
 export async function makeLease(fields,revision) {
   const {PDFDocument,StandardFonts,rgb}=await load();
-  const response=await fetch('./ny-lease.pdf?v=summary7');
+  const response=await fetch('./ny-lease.pdf?v=edit8');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
@@ -82,7 +82,29 @@ export async function makeLease(fields,revision) {
     }
     return out;
   }
-  for(const [k,value] of Object.entries(complete(fields))){
+  // Rebuild page one as live form controls over the blank shaded backgrounds.
+  const values=complete(fields), form=pdf.getForm();
+  for(let k=1;k<=16;k++){
+    const [label,,x,y,r,b]=layout[k];
+    const input=form.createTextField(label);
+    input.addToPage(pages[0],{x,y:792-b,width:r-x,height:b-y,font,
+      borderWidth:0,backgroundColor:undefined,textColor:ink});
+    let text=String(values[k]??'').replace(/[\r\n\t]+/g,' ');
+    let size=10;
+    while(size>7 && width(text,size)>r-x-6)size--;
+    let overflow=width(text,size)>r-x-6;
+    try{font.encodeText(text);}catch{overflow=true;}
+    if(overflow){
+      more.push([label,text,0]);
+      text='['+more.length+']';
+      size=10;
+    }
+    input.setFontSize(size);
+    input.setText(text);
+    input.updateAppearances(font);
+  }
+  for(const [k,value] of Object.entries(values)){
+    if(+k<=16)continue;
     if(!value||!layout[k])continue;
     const [label,index,x,y,r,b,check]=layout[k],page=pages[index];
     if(+k>=61&&+k<=71){

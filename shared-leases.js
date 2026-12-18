@@ -1,5 +1,5 @@
-import {layout,responsibility,utilityChoice} from './lease-fields.js?v=summary7';
-import {complete,makeLease} from './lease-pdf.js?v=summary7';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=edit8';
+import {complete,makeLease} from './lease-pdf.js?v=edit8';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -163,6 +163,7 @@ export async function loadShared(client,role,ref=null){
       add(box,'p','Updated '+new Date(row.changed).toLocaleString()+' · '+[f[32],f[33],f[34],f[35],f[36]].filter(Boolean).join(', '));
       if(owner)add(box,'p','Review your email, phone, and notice address. Saving shares every filled field and additional clause with this applicant. Clear anything you want to keep private. The requested move-in date is provisional.');
       else if(f[88])add(box,'p',f[88],'rb-pre');
+      add(box,'p','You can edit the summary on page 1 of the downloaded PDF. Edits stay in your copy and do not change the lease terms or shared draft.');
       const get=owner?editor(box,row):()=>f;
       const actions=add(box,'div'),status=add(box,'p');
       status.setAttribute('role','status');
