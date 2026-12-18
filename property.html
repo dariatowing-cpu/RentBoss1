@@ -73,7 +73,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <form id="inquiryForm" class="listing-form">
 <label>Your name<input id="inquiryName" required maxlength="120" autocomplete="name"></label>
 <label>Your email<input id="inquiryEmail" type="email" required maxlength="254" autocomplete="email"></label>
-<label>Your phone (optional)<input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel"></label>
+<label><label>Your phone (required)<input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel" required></label><input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel"></label>
 <label>Message<textarea id="inquiryMessage" rows="5" required maxlength="2000">Hi, I'm interested in this rental. Is it available to view?</textarea></label>
 <div class="honey" aria-hidden="true"><label>Leave blank<input id="inquiryWebsite" tabindex="-1" autocomplete="off"></label></div>
 <button id="sendInquiry" type="submit" disabled>Send message to landlord</button>
