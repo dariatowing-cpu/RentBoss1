@@ -105,6 +105,10 @@ footer {
 .rb-lease{padding:15px;border:1px solid #dce5eb;border-radius:8px;margin:10px 0}
 .rb-link{display:block;margin:10px 0}
 .rb-actions button[aria-pressed=true]{background:#08796b}
+.rb-history-card{margin:12px 0;padding:14px;border:1px solid #ccd5dd;border-radius:10px;overflow-wrap:anywhere}
+.rb-history-card summary{cursor:pointer;color:#075d55;font-weight:bold}
+.rb-history-message{margin-top:12px;padding:12px;background:#f4f7fa;border-radius:8px}
+.rb-history-message p{margin:6px 0 0}
 </style>
 </head>
 
@@ -149,6 +153,10 @@ footer {
 
   <button onclick="showSection('messages')">
     Messages
+  </button>
+
+  <button type="button" id="messageHistoryTab" aria-controls="messageHistory" onclick="showSection('messageHistory')">
+    Message History
   </button>
 
 </div>
@@ -299,7 +307,16 @@ footer {
 <button type="submit">Send Message</button>
 
 </form>
+</div>
 
+</section>
+
+<section id="messageHistory" class="panel hidden">
+  <h2>Message History</h2>
+  <p>View messages sent and received in RentBoss1, organized by the property you applied for.</p>
+  <button type="button" id="historyRefresh">Refresh history</button>
+  <p id="historyStatus" role="status"></p>
+  <div id="rbMessageHistory"></div>
 </section>
 
 </main>
@@ -341,7 +358,96 @@ Object.entries(forms).forEach(([id, feature]) => {
 <script type="module">
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
+const historyRoot = document.getElementById('rbMessageHistory');
+const historyStatus = document.getElementById('historyStatus');
+const historyButton = document.getElementById('messageHistoryTab');
+const historyRefresh = document.getElementById('historyRefresh');
+let historyVersion = 0;
+let historyAllowed = false;
+
+function historyNode(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function historyDate(value) {
+  const date = new Date(value || '');
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+}
+function historyProperty(row) {
+  const digits = String(row.property_code || '').replace(/\D/g, '');
+  const name = String(row.property_name || '').trim();
+  const label = name && name !== row.property_code ? name : 'Rental property';
+  return digits ? label + ' · Property #' + digits.slice(-4).padStart(4, '0') : label;
+}
+function clearMessageHistory() {
+  historyAllowed = false;
+  ++historyVersion;
+  historyRefresh.disabled = false;
+  historyRoot.replaceChildren();
+  historyStatus.textContent = '';
+}
+async function loadMessageHistory(client) {
+  if (!historyAllowed) return;
+  const check = ++historyVersion;
+  const current = () => historyAllowed && check === historyVersion;
+  historyRoot.replaceChildren();
+  historyRefresh.disabled = true;
+  historyStatus.textContent = 'Loading your submitted applications…';
+  try {
+    const {data, error} = await client.rpc('rb_requests_api', {op:'mine'});
+    if (!current()) return;
+    if (error || !Array.isArray(data)) throw new Error('History unavailable');
+    const rows = data.filter(row => row && row.id && row.is_draft === false);
+    if (!rows.length) {
+      historyStatus.textContent = 'You haven’t submitted a rental application yet.';
+      return;
+    }
+    historyStatus.textContent = 'Open a property below to see its messages.';
+    for (const row of rows) {
+      const card = historyNode('details');
+      card.className = 'rb-history-card';
+      const summary = historyNode('summary', historyProperty(row));
+      const body = historyNode('div');
+      card.append(summary, body);
+      historyRoot.append(card);
+      let state = 'new';
+      card.addEventListener('toggle', async () => {
+        if (!card.open || state !== 'new' || !current()) return;
+        state = 'loading';
+        body.textContent = 'Loading messages…';
+        try {
+          const {data: thread, error: threadError} = await client.rpc('rb_inbox_api', {op:'thread', request_id:row.id});
+          if (!current()) return;
+          if (threadError || !Array.isArray(thread?.messages)) throw new Error('Thread unavailable');
+          body.replaceChildren();
+          if (!thread.messages.length) body.append(historyNode('p', 'No messages for this application yet.'));
+          for (const message of thread.messages) {
+            const entry = historyNode('article');
+            entry.className = 'rb-history-message';
+            const sender = {tenant:'You', landlord:'Landlord', system:'RentBoss1'}[message.sender] || 'Portal message';
+            const heading = [sender, historyDate(message.created_at)].filter(Boolean).join(' · ');
+            const content = historyNode('p', String(message.body ?? ''));
+            content.className = 'rb-pre';
+            entry.append(historyNode('small', heading), content);
+            body.append(entry);
+          }
+          state = 'ready';
+        } catch {
+          if (!current()) return;
+          body.textContent = 'Couldn’t load messages for this application. Close and reopen it to try again.';
+          state = 'new';
+        }
+      });
+    }
+  } catch {
+    if (current()) historyStatus.textContent = 'Couldn’t load message history. Tap Refresh history to try again.';
+  } finally {
+    if (current()) historyRefresh.disabled = false;
+  }
+}
 function lock() {
+  clearMessageHistory();
   portal.hidden = true;
   portal.style.display = 'none';
   access.hidden = false;
@@ -350,6 +456,8 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
+  historyButton.addEventListener('click', () => void loadMessageHistory(client));
+  historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   let version = 0, loaded = false;
   async function verify() {
     const check = ++version;
@@ -357,9 +465,11 @@ try {
       const {data,error} = await client.rpc('rb_tenant_status');
       if (check !== version) return;
       if (error || data !== 'approved') return lock();
+      historyAllowed = true;
       access.hidden = true;
       portal.hidden = false;
       portal.style.display = '';
+      if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
       if (!loaded) {
         loaded=true;
         import('./rentals.js').then(m=>m.tenantRequests(client)).catch(e=>{
