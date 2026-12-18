@@ -40,7 +40,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 }
 
 .rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
- .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
+ .property-amenities{border:1px solid #dce5eb;border-radius:12px;margin:16px 0;padding:16px;min-width:0}.property-amenities legend{font-weight:bold;padding:0 8px}.amenity-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px}.amenity-options label{margin:0;padding:9px 4px}.amenity-options input{width:19px;height:19px;flex-shrink:0;accent-color:#08796b}
+.property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
 .property-upload-form h3{margin-top:0}
 .photo-picker-label{font-weight:bold;color:#075d55}
 #propertyPhotos{border:2px dashed #08796b;background:#fff;padding:14px;cursor:pointer}
@@ -94,6 +95,30 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
 </div>
 <label>Property Description<textarea id="propertyDescription" rows="5" maxlength="10000" placeholder="Describe the apartment, amenities, and available features."></textarea></label>
+<p id="amenitySetup" class="muted" role="status" hidden>Property amenities are unavailable until the database update is installed.</p>
+<fieldset id="propertyAmenities" disabled class="property-amenities"><legend>Property details and amenities</legend>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_furnished">Furnished</label>
+<label class="rb-check"><input type="checkbox" id="amenity_parking">Parking</label>
+<label class="rb-check"><input type="checkbox" id="amenity_wifi">Wi-Fi</label>
+<label class="rb-check"><input type="checkbox" id="amenity_private_entrance">Private entrance</label>
+<label class="rb-check"><input type="checkbox" id="amenity_utilities_included">Utilities included</label>
+<label class="rb-check"><input type="checkbox" id="amenity_pets_allowed">Pets allowed</label>
+<label class="rb-check"><input type="checkbox" id="amenity_air_conditioning">Air conditioning (AC)</label>
+<label class="rb-check"><input type="checkbox" id="amenity_heat">Heat</label>
+<label class="rb-check"><input type="checkbox" id="amenity_kitchen">Kitchen</label>
+<label class="rb-check"><input type="checkbox" id="amenity_washer">Washer</label>
+<label class="rb-check"><input type="checkbox" id="amenity_dryer">Dryer</label>
+<label class="rb-check"><input type="checkbox" id="amenity_dishwasher">Dishwasher</label>
+<label class="rb-check"><input type="checkbox" id="amenity_pool">Pool</label>
+<label class="rb-check"><input type="checkbox" id="amenity_jacuzzi">Jacuzzi</label>
+<label class="rb-check"><input type="checkbox" id="amenity_hot_plate">Hot plate</label>
+</div>
+<label>Heating type (optional)<input id="amenity_heating_type" maxlength="120" placeholder="Gas, electric, oil..."></label>
+<label class="rb-check"><input type="checkbox" id="amenity_other">Other</label>
+<label for="amenity_other_text">Other amenities or information (visible to tenants)</label>
+<textarea id="amenity_other_text" rows="3" maxlength="1000" placeholder="Describe any other amenities."></textarea>
+</fieldset>
 <div class="property-upload-form">
   <h3>Property pictures</h3>
   <p id="propertyPhotoCount" class="muted">0 of 10 pictures selected.</p>
@@ -199,6 +224,32 @@ import { landlordGuestInbox } from './guest-inquiries.js';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
+let amenitiesReady = false;
+const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
+const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jacuzzi","hot_plate"];
+function hasHeat(type){return typeof type==='string' && Boolean(type.trim()) && !/^(none|no|no heat|false)$/i.test(type.trim());}
+function populateAmenities(p){
+  const extra=p.rb_amenities||{};
+  for(const key of basicAmenityKeys)$('amenity_'+key).checked=p[key]===true;
+  for(const key of additionalAmenityKeys)$('amenity_'+key).checked=extra[key]===true;
+  $('amenity_heat').checked=hasHeat(p.heating_type);
+  $('amenity_heating_type').value=hasHeat(p.heating_type)&&p.heating_type.toLowerCase()!=='yes'?p.heating_type:'';
+  $('amenity_other').checked=extra.other===true||Boolean(extra.other_text);
+  $('amenity_other_text').value=typeof extra.other_text==='string'?extra.other_text:'';
+}
+function collectAmenities(previous={}){
+  const record={};
+  const extras={...(previous.rb_amenities||{})};
+  for(const key of basicAmenityKeys)record[key]=$('amenity_'+key).checked;
+  for(const key of additionalAmenityKeys)extras[key]=$('amenity_'+key).checked;
+  record.heating_type=$('amenity_heat').checked?(value('amenity_heating_type')||'Yes'):'None';
+  extras.other=$('amenity_other').checked;
+  extras.other_text=extras.other?value('amenity_other_text'):'';
+  record.rb_amenities=extras;
+  return record;
+}
+$('amenity_heating_type').addEventListener('input',()=>{if(value('amenity_heating_type'))$('amenity_heat').checked=true;});
+$('amenity_other_text').addEventListener('input',()=>{if(value('amenity_other_text'))$('amenity_other').checked=true;});
 
 function notify(text,error=false){
   $('message').textContent = text;
@@ -485,6 +536,10 @@ function renderMedia(p){
 
 async function loadProperties(){
   properties=await query('properties');
+  const amenityCheck=await supabase.from('properties').select('rb_amenities,air_conditioning,heating_type,furnished,parking,wifi,private_entrance,utilities_included,pets_allowed').limit(0);
+  amenitiesReady=!amenityCheck.error;
+  $('propertyAmenities').disabled=!amenitiesReady;
+  $('amenitySetup').hidden=amenitiesReady;
   const root=$('properties');root.replaceChildren();
   for(const p of properties){
     const box=node('div',undefined,'item');
@@ -578,6 +633,7 @@ function editPropertyForm(p){
   $('propertyRent').value=p.monthly_rent??'';
   setExisting('propertyType',p.property_type);
   $('propertyYoutube').value=p.youtube_url||'';
+  populateAmenities(p);
   $('propertyFormHeading').textContent='Edit Property';
   $('propertyPhotoProgress').textContent='';updatePhotoQueue();
   $('propertyForm').scrollIntoView({behavior:'smooth'});
@@ -602,6 +658,7 @@ bindForm('propertyForm',async()=>{
       loaded=await result(supabase.from('properties').select('*').eq('id',id).eq('landlord_id',userId).single());
       if(!loaded)throw Error('Property is no longer available.');
     }
+    if(amenitiesReady)Object.assign(record,collectAmenities(loaded||{}));
     if(pendingPropertyPhotos.length>10-savedPhotoCount(loaded))throw Error('This property can have no more than 10 pictures. Remove some selected or existing pictures.');
     savedId=await save('properties',record,id);
     // Preserve the new ID immediately: retrying a failed upload edits the same property.

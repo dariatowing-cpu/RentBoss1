@@ -141,9 +141,14 @@ function render(p){
  if(p.description){$('about').hidden=false;text('description',p.description);}
  const amenities=$('amenities'),values=[
  ['Security deposit',money(p.security_deposit)],['Furnished',p.furnished],['Parking',p.parking],['Wi-Fi',p.wifi],
- ['Private entrance',p.private_entrance],['Utilities included',p.utilities_included],['Pets allowed',p.pets_allowed]
+ ['Private entrance',p.private_entrance],['Utilities included',p.utilities_included],['Pets allowed',p.pets_allowed],
+  ['Air conditioning (AC)',p.air_conditioning],['Heat',typeof p.heating_type==='string'&&p.heating_type.trim()?(/^(none|no|no heat|false)$/i.test(p.heating_type.trim())?'No':p.heating_type):null]
  ];
- for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
+ const extra=p.rb_amenities||{};
+  for(const [key,label] of [["kitchen","Kitchen"],["washer","Washer"],["dryer","Dryer"],["dishwasher","Dishwasher"],["pool","Pool"],["jacuzzi","Jacuzzi"],["hot_plate","Hot plate"]])values.push([label,typeof extra[key]==='boolean'?extra[key]:null]);
+  if(extra.other===true||extra.other_text)values.push(['Other',extra.other_text||'Yes']);
+  amenities.replaceChildren();
+  for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
  $('features').hidden=!amenities.children.length;
  $('apply').href='#application';
  const id=videoId(p.youtube_url);
