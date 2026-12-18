@@ -700,6 +700,128 @@ function emailLink(email,subject,body){
   link.href='mailto:'+encodeURIComponent(address)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   return link;
 }
+
+function applicationLeasePanel(a,p){
+  const panel=node('form'),note=node('p');
+  note.setAttribute('role','status');
+  if(!p){
+    panel.append(node('p','The property record is not available. A lease cannot be prepared.'));
+    return panel;
+  }
+  const labelField=(label,input)=>{const wrap=node('label',label);wrap.append(input);return wrap;};
+  const kind=node('select'),move=node('input'),end=node('input'),amount=node('input'),terms=node('textarea'),file=node('input');
+  option(kind,'monthly','Month-to-month');
+  option(kind,'yearly','Yearly');
+  option(kind,'short','Short stay (Airbnb-style)');
+  move.type=end.type='date';move.required=true;move.value=a.move_in_date||'';
+  amount.type='number';amount.min='0.01';amount.step='0.01';amount.required=true;amount.value=p.monthly_rent??'';
+  terms.rows=8;terms.maxLength=80000;terms.required=true;terms.placeholder='Paste your reviewed lease text, or import a plain-text copy.';
+  file.type='file';file.accept='.txt,text/plain';
+  const endField=labelField('End date (optional for month-to-month)',end);
+  const amountLabel=labelField('Monthly rent ($)',amount);
+  const approved=a.status==='approved'&&!!a.tenant_id;
+  const saveDraft=node('button','Save prefilled lease draft'),send=node('button','Send lease for tenant signature');
+  saveDraft.type=send.type='submit';
+  send.disabled=!approved;
+  saveDraft.disabled=!approved;
+  const saveTemplate=node('button','Save reusable template'),loadTemplate=node('button','Use saved template');
+  saveTemplate.type=loadTemplate.type='button';
+  const templateKey=()=> 'rentboss-reviewed-lease-v1:'+userId+':'+kind.value+':'+String(p.state||'').trim().toUpperCase();
+  const labels={monthly:'Month-to-month',yearly:'Yearly',short:'Short stay (Airbnb-style)'};
+  let draftId=null,sent=false,busy=false;
+  kind.onchange=()=>{
+    end.required=kind.value!=='monthly';
+    endField.firstChild.nodeValue=end.required?'End date (required)':'End date (optional for month-to-month)';
+    amountLabel.firstChild.nodeValue=kind.value==='short'?'Total stay charge ($)':'Monthly rent ($)';
+    amount.value=kind.value==='short'?'':p.monthly_rent??'';
+    if(terms.value.trim())note.textContent='Lease text was kept. Check it matches this lease type, or load the template for this type.';
+  };
+  file.onchange=async()=>{
+    const selected=file.files?.[0];
+    if(!selected)return;
+    try{
+      if(!authorized||sent) return;
+      if(!/\.txt$/i.test(selected.name)||selected.size>320000)throw new Error('Choose a plain-text .txt file under 320 KB.');
+      const imported=(await selected.text()).trim();
+      if(!authorized||sent)return;
+      if(!imported||imported.length>80000)throw new Error('The lease text is empty or too long.');
+      if(terms.value.trim()&&!confirm('Replace the current lease text with this file?'))return;
+      terms.value=imported;note.textContent='Lease text imported. Review it before sending.';
+    }catch(e){note.textContent=e.message;}
+    finally{file.value='';}
+  };
+  saveTemplate.onclick=()=>{
+    try{
+      if(!authorized||sent)return;
+      const text=terms.value.trim();
+      if(!text)throw new Error('Paste or import reviewed template text first.');
+      if(!confirm('Save this '+labels[kind.value]+' template on this device? Use generic terms only, without a real tenant’s personal information.'))return;
+      localStorage.setItem(templateKey(),text);
+      note.textContent='Reusable template saved on this device for this state and lease type.';
+    }catch(e){note.textContent=e.message||'This browser could not save the template.';}
+  };
+  loadTemplate.onclick=()=>{
+    try{
+      if(!authorized||sent)return;
+      const text=localStorage.getItem(templateKey());
+      if(!text)throw new Error('No template saved on this device for this state and lease type.');
+      if(terms.value.trim()&&!confirm('Replace the current lease text with the saved template?'))return;
+      terms.value=text;note.textContent='Saved template loaded. Review it before sending.';
+    }catch(e){note.textContent=e.message||'This browser could not load the template.';}
+  };
+  const preview=node('details'), previewText=node('div',undefined,'lease-text');
+  preview.append(node('summary','Preview agreement'),previewText);
+  function draftContent(){
+    const name=String(a.applicant_name||'').trim(),start=move.value,finish=end.value,state=String(p.state||'').trim();
+    const reviewed=terms.value.trim(), rent=Number(amount.value);
+    if(!name||!state||!landlordName||landlordName==='Landlord')throw new Error('A landlord name, tenant name, and property state are required.');
+    if(!start||(kind.value!=='monthly'&&!finish)||(finish&&finish<=start))throw new Error('Check the move-in and end dates.');
+    if(!(rent>0)||!Number.isFinite(rent)||!reviewed)throw new Error('Enter the rent or stay charge and the full reviewed agreement.');
+    const text=[
+      'RENTAL AGREEMENT DETAILS','Lease type: '+labels[kind.value],
+      'Landlord: '+landlordName,'Tenant: '+name,
+      'Property: '+propertyContext(p,p.id),'Move-in date: '+start,
+      ...(finish?['End date: '+finish]:[]),
+      (kind.value==='short'?'Total stay charge: ':'Monthly rent: ')+money(rent),
+      '', 'REVIEWED LEASE TERMS', reviewed
+    ].join('\n');
+    return {name,state,text};
+  }
+  preview.addEventListener('toggle',()=>{
+    if(!preview.open)return;
+    try{previewText.textContent=draftContent().text;}
+    catch(e){previewText.textContent=e.message;}
+  });
+  panel.append(node('p','Landlord: '+landlordName+' · Tenant: '+(a.applicant_name||'Name needed')+' · '+propertyContext(p,p.id)),
+    labelField('Lease type',kind),labelField('Move-in date',move),endField,amountLabel,
+    labelField('Import an existing lease (.txt)',file),labelField('Full reviewed lease terms',terms),
+    loadTemplate,saveTemplate,node('p','Templates are saved on this device only. Only save generic text without personal details. RentBoss1 does not supply or review lease terms.'),
+    preview,saveDraft,send,note);
+  if(!approved)note.textContent='You can prepare the text now. To save or send an application-linked lease, approve the application and confirm it is linked to the tenant’s account.';
+  panel.onsubmit=async e=>{
+    e.preventDefault();
+    if(!authorized||!approved||sent||busy)return;
+    busy=true;saveDraft.disabled=send.disabled=true;
+    try{
+      const doc=draftContent(),sending=e.submitter===send;
+      if(sending&&!confirm('Send this agreement to '+doc.name+' in RentBoss1 for signature? The sent text will be locked.'))return;
+      const termsRecord={lease_content:doc.text,custom_terms:'',lease_start:move.value,lease_end:end.value||null};
+      if(kind.value!=='short')termsRecord.monthly_rent=Number(amount.value);
+      else termsRecord.monthly_rent=null;
+      const draftRecord=draftId?termsRecord:{
+        ...termsRecord,property_id:p.id,application_id:a.id,tenant_name:doc.name,
+        state:doc.state,tenant_email:a.applicant_email||null
+      };
+      draftId=await save('lease_drafts',draftRecord,draftId,{status:'draft'});
+      if(!sending){note.textContent='Lease draft saved. You can review it in Leases or send it here.';await loadLeases();return;}
+      await rpc('send_rental_lease',{p_lease_id:draftId});
+      sent=true;note.textContent='Sent to the tenant’s My Lease tab for signature. No email was sent.';
+      await loadLeases();
+    }catch(e){note.textContent=sent?'The lease was sent, but the lease list did not refresh.':e.message;}
+    finally{busy=false;saveDraft.disabled=send.disabled=sent;}
+  };
+  return panel;
+}
 function refreshApplicationSelect(){
   setSelect('leaseApplication',applications.filter(a=>a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)).map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)]),'No linked application');
 }
@@ -753,21 +875,26 @@ async function loadApplications(){
     const url=node('input');url.type='url';url.required=true;url.maxLength=2048;url.placeholder='https://...';
     const lp=node('label','Screening provider');lp.append(provider);
     const lu=node('label','Provider invitation link (HTTPS)');lu.append(url);
-    const submit=node('button','Save background check invitation');submit.type='submit';
+    const submit=node('button','Send screening invitation to tenant portal');submit.type='submit';
     form.append(lp,lu,submit);
     form.onsubmit=async e=>{
       e.preventDefault();if(!authorized)return;submit.disabled=true;
       try{
         const parsed=safeHttps(url.value);
         if(!provider.value.trim())throw new Error('Enter the provider name.');
-        if(!confirm('Save this screening invitation for '+(a.applicant_name||'this applicant')+'?'))return;
+        if(!confirm('Share this screening invitation in RentBoss1 with '+(a.applicant_name||'this applicant')+'? This will not run a background check.'))return;
         await rpc('create_screening_request',{p_application_id:a.id,p_screening_url:parsed.href,p_provider:provider.value.trim()});
-        notify('Screening invitation saved. Use the email draft in Background Checks to share it.');
+        notify('Screening invitation posted in the tenant portal. No email was sent. An email draft is available in Background Checks.');
         await loadScreening();form.reset();
       }catch(err){notify(err.message,true);}
       finally{submit.disabled=false;}
     };
-    const screening=node('details');screening.append(node('summary','Create background check invitation'),form);box.append(screening);
+    const screening=node('details'), leaseAction=node('details'), row=node('div',undefined,'rb-actions');
+    screening.append(node('summary','Background check invitation'),node('p','Paste an invitation created by your screening provider. The provider handles consent and the check.'),form);
+    leaseAction.append(node('summary','Prepare lease for this application'),applicationLeasePanel(a,p));
+    const toggle=(section,other)=>{const open=!section.open;other.open=false;section.open=open;if(open)section.scrollIntoView({behavior:'smooth',block:'nearest'});};
+    row.append(action('Send Background Check',()=>toggle(screening,leaseAction)),action('Send Lease',()=>toggle(leaseAction,screening)));
+    box.append(row,screening,leaseAction);
     root.append(box);
   }
   if(!applications.length)root.textContent='No rental applications yet.';
