@@ -1,0 +1,136 @@
+import {layout} from './lease-fields.js';
+import {complete,makeLease} from './lease-pdf.js';
+function add(parent,tag,text,cls){
+  const n=document.createElement(tag);
+  if(text!=null)n.textContent=text;
+  if(cls)n.className=cls;
+  parent.append(n);return n;
+}
+const groups=[
+ ['Tenant details',18,27],['Landlord details',28,31],['Property and term',32,44],
+ ['Rent and payment methods',45,55],['Deposits and fees',56,60],
+ ['Utilities and services',61,71],['Occupants and pets',72,80],
+ ['Smoking, insurance and keys',81,87],['Additional terms and clauses',88,88],
+ ['Late charges and deposit bank',89,90],['Fire sprinklers',91,93],
+ ['Rent stabilization',94,95],['Maintenance contact',96,102],['Landlord signers',112,116]
+];
+const amounts=[46,47,56,57,58,60,119];
+const choices=[[39,40],[41,42],[75,76],[81,82,83],[84,85],[91,92],[94,95]];
+function editor(parent,row){
+  const controls={}, form=add(parent,'div',null,'rb-edit');
+  for(const [title,start,end] of groups){
+    const group=add(form,'details');
+    add(group,'summary',title);
+    const grid=add(group,'div',null,'rb-grid');
+    const ids=Array.from({length:end-start+1},(_,i)=>start+i);
+    if(start===89)ids.push(119,120);
+    for(const k of ids){
+      if([45,48,114,115].includes(k))continue;
+      const [label,,,,,,check]=layout[k];
+      const wrap=add(grid,'label',label);
+      const input=add(wrap,k===88||k===89?'textarea':'input');
+      controls[k]=input;
+      if(check){
+        input.type='checkbox';input.checked=row.fields[k]===true;
+        input.onchange=()=>{
+          if(input.checked)for(const j of choices.find(a=>a.includes(k))||[])if(j!==k)controls[j].checked=false;
+          if(k===39 && input.checked){controls[38].value='';controls[41].checked=controls[42].checked=false;}
+        };
+      }else{
+        input.value=row.fields[k]??'';
+        input.maxLength=k===88?10000:500;
+        if(amounts.includes(k))input.inputMode='decimal';
+        if(k===35)input.readOnly=true;
+        if(input.tagName==='TEXTAREA'){input.rows=k===88?6:2;wrap.style.gridColumn='1/-1';}
+      }
+    }
+    if(start===88){
+      const clause=add(group,'button','+ Add clause','secondary');
+      clause.type='button';
+      clause.onclick=()=>{
+        const input=controls[88];
+        input.value+=(input.value.trim()?'\n\n':'')+'Additional clause — ';
+        input.focus();
+      };
+    }
+  }
+  return ()=>{
+    const values={};
+    for(const [k,c] of Object.entries(controls)){
+      if(c.type==='checkbox'){if(c.checked)values[k]=true;continue;}
+      let v=c.value.trim();
+      if(!v)continue;
+      if(amounts.includes(+k)){
+        v=v.replace(/^\$/,'');
+        if(!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(v))throw Error('Check the amount for '+layout[k][0]+'.');
+        v=v.replaceAll(',','');
+      }
+      values[k]=v;
+    }
+    if(values[39]&&(values[38]||values[41]||values[42]))throw Error('Clear fixed term details for month-to-month rentals.');
+    if(values[38]&&values[37]&&Date.parse(values[38])<=Date.parse(values[37]))throw Error('End date must follow start date.');
+    return values;
+  };
+}
+export async function loadShared(client,role,ref=null){
+  const root=document.getElementById('sharedLeases');
+  const owner=role==='landlord';
+  const frame=document.createElement('div');
+  root.replaceChildren(frame);
+  const notice=add(frame,'p','Loading shared drafts…');
+  notice.setAttribute('role','status');
+  async function fetchRows(args={}){
+    const {data,error}=await client.rpc('rb_shared_leases',{view_as:role,...args});
+    if(error){
+      if(error.code==='PGRST202')throw Error('Shared leases need the RentBoss1 database update.');
+      throw Error(error.code==='P0001'?error.message:'Unable to load or update the lease. Try refreshing.');
+    }
+    return data;
+  }
+  function render(rows,saved=false){
+    if(!root.contains(frame))return;
+    frame.replaceChildren(notice);
+    notice.textContent=saved?'Updated draft shared in both dashboards.':rows.length?'New York • Unsigned drafts for review. Check dates and amounts before signing a separate agreement.':'No shared New York drafts yet.';
+    const count=document.getElementById('sharedCount');
+    if(count)count.textContent=rows.length+' shared lease draft'+(rows.length===1?'':'s');
+    for(const row of rows){
+      const f=row.fields;
+      const box=add(frame,'details',null,'rb-document');
+      if(ref===row.ref)box.open=true;
+      const rent=complete(f)[7];
+      add(box,'summary',[row.label||f[32],f[18]||f[19],rent?'$'+rent+' / month':'Rent pending','Revision '+row.revision].join(' · '));
+      add(box,'p','Updated '+new Date(row.changed).toLocaleString()+' · '+[f[32],f[33],f[34],f[35],f[36]].filter(Boolean).join(', '));
+      if(owner)add(box,'p','Review your email, phone, and notice address. Saving shares every filled field and additional clause with this applicant. Clear anything you want to keep private. The requested move-in date is provisional.');
+      else if(f[88])add(box,'p',f[88],'rb-pre');
+      const get=owner?editor(box,row):()=>f;
+      const actions=add(box,'div'),status=add(box,'p');
+      status.setAttribute('role','status');
+      function button(title,fn){
+        const b=add(actions,'button',title);b.type='button';
+        b.onclick=async()=>{
+          b.disabled=true;status.textContent='Working…';
+          try{await fn(get());}catch(e){status.textContent=e.message;}
+          finally{b.disabled=false;}
+        };
+      }
+      button(owner?'Download preview PDF':'Download lease PDF',async fields=>{
+        const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision);
+        if(!root.contains(frame))return;
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);link.download='RentBoss1-draft-'+row.revision+'.pdf';
+        link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+        status.textContent='PDF ready.';
+      });
+      if(owner)button('Save and share revision',async fields=>{
+        if(!confirm('Share these changes, including contact information, with the applicant for '+row.label+'?')){status.textContent='Changes not shared.';return;}
+        render(await fetchRows({draft_ref:row.ref,expected_revision:row.revision,new_fields:fields}),true);
+      });
+    }
+  }
+  try{
+    const rows=await fetchRows(ref?{draft_ref:ref}:{});
+    render(rows);
+    if(ref && !rows.some(r=>r.ref===ref))notice.textContent='No eligible New York application found for this draft.';
+    frame.querySelector('details[open]')?.scrollIntoView({block:'start'});
+  }catch(e){notice.textContent=e.message;}
+}

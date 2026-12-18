@@ -238,7 +238,7 @@ async function wirePropertyForms(client,p){
         if(error)throw Error(error.message);
         if(!data)throw Error('The application was not confirmed.');
         $('fullApplicationForm').hidden=true;
-        text('applicationStatus','Application submitted for Property #'+ref(p.id)+'. The landlord can review it in Tenant Applications.');
+        text('applicationStatus','Application submitted for Property #'+ref(p.id)+'. The landlord can review it in Tenant Applications.'+(/^(ny|new york)$/i.test(p.state||'')?' Check My Lease in your tenant portal for the unsigned draft.':''));
       }catch(err){text('applicationStatus',err.message||'Could not submit your application.');}
       finally{b.disabled=false;}
     };

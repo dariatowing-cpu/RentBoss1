@@ -171,7 +171,7 @@ footer {
   <div id="requests">Loading applications…</div><a href="#screening" onclick="showSection('screening')">View screening invitations</a>
 </div>
 
-<p>Lease status: Not available</p>
+<p><span id="sharedCount">Lease drafts</span></p>
 <p>Rent balance: Not available</p>
 
 </section>
@@ -205,6 +205,10 @@ footer {
 <section id="leases" class="panel hidden">
 
 <h2>My Lease Agreement</h2>
+<h3>Shared New York lease drafts</h3>
+<p>New applications for New York properties create a draft for both parties. A draft does not approve the application or bind either party.</p>
+<button type="button" id="refreshShared">Refresh shared drafts</button>
+<div id="sharedLeases" aria-live="polite"></div>
 
 <h3>Leases from rental applications</h3>
 <button type="button" id="refreshLinkedLeases">Refresh agreements</button>
@@ -339,6 +343,7 @@ function showSection(id) {
   });
 
   document.getElementById(id).classList.remove("hidden");
+  if(id==="leases")document.getElementById("refreshShared").click();
 }
 
 function unavailable(feature) {
@@ -586,6 +591,7 @@ async function loadLinkedActions(client){
   }
 }
 function lock() {
+  document.getElementById('sharedLeases').replaceChildren();
   resetLinkedActions();
   clearMessageHistory();
   portal.hidden = true;
@@ -596,6 +602,9 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
+const refreshShared=()=>import('./shared-leases.js').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+document.getElementById('refreshShared').onclick=refreshShared;
+
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyButton.addEventListener('click', () => void loadMessageHistory(client));
@@ -615,6 +624,7 @@ try {
       if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
       if (!loaded) {
         loaded=true;
+        void refreshShared();
         import('./rentals.js').then(m=>m.tenantRequests(client)).catch(e=>{
           loaded=false;
           access.hidden=false;

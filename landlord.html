@@ -154,6 +154,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 <section class="card" id="leaseSection">
 <h2>Leases</h2>
+<h3>Shared New York lease drafts</h3>
+<p>New applications for New York properties create a draft for both parties. A draft does not approve the application or bind either party.</p>
+<button type="button" id="refreshShared">Refresh shared drafts</button>
+<div id="sharedLeases" aria-live="polite"></div>
 <p>Use your own reviewed lease agreement. A saved draft is not a signed agreement.</p>
 
 <h3>Application-linked lease drafts</h3>
@@ -963,6 +967,11 @@ async function loadApplications(){
     const box=node('div',undefined,'item');
     const p=propertyById(a.property_id);
     box.append(node('h3',a.applicant_name||'Applicant'));
+    if(a.tenant_id && /^(ny|new york)$/i.test(p?.state||''))box.append(action('View or create shared PDF',async()=>{
+      if(!confirm('Open the shared draft? If none exists, a new unsigned draft will appear in both dashboards.'))return;
+      showDashboardTab('leaseSection',true);
+      await refreshShared('applications:'+a.id);
+    }));
     details(box,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
     const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
     const notesLabel=node('label','Landlord notes');notesLabel.append(notes);box.append(notesLabel);
@@ -1179,8 +1188,11 @@ async function runSection(id,work){
   try{await work();return true;}
   catch(e){$(id).textContent='Could not load this section: '+e.message;return false;}
 }
+const refreshShared=(ref=null)=>import('./shared-leases.js').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;
+  void refreshShared();
   const propertyOk=await runSection('properties',loadProperties);
   const applicationOk=await runSection('applications',loadApplications);
   const results=await Promise.all([
@@ -1197,7 +1209,7 @@ $('refresh').onclick=async()=>{
 function lock(message){
   authorized=false;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
-  for(const id of ['properties','applications','inbox','guestInquiries','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','inbox','guestInquiries','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{

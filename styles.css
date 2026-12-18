@@ -233,3 +233,10 @@ small {
 .rb-section input:disabled,.rb-section select:disabled {opacity:1;color:#172b40;background:#f3f8fa}
 .rb-section fieldset,#applicationForm fieldset,#tenantFields {border:0;padding:0;min-width:0;margin:0}
 .rb-section p:empty {display:none}
+
+.rb-document { border:1px solid #b5d1cf; border-radius:10px; margin:14px 0; padding:16px; overflow-wrap:anywhere }
+.rb-document summary { cursor:pointer; color:#095751; font-weight:700; padding:8px 0 }
+.rb-document .rb-edit details { border-top:1px solid #dce5eb; padding:5px 0 }
+.rb-document .rb-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); padding:12px 0 }
+.rb-document input[type=checkbox] { width:auto; margin-left:8px }
+.rb-document .rb-pre { white-space:pre-wrap }
