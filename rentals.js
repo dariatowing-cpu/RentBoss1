@@ -177,7 +177,7 @@ export async function landlordRequests(db,root,properties=[]){
       };
       if(r.declined) box.append(node('p','Screening invitation declined.'));
       else if(r.decision==='pending'){
-        box.append(node('p',r.invited_at?'Invitation posted to tenant portal.':'Create an applicant invitation with SmartMove, TurboTenant, Avail or Apartments.com. Paste the provider invitation URL below. Obtain authorization through the provider.'));
+        box.append(node('p',r.invited_at?'Invitation posted to tenant portal.':'To invite an applicant through RentBoss1, create an invitation with a screening provider such as SmartMove, Avail or Apartments.com. Paste the invitation URL below. Obtain authorization through the provider.'));
         const url=node('input'); url.type='url';url.placeholder='https://…';url.setAttribute('aria-label','Provider invitation URL');
         box.append(url);
         action(box,r.invited_at?'Replace invitation':'Send background check invitation',async()=>{

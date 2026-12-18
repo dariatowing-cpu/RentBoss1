@@ -1,5 +1,5 @@
-import {layout,responsibility,utilityChoice} from './lease-fields.js?v=utilities4';
-import {complete,makeLease} from './lease-pdf.js?v=utilities4';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=brand5';
+import {complete,makeLease} from './lease-pdf.js?v=brand5';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -35,7 +35,7 @@ function unpack(fields){
     result[40]=match[1]==='fixed';
     result[match[2]]=true;
   }
-  if(result[54]===true)result.legacyPayment=true;
+  if(result[54]===true)result[54]='pay:100';
   const payment=/^pay:([01]{3})$/.exec(result[54]);
   [54,125,126].forEach((k,i)=>result[k]=payment?.[1][i]==='1');
   return result;
@@ -162,7 +162,6 @@ export async function loadShared(client,role,ref=null){
       add(box,'p','Updated '+new Date(row.changed).toLocaleString()+' · '+[f[32],f[33],f[34],f[35],f[36]].filter(Boolean).join(', '));
       if(owner)add(box,'p','Review your email, phone, and notice address. Saving shares every filled field and additional clause with this applicant. Clear anything you want to keep private. The requested move-in date is provisional.');
       else if(f[88])add(box,'p',f[88],'rb-pre');
-      if(owner&&f.legacyPayment)add(box,'p','This revision used TurboTenant. Review payment methods before sharing. Saving removes the old TurboTenant option.');
       const get=owner?editor(box,row):()=>f;
       const actions=add(box,'div'),status=add(box,'p');
       status.setAttribute('role','status');

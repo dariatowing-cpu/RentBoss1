@@ -602,7 +602,7 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
-const refreshShared=()=>import('./shared-leases.js?v=utilities4').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=()=>import('./shared-leases.js?v=brand5').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
@@ -625,7 +625,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if (!loaded) {
         loaded=true;
         void refreshShared();
-        import('./rentals.js').then(m=>m.tenantRequests(client)).catch(e=>{
+        import('./rentals.js?v=brand5').then(m=>m.tenantRequests(client)).catch(e=>{
           loaded=false;
           access.hidden=false;
           access.textContent=e.message;
