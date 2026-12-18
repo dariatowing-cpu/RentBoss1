@@ -1,4 +1,4 @@
-import {layout} from './lease-fields.js?v=term2';
+import {layout} from './lease-fields.js?v=pay3';
 
 let library;
 async function load() {
@@ -44,12 +44,17 @@ export function complete(f) {
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
 export async function makeLease(fields,revision) {
   const {PDFDocument,StandardFonts,rgb}=await load();
-  const response=await fetch('./ny-lease.pdf?v=term2');
+  const response=await fetch('./ny-lease.pdf?v=pay3');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
   pdf.getForm().flatten({updateFieldAppearances:false});
   const pages=pdf.getPages(),more=[],ink=rgb(.06,.2,.27);
+  if(fields.legacyPayment){
+    pages[3].drawRectangle({x:490,y:588,width:12,height:12,borderWidth:1,borderColor:rgb(.93,.13,.14)});
+    pages[3].drawText("X",{x:492,y:589,font,size:10,color:ink});
+    pages[3].drawText("TurboTenant",{x:506,y:590,font,size:9,color:ink});
+  }
   const ctx=document.createElement('canvas').getContext('2d');
   function width(t,size){
     try{return font.widthOfTextAtSize(t,size);}

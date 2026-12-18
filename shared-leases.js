@@ -1,5 +1,5 @@
-import {layout} from './lease-fields.js?v=term2';
-import {complete,makeLease} from './lease-pdf.js?v=term2';
+import {layout} from './lease-fields.js?v=pay3';
+import {complete,makeLease} from './lease-pdf.js?v=pay3';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -21,6 +21,11 @@ function pack(fields){
   const saved={...fields}, platform=platforms.find(k=>saved[k]===true);
   if(platform)saved[40]=(fields[40]?'fixed':'open')+'|'+platform;
   for(const k of platforms)delete saved[k];
+  // Store the three independent payment flags in the former provider slot.
+  if(fields[54]||fields[125]||fields[126])
+    saved[54]='pay:'+ [54,125,126].map(k=>fields[k]?'1':'0').join('');
+  delete saved[125];
+  delete saved[126];
   return saved;
 }
 function unpack(fields){
@@ -30,6 +35,9 @@ function unpack(fields){
     result[40]=match[1]==='fixed';
     result[match[2]]=true;
   }
+  if(result[54]===true)result.legacyPayment=true;
+  const payment=/^pay:([01]{3})$/.exec(result[54]);
+  [54,125,126].forEach((k,i)=>result[k]=payment?.[1][i]==='1');
   return result;
 }
 const choices=[platforms,[39,40],[41,42],[75,76],[81,82,83],[84,85],[91,92],[94,95]];
@@ -41,6 +49,7 @@ function editor(parent,row){
     const grid=add(group,'div',null,'rb-grid');
     const ids=Array.from({length:end-start+1},(_,i)=>start+i);
     if(start===32)ids.splice(ids.indexOf(41),0,...platforms);
+    if(start===45){ids.splice(ids.indexOf(53),0,125);ids.push(126);}
     if(start===89)ids.push(119,120);
     for(const k of ids){
       if([45,48,114,115].includes(k))continue;
@@ -121,6 +130,7 @@ export async function loadShared(client,role,ref=null){
       add(box,'p','Updated '+new Date(row.changed).toLocaleString()+' · '+[f[32],f[33],f[34],f[35],f[36]].filter(Boolean).join(', '));
       if(owner)add(box,'p','Review your email, phone, and notice address. Saving shares every filled field and additional clause with this applicant. Clear anything you want to keep private. The requested move-in date is provisional.');
       else if(f[88])add(box,'p',f[88],'rb-pre');
+      if(owner&&f.legacyPayment)add(box,'p','This revision used TurboTenant. Review payment methods before sharing. Saving removes the old TurboTenant option.');
       const get=owner?editor(box,row):()=>f;
       const actions=add(box,'div'),status=add(box,'p');
       status.setAttribute('role','status');
@@ -132,7 +142,7 @@ export async function loadShared(client,role,ref=null){
           finally{b.disabled=false;}
         };
       }
-      button(owner?'Download preview PDF':'Download lease PDF',async fields=>{
+       button(owner?'Download preview PDF':'Download lease PDF',async fields=>{
         const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision);
         if(!root.contains(frame))return;
         const link=document.createElement('a');
