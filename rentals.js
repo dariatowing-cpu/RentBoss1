@@ -1,3 +1,4 @@
+import {propertyCode,propertyInfo} from './guest-inquiries.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
   const n=document.createElement(tag);
@@ -148,7 +149,7 @@ export async function tenantRequests(db) {
   if(!list.children.length) list.textContent='No submitted requests.';
   if(!checks.children.length) checks.textContent='No screening invitations.';
 }
-export async function landlordRequests(db,root){
+export async function landlordRequests(db,root,properties=[]){
   root.replaceChildren();
   try {
     const rows=await api(db,'inbox');
@@ -156,7 +157,9 @@ export async function landlordRequests(db,root){
     for(const r of rows){
       const box=node('details');
       box.className='rb-section';
-      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+r.property_name+' · '+r.decision));
+      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+r.property_name+(r.property_code?' · Property #'+propertyCode(r.property_code):'')+' · '+r.decision));
+      const info=propertyInfo(properties.find(p=>p.id===r.property_code));
+      if(info)box.append(node('p',info));
       for(const k of ['email','phone']) box.append(node('p',r.answers[k]));
       const shared=node('fieldset');
       shared.disabled=true;
@@ -169,7 +172,7 @@ export async function landlordRequests(db,root){
       box.append(shared);
       const change=async(op,choice)=>{
         await api(db,op,{request_id:r.id,choice});
-        await landlordRequests(db,root);
+        await landlordRequests(db,root,properties);
       };
       if(r.declined) box.append(node('p','Screening invitation declined.'));
       else if(r.decision==='pending'){

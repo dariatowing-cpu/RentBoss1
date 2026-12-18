@@ -22,9 +22,12 @@ main{max-width:1000px;margin:auto;padding:22px}
 .thumbs img{display:block;width:100%;height:62px;object-fit:cover;border-radius:5px}
 .no-photo{min-height:180px;display:grid;place-items:center;border-radius:12px;background:#e9eef2;color:#526578}
 .price{font-weight:bold;font-size:28px;margin:10px 0;color:#075d55}
-a.cta,button.video-button{display:inline-block;padding:13px 20px;background:#08796b;color:white;border:0;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
+a.cta,button.video-button,#guestInquiryForm button{display:inline-block;padding:13px 20px;background:#08796b;color:white;border:0;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
 .amenities{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .amenity{background:#f5f8fc;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+#guestInquiryForm label{display:block;margin:12px 0;font-weight:bold}
+#guestInquiryForm input,#guestInquiryForm textarea{display:block;width:100%;max-width:100%;margin-top:5px;padding:10px;font:inherit;border:1px solid #aebcc8;border-radius:7px}
+#guestInquiryForm button:disabled{opacity:.6;cursor:wait}
 .desc{white-space:pre-wrap;overflow-wrap:anywhere}
 iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 [hidden]{display:none!important}
@@ -47,17 +50,29 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <p id="address"></p>
 <p id="price" class="price"></p>
 <p id="summary"></p>
+<p id="propertyCode"></p>
 <p id="available"></p>
-<a id="apply" class="cta">Apply for this property</a>
+<a href="#messageLandlord" class="cta">Message landlord</a>
+<p><a id="apply">Apply for this property</a></p>
 </div>
 </section>
 <section class="card" id="about" hidden><h2>About this property</h2><p id="description" class="desc"></p></section>
+<section class="card" id="messageLandlord"><h2>Message landlord</h2>
+<p>Ask a question or request a viewing. No account or application required. Your name, email and message will be shared with the landlord.</p>
+<form id="guestInquiryForm">
+<label>Your name<input name="guest_name" autocomplete="name" maxlength="150" required></label>
+<label>Your email<input name="guest_email" type="email" autocomplete="email" maxlength="254" required></label>
+<label>Message<textarea name="message" rows="5" maxlength="4000" required placeholder="I’m interested in this rental. Is it still available?"></textarea></label>
+<div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit">Send message</button><p id="guestInquiryStatus" role="status" aria-live="polite"></p>
+</form></section>
 <section class="card" id="features" hidden><h2>Property details</h2><div id="amenities" class="amenities"></div></section>
 <section class="card" id="videoSection" hidden><h2>Video tour</h2><button type="button" id="playVideo" class="video-button">Play YouTube tour</button> <a id="youtubeLink" target="_blank" rel="noopener noreferrer">Watch on YouTube</a><div id="video"></div></section>
 </div>
 </main>
 <script type="module">
 import {db} from './config.js';
+import {propertyCode,setupGuestForm} from './guest-inquiries.js';
 const $=id=>document.getElementById(id);
 const bucket='rentboss-property-photos';
 const slots=Array.from({length:10},(_,i)=>i+1);
@@ -95,6 +110,7 @@ async function renderPhotos(client,p){
  main.hidden=false;choose(0);
 }
 function render(p){
+ text('propertyCode','Property #'+propertyCode(p.id));
  text('propertyName',p.property_name||'Rental property');text('address',address(p));text('price',money(p.monthly_rent)?money(p.monthly_rent)+' / month':'Contact landlord for rent');
  text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' Â· '));
  if(p.available_from)text('available','Available from '+p.available_from);
@@ -125,7 +141,7 @@ async function init(){
   const {data:p,error}=await req.maybeSingle();
   if(error)throw Error('Could not load the listing. Please try again.');
   if(!p)throw Error('This rental property is not currently available.');
-  render(p);$('listing').hidden=false;$('notice').hidden=true;
+  render(p);setupGuestForm(client,p);$('listing').hidden=false;$('notice').hidden=true;
   await renderPhotos(client,p);
  }catch(e){text('notice',e.message||'Could not load listing.');$('notice').hidden=false;}
 }

@@ -1,4 +1,5 @@
 import { renderFields } from './rentals.js';
+import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,fn,cls)=>{const n=el('button',text,cls);n.type='button';n.onclick=fn;return n;};
@@ -117,7 +118,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       check.setAttribute('aria-label','Select '+name);check.onchange=()=>{check.checked?selected.add(r.id):selected.delete(r.id);badges();};
       head.append(check,el('strong',name+(r.meta.unread?' · New/unread':'')));item.append(head);
       const p=properties.find(p=>p.id===r.property_code);
-      item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(addr(p)||r.property_name||'Property')+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
+      item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(propertyInfo(p)||[r.property_name||'Property',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · '))+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
       const detail=el('details'),summary=el('summary',mode==='messages'?'Open conversation':'Read application and messages');detail.append(summary);
       if(mode==='applications'){
         const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers);

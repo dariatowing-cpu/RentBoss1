@@ -70,7 +70,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <section class="card">
 <h2>Welcome, <span id="landlordName">Landlord</span></h2>
 <nav aria-label="Dashboard sections">
-<a href="#propertySection">Properties</a><a href="#applicationSection">Applications</a><a href="#leaseSection">Leases</a><a href="#screeningSection">Screening</a><a href="#paymentSection">Payments</a>
+<a href="#propertySection">Properties</a><a href="#messagesSection">Messages</a><a href="#applicationSection">Applications</a><a href="#leaseSection">Leases</a><a href="#screeningSection">Screening</a><a href="#paymentSection">Payments</a>
 </nav>
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
 </section>
@@ -89,6 +89,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Monthly Rent ($)<input id="propertyRent" type="number" min="0" step=".01" required></label>
 <label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
 </div>
+<label>Property description<textarea id="propertyDescription" rows="4" maxlength="8000" placeholder="Describe the rental, amenities and what is included."></textarea></label>
 <div class="property-upload-form">
   <h3>Property pictures</h3>
   <p id="propertyPhotoCount" class="muted">0 of 10 pictures selected.</p>
@@ -106,6 +107,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="properties"></div>
 </section>
 
+<section class="card" id="messagesSection">
+<h2>Messages</h2><p>Property inquiries from prospective tenants, including guests who have not applied. Reply using their email address.</p>
+<div id="guestMessages"></div>
+</section>
 <section class="card" id="applicationSection">
 <h2>Tenant Applications</h2>
 <h3>Portal requests</h3><div id="inbox"></div>
@@ -181,6 +186,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
 import { db } from './config.js';
+import { propertyCode, propertyInfo, landlordGuestInbox } from './guest-inquiries.js';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
@@ -479,11 +485,12 @@ async function loadProperties(){
   const root=$('properties');root.replaceChildren();
   for(const p of properties){
     const box=node('div',undefined,'item');
-    box.append(node('h3',p.property_name),node('p',propertyAddress(p)),node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Status: '+(p.status||'Not set')));
+    box.append(node('h3',p.property_name+' · Property #'+propertyCode(p.id)),node('p',propertyAddress(p)),node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Status: '+(p.status||'Not set')));
+    if(p.description)box.append(node('p',p.description,'rb-pre'));
     const link=node('a','Apply for '+propertyAddress(p));link.href=applicationLink(p);link.target='_blank';link.rel='noopener noreferrer';
     box.append(link,node('div'));
     box.append(action('Copy application link',()=>copy(applicationLink(p))));
-    box.append(action('Copy public listing link',()=>copy(publicListingURL(p))));
+    box.append(action('Copy listing & message link',()=>copy(publicListingURL(p))));
     const listing=node('a','View property listing');listing.href=publicListingURL(p);listing.target='_blank';listing.rel='noopener noreferrer';
     box.append(listing);
 
@@ -561,6 +568,7 @@ function editPropertyForm(p){
   discardPendingPhotos();
   $('propertyId').value=p.id;
   $('propertyName').value=p.property_name||'';
+  $('propertyDescription').value=p.description||'';
   $('propertyAddress').value=p.address||'';
   $('propertyUnit').value=p.unit_number||'';
   $('propertyCity').value=p.city||'';
@@ -585,7 +593,7 @@ bindForm('propertyForm',async()=>{
   let savedId=null,loaded=null,uploaded=0;
   try{
     const id=value('propertyId')||null;
-    const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType'),youtube_url:youtubeURL(value('propertyYoutube'))};
+    const record={property_name:value('propertyName'),description:value('propertyDescription')||null,address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType'),youtube_url:youtubeURL(value('propertyYoutube'))};
     if(!id)record.status='available';
     // Recheck the most recent saved slots before beginning an upload.
     if(id){
@@ -659,7 +667,7 @@ async function loadApplications(){
   for(const a of applications){
     const box=node('div',undefined,'item');
     box.append(node('h3',a.applicant_name||'Applicant'));
-    details(box,[['Property',propertyLabel(a.property_id)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
+    details(box,[['Property',propertyInfo(propertyById(a.property_id))||('Property #'+propertyCode(a.property_id))],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
     const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
     const notesLabel=node('label','Landlord notes');notesLabel.append(notes);box.append(notesLabel);
     for(const [label,status] of [['Approve','approved'],['Reject','rejected'],['Ignore','ignored'],['Pending','pending']]){
@@ -860,7 +868,7 @@ async function loadInbox(){
     await landlordInbox(supabase,$('inbox'),{properties,drafts:await refreshDrafts(),refreshDrafts});
   } catch {
     const {landlordRequests}=await import('./rentals.js');
-    await landlordRequests(supabase,$('inbox'));
+    await landlordRequests(supabase,$('inbox'),properties);
   }
 }
 async function runSection(id,work){
@@ -872,7 +880,7 @@ async function refresh(){
   const propertyOk=await runSection('properties',loadProperties);
   const applicationOk=await runSection('applications',loadApplications);
   const results=await Promise.all([
-    runSection('inbox',loadInbox),runSection('leases',loadLeases),
+    runSection('inbox',loadInbox),runSection('guestMessages',()=>landlordGuestInbox(supabase,$('guestMessages'),userId,properties)),runSection('leases',loadLeases),
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
     runSection('paymentList',loadPayments)
   ]);
@@ -885,7 +893,7 @@ $('refresh').onclick=async()=>{
 function lock(message){
   authorized=false;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
-  for(const id of ['properties','applications','inbox','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
+  for(const id of ['properties','applications','inbox','guestMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{

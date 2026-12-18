@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+
+const {propertyCode,propertyInfo,setupGuestForm,landlordGuestInbox}=await import('../guest-inquiries.js');
+class E {
+ constructor(tag){this.tagName=tag;this.children=[];this.value='';this.textContent='';this.hidden=false;this.disabled=false}
+ append(...items){this.children.push(...items)}
+ replaceChildren(){this.children=[]}
+ setAttribute(){}
+ addEventListener(_,f){this.submit=f}
+}
+globalThis.Option=class extends E{constructor(label,value){super('option');this.textContent=label;this.value=value}};
+const button=new E('button'),note=new E('p'),form=new E('form');
+form.elements={guest_name:{value:' Jordan '},guest_email:{value:'jordan@example.com'},message:{value:'Hi there'},website:{value:''}};
+form.querySelector=()=>button;form.reset=()=>{form.resetDone=true};
+globalThis.document={createElement:t=>new E(t),getElementById:id=>id==='guestInquiryForm'?form:note};
+const p={id:'11111111-2222-3333-4444-55555555abcd',property_name:'Studio',address:'Example Road',unit_number:'2',city:'Example City',state:'NY',description:'Furnished'};
+assert.equal(propertyCode(p.id),'ABCD');assert.match(propertyInfo(p),/Furnished.*#ABCD/);
+let inserted,fail=false;
+setupGuestForm({from:table=>({insert:async row=>{inserted={table,row};return {error:fail?{code:'PGRST205'}:null}}})},p);
+await form.submit({preventDefault(){}});
+assert.deepEqual(inserted,{table:'rb_guest_inquiries',row:{property_id:p.id,guest_name:'Jordan',guest_email:'jordan@example.com',message:'Hi there'}});
+assert.match(note.textContent,/was sent/);assert.equal(form.resetDone,true);assert.equal(button.disabled,false);
+fail=true;form.resetDone=false;await form.submit({preventDefault(){}});assert.match(note.textContent,/not available/);assert.equal(form.resetDone,false);
+let filter=[];const row={id:'m1',property_id:p.id,property_name:p.property_name,property_address:p.address,property_description:p.description,monthly_rent:1250,guest_name:'Jordan',guest_email:'jordan@example.com',message:'<img onerror=alert(1)>',created_at:'2026-12-17T20:00:00Z'};
+const q={select(){return this},eq(...a){filter.push(a);return this},order(){return this},async range(){return {data:[row],error:null}}};
+const root=new E('div');await landlordGuestInbox({from(table){assert.equal(table,'rb_guest_inquiries');return q}},root,'owner1');
+assert.deepEqual(filter,[['landlord_id','owner1']]);
+const walk=(e)=>[e,...e.children.filter(x=>x instanceof E).flatMap(walk)];
+assert(walk(root).some(e=>e.textContent==='Studio · Property #ABCD'));
+assert(walk(root).some(e=>e.textContent==='<img onerror=alert(1)>'&&e.tagName==='p'));
+assert(walk(root).some(e=>e.href?.startsWith('mailto:jordan%40example.com')));
+console.log('PASS: guest submission, failure state, property ID display, owner filter, property snapshot rendering and email reply');
