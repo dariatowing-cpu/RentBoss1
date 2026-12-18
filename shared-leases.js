@@ -1,5 +1,5 @@
-import {layout,responsibility,utilityChoice} from './lease-fields.js?v=rules9';
-import {complete,makeLease} from './lease-pdf.js?v=rules9';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=month10';
+import {complete,makeLease} from './lease-pdf.js?v=month10';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -73,6 +73,8 @@ function utilities(grid,fields,controls){
   }
 }
 function editor(parent,row){
+  if(!row.legacy)add(parent,'p','Month-to-month • No smoking or vaping. See Sections 1.5 and 1.14 for conduct and termination rules.');
+  else add(parent,'p','Earlier lease template. This draft retains its original term options.');
   const controls={}, form=add(parent,'div',null,'rb-edit');
   for(const [title,start,end] of groups){
     const group=add(form,'details');
@@ -84,6 +86,7 @@ function editor(parent,row){
     if(start===45){ids.splice(ids.indexOf(53),0,125);ids.push(126);}
     if(start===89)ids.push(119,120);
     for(const k of ids){
+      if(!row.legacy&&[38,39,40,41,42,81,82,83].includes(k))continue;
       if([45,48,114,115].includes(k))continue;
       const [label,,,,,,check]=layout[k];
       const wrap=add(grid,'label',label);
@@ -130,6 +133,7 @@ function editor(parent,row){
     }
     if(values[39]&&(values[38]||values[41]||values[42]))throw Error('Clear fixed term details for month-to-month rentals.');
     if(values[38]&&values[37]&&Date.parse(values[38])<=Date.parse(values[37]))throw Error('End date must follow start date.');
+    if(!row.legacy)values[39]='monthly-v1';
     return values;
   };
 }
@@ -146,7 +150,11 @@ export async function loadShared(client,role,ref=null){
       if(error.code==='PGRST202')throw Error('Shared leases need the RentBoss1 database update.');
       throw Error(error.code==='P0001'?error.message:'Unable to load or update the lease. Try refreshing.');
     }
-    return data.map(row=>({...row,fields:unpack(row.fields)}));
+    return data.map(row=>{
+      const fields=unpack(row.fields);
+      const legacy=fields[39]!=='monthly-v1' && (row.revision>1 || !!(fields[38]||fields[40]||fields[41]||fields[42]||fields[82]||fields[83]));
+      return {...row,fields,legacy};
+    });
   }
   function render(rows,saved=false){
     if(!root.contains(frame))return;
@@ -176,7 +184,7 @@ export async function loadShared(client,role,ref=null){
         };
       }
        button(owner?'Download preview PDF':'Download lease PDF',async fields=>{
-        const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision);
+        const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision,row.legacy);
         if(!root.contains(frame))return;
         const link=document.createElement('a');
         link.href=URL.createObjectURL(blob);link.download='RentBoss1-draft-'+row.revision+'.pdf';

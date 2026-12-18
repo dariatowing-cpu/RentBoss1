@@ -1,4 +1,4 @@
-import {layout,utilityChoice} from './lease-fields.js?v=rules9';
+import {layout,utilityChoice} from './lease-fields.js?v=month10';
 
 let library;
 async function load() {
@@ -42,9 +42,9 @@ export function complete(f) {
 }
 
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
-export async function makeLease(fields,revision) {
+export async function makeLease(fields,revision,legacy=false) {
   const {PDFDocument,StandardFonts,rgb}=await load();
-  const response=await fetch('./ny-lease.pdf?v=rules9');
+  const response=await fetch(legacy?'./ny-lease-legacy.pdf':'./ny-lease.pdf?v=month10');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
@@ -104,7 +104,7 @@ export async function makeLease(fields,revision) {
     input.updateAppearances(font);
   }
   for(const [k,value] of Object.entries(values)){
-    if(+k<=16)continue;
+    if(+k<=16||(!legacy&&[38,39,40,41,42,81,82,83].includes(+k)))continue;
     if(!value||!layout[k])continue;
     const [label,index,x,y,r,b,check]=layout[k],page=pages[index];
     if(+k>=61&&+k<=71){
