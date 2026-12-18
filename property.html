@@ -22,16 +22,21 @@ main{max-width:1000px;margin:auto;padding:22px}
 .thumbs img{display:block;width:100%;height:62px;object-fit:cover;border-radius:5px}
 .no-photo{min-height:180px;display:grid;place-items:center;border-radius:12px;background:#e9eef2;color:#526578}
 .price{font-weight:bold;font-size:28px;margin:10px 0;color:#075d55}
-a.cta,button.video-button,#guestInquiryForm button{display:inline-block;padding:13px 20px;background:#08796b;color:white;border:0;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
+a.cta,button.video-button{display:inline-block;padding:13px 20px;background:#08796b;color:white;border:0;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
 .amenities{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .amenity{background:#f5f8fc;padding:10px;border-radius:8px;overflow-wrap:anywhere}
-#guestInquiryForm label{display:block;margin:12px 0;font-weight:bold}
-#guestInquiryForm input,#guestInquiryForm textarea{display:block;width:100%;max-width:100%;margin-top:5px;padding:10px;font:inherit;border:1px solid #aebcc8;border-radius:7px}
-#guestInquiryForm button:disabled{opacity:.6;cursor:wait}
 .desc{white-space:pre-wrap;overflow-wrap:anywhere}
 iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 [hidden]{display:none!important}
 @media(max-width:700px){main{padding:12px}.card{padding:16px}.hero{grid-template-columns:1fr}}
+.listing-reference{font-weight:bold;color:#075d55}
+.listing-actions{display:flex;flex-wrap:wrap;gap:10px}
+.listing-actions a.secondary-cta{background:#fff;color:#075d55;border:1px solid #08796b}
+.listing-form label{display:block;font-weight:bold;margin:12px 0}
+.listing-form input,.listing-form textarea{display:block;width:100%;padding:12px;margin-top:5px;border:1px solid #aebcc8;border-radius:7px;font:inherit}
+.listing-form button{padding:12px 20px;background:#08796b;border:0;color:white;border-radius:8px;cursor:pointer;font:inherit}
+.listing-form button:disabled{opacity:.5}
+.honey{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 </style>
 </head>
 <body>
@@ -48,31 +53,51 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <div>
 <h1 id="propertyName"></h1>
 <p id="address"></p>
+<p id="propertyReference" class="listing-reference"></p>
 <p id="price" class="price"></p>
 <p id="summary"></p>
-<p id="propertyCode"></p>
 <p id="available"></p>
-<a href="#messageLandlord" class="cta">Message landlord</a>
-<p><a id="apply">Apply for this property</a></p>
+<div class="listing-actions"><a href="#inquiry" class="cta">Message landlord</a><a id="apply" href="#application" class="cta secondary-cta">Apply for this property</a></div>
 </div>
 </section>
 <section class="card" id="about" hidden><h2>About this property</h2><p id="description" class="desc"></p></section>
-<section class="card" id="messageLandlord"><h2>Message landlord</h2>
-<p>Ask a question or request a viewing. No account or application required. Your name, email and message will be shared with the landlord.</p>
-<form id="guestInquiryForm">
-<label>Your name<input name="guest_name" autocomplete="name" maxlength="150" required></label>
-<label>Your email<input name="guest_email" type="email" autocomplete="email" maxlength="254" required></label>
-<label>Message<textarea name="message" rows="5" maxlength="4000" required placeholder="I’m interested in this rental. Is it still available?"></textarea></label>
-<div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-<button type="submit">Send message</button><p id="guestInquiryStatus" role="status" aria-live="polite"></p>
-</form></section>
 <section class="card" id="features" hidden><h2>Property details</h2><div id="amenities" class="amenities"></div></section>
+<section class="card" id="inquiry">
+<h2>Message the landlord</h2>
+<p id="inquiryPropertyLabel" class="listing-reference"></p>
+<p>No registration or rental application is needed. The landlord will receive your message and reply email.</p>
+<form id="inquiryForm" class="listing-form">
+<label>Your name<input id="inquiryName" required maxlength="120" autocomplete="name"></label>
+<label>Your email<input id="inquiryEmail" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Message<textarea id="inquiryMessage" rows="5" required maxlength="2000" placeholder="Hi, I'm interested in this rental. Is it available to view?"></textarea></label>
+<div class="honey" aria-hidden="true"><label>Leave blank<input id="inquiryWebsite" tabindex="-1" autocomplete="off"></label></div>
+<button id="sendInquiry" type="submit">Send message</button>
+<p id="inquiryStatus" role="status" aria-live="polite"></p>
+</form>
+</section>
+<section class="card" id="application">
+<h2>Rental application</h2>
+<p id="applicationPropertyLabel" class="listing-reference"></p>
+<p id="applicationAccess">A full rental application requires an approved tenant account. An inquiry above does not.</p>
+<div id="applicationAccountLinks" class="listing-actions"><a id="applicationLogin" class="cta">Sign in to apply</a><a id="applicationRegister" class="cta secondary-cta">Register as tenant</a></div>
+<form id="fullApplicationForm" class="listing-form" hidden>
+<label>Full name<input id="appName" required maxlength="150"></label>
+<label>Email<input id="appEmail" type="email" required readonly></label>
+<label>Phone<input id="appPhone" type="tel" required maxlength="50"></label>
+<label>Current address<input id="appAddress" maxlength="500"></label>
+<label>Employer<input id="appEmployer" maxlength="150"></label>
+<label>Monthly income ($)<input id="appIncome" type="number" min="0" step=".01"></label>
+<label>Desired move-in date<input id="appMoveIn" type="date"></label>
+<label>Number of occupants<input id="appOccupants" type="number" min="1" step="1" value="1" required></label>
+<label>Additional information<textarea id="appNotes" rows="4" maxlength="3000"></textarea></label>
+<button id="sendApplication" type="submit">Submit full application</button>
+</form><p id="applicationStatus" role="status" aria-live="polite"></p>
+</section>
 <section class="card" id="videoSection" hidden><h2>Video tour</h2><button type="button" id="playVideo" class="video-button">Play YouTube tour</button> <a id="youtubeLink" target="_blank" rel="noopener noreferrer">Watch on YouTube</a><div id="video"></div></section>
 </div>
 </main>
 <script type="module">
 import {db} from './config.js';
-import {propertyCode,setupGuestForm} from './guest-inquiries.js';
 const $=id=>document.getElementById(id);
 const bucket='rentboss-property-photos';
 const slots=Array.from({length:10},(_,i)=>i+1);
@@ -110,9 +135,8 @@ async function renderPhotos(client,p){
  main.hidden=false;choose(0);
 }
 function render(p){
- text('propertyCode','Property #'+propertyCode(p.id));
  text('propertyName',p.property_name||'Rental property');text('address',address(p));text('price',money(p.monthly_rent)?money(p.monthly_rent)+' / month':'Contact landlord for rent');
- text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' Â· '));
+ text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' · '));
  if(p.available_from)text('available','Available from '+p.available_from);
  if(p.description){$('about').hidden=false;text('description',p.description);}
  const amenities=$('amenities'),values=[
@@ -121,7 +145,7 @@ function render(p){
  ];
  for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
  $('features').hidden=!amenities.children.length;
- const apply=new URL('register.html',location.href);apply.searchParams.set('address',address(p));apply.searchParams.set('role','tenant');apply.searchParams.set('property',p.id);$('apply').href=apply.href;
+ $('apply').href='#application';
  const id=videoId(p.youtube_url);
  if(id){
   $('videoSection').hidden=false;$('youtubeLink').href='https://www.youtube.com/watch?v='+id;
@@ -131,6 +155,75 @@ function render(p){
   };
  }
 }
+const ref=id=>String(id||'').replace(/\D/g,'').slice(-4).padStart(4,'0');
+function formValue(id){return String($(id).value||'').trim();}
+function loginForListing(p,page){
+  const url=new URL(page,location.href);url.searchParams.set('role','tenant');url.searchParams.set('property',p.id);return url.href;
+}
+async function wirePropertyForms(client,p){
+  const label=address(p)+' · Property #'+ref(p.id);
+  text('propertyReference','Property #'+ref(p.id));
+  text('inquiryPropertyLabel',label);text('applicationPropertyLabel',label);
+  $('applicationLogin').href=loginForListing(p,'login.html');
+  $('applicationRegister').href=loginForListing(p,'register.html');
+  $('inquiryForm').onsubmit=async e=>{
+    e.preventDefault();
+    const b=$('sendInquiry');if(b.disabled)return;b.disabled=true;
+    text('inquiryStatus','Sending message...');
+    try{
+      if(formValue('inquiryWebsite'))throw Error('Unable to accept this submission.');
+      const args={p_property_id:p.id,p_name:formValue('inquiryName'),p_email:formValue('inquiryEmail'),p_message:formValue('inquiryMessage')};
+      if(!args.p_name||!args.p_email||!args.p_message)throw Error('Enter your name, email and message.');
+      const {error}=await client.from('rb_guest_inquiries').insert({property_id:args.p_property_id,guest_name:args.p_name,guest_email:args.p_email,message:args.p_message});
+      if(error){
+        if(['PGRST205','42P01','42501'].includes(error.code))throw Error('Property messaging is not installed yet. Please try again later.');
+        if(error.code==='P0001')throw Error(error.message);
+        throw Error('Could not send your message. Please check your details and try again.');
+      }
+      $('inquiryMessage').value='';
+      text('inquiryStatus','Message sent to the landlord for Property #'+ref(p.id)+'. No rental application was submitted.');
+    }catch(err){text('inquiryStatus',err.message||'Could not send your message.');}
+    finally{b.disabled=false;}
+  };
+  // A visitor can always submit the inquiry above. Only the full application
+  // requires the approved tenant account used by the existing portal.
+  try{
+    const {data,error}=await client.auth.getUser(),user=data?.user;
+    if(error||!user)return;
+    const approved=await client.rpc('rb_tenant_status');
+    if(approved.error||approved.data!=='approved'){
+      text('applicationAccess','Sign in with an approved tenant account to submit a full application. You can send a property inquiry without an account.');
+      return;
+    }
+    $('applicationAccess').hidden=true;$('applicationAccountLinks').hidden=true;$('fullApplicationForm').hidden=false;
+    $('appName').value=user.user_metadata?.full_name||'';
+    $('appEmail').value=user.email||'';
+    $('appPhone').value=user.user_metadata?.phone||'';
+    $('fullApplicationForm').onsubmit=async e=>{
+      e.preventDefault();const b=$('sendApplication');if(b.disabled)return;b.disabled=true;text('applicationStatus','Submitting application...');
+      try{
+        const income=formValue('appIncome'),occupants=Number(formValue('appOccupants'));
+        const args={
+          p_property_id:p.id,p_name:formValue('appName'),p_email:user.email||formValue('appEmail'),
+          p_phone:formValue('appPhone'),p_address:formValue('appAddress'),
+          p_employer:formValue('appEmployer'),p_income:income===''?null:Number(income),
+          p_move_in:formValue('appMoveIn')||null,p_occupants:occupants,p_notes:formValue('appNotes')
+        };
+        if(!args.p_name||!args.p_email||!args.p_phone||!Number.isInteger(occupants)||occupants<1|| (income!==''&&(!Number.isFinite(args.p_income)||args.p_income<0)))throw Error('Check all application details.');
+        if(!confirm('Submit your full application for '+label+'?')){text('applicationStatus','Application not submitted.');return;}
+        const {data,error}=await client.rpc('submit_rental_application',args);
+        if(error)throw Error(error.message);
+        if(!data)throw Error('The application was not confirmed.');
+        $('fullApplicationForm').hidden=true;
+        text('applicationStatus','Application submitted for Property #'+ref(p.id)+'. The landlord can review it in Tenant Applications.');
+      }catch(err){text('applicationStatus',err.message||'Could not submit your application.');}
+      finally{b.disabled=false;}
+    };
+  }catch{
+    text('applicationAccess','Sign in to an approved tenant account to submit a full application. Inquiries do not require an account.');
+  }
+}
+
 async function init(){
  try{
   const params=new URLSearchParams(location.search),slug=params.get('slug'),id=params.get('id');
@@ -141,8 +234,11 @@ async function init(){
   const {data:p,error}=await req.maybeSingle();
   if(error)throw Error('Could not load the listing. Please try again.');
   if(!p)throw Error('This rental property is not currently available.');
-  render(p);setupGuestForm(client,p);$('listing').hidden=false;$('notice').hidden=true;
+  render(p);$('listing').hidden=false;$('notice').hidden=true;
+  await wirePropertyForms(client,p);
   await renderPhotos(client,p);
+  if(location.hash==='#messageLandlord')$('inquiry').scrollIntoView();
+  else if(['#application','#inquiry'].includes(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView();
  }catch(e){text('notice',e.message||'Could not load listing.');$('notice').hidden=false;}
 }
 init();

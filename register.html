@@ -263,6 +263,13 @@ import { referralSource, clearReferral } from "./referral.js";
 import {renderFields,saveDraft} from './rentals.js';
 renderFields($('answers'));
 $('propertyCode').value=new URLSearchParams(location.search).get('property')||'';
+function loginForRole(role){
+  const link=new URL('login.html',window.location.href);
+  if(role)link.searchParams.set('role',role);
+  const code=$('propertyCode').value.trim();
+  if(role==='tenant'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code))link.searchParams.set('property',code);
+  return link.href;
+}
 function updateRole() {
   const role = $('role').value;
   const hide = role !== 'landlord';
@@ -272,11 +279,12 @@ function updateRole() {
   $('landlordFields').hidden = hide;
   $('landlordFields').disabled = hide;
 
-  $('signIn').href = role ? 'login.html?role=' + role : 'login.html';
+  $('signIn').href = loginForRole(role);
 }
 const requested = new URLSearchParams(location.search).get('role');
 if (['tenant','landlord'].includes(requested)) $('role').value = requested;
 $('role').onchange = updateRole;
+$('propertyCode').oninput=()=>{$('signIn').href=loginForRole($('role').value);};
 window.addEventListener('pageshow', updateRole);
 updateRole();
 
@@ -380,11 +388,7 @@ $('registerForm').addEventListener('submit', async event => {
 
         options: {
 
-          emailRedirectTo:
-            new URL(
-              './login.html?role=' + role,
-              window.location.href
-            ).href,
+          emailRedirectTo: loginForRole(role),
 
           data: metadata
 
@@ -432,7 +436,7 @@ $('registerForm').addEventListener('submit', async event => {
       $('showPassword').checked = false;
       $('password').type = $('confirmPassword').type = 'password';
       say(emailLimit
-        ? 'We couldn’t send a confirmation email. Check your inbox and spam folder for an earlier link. If none arrived, try again in about an hour.'
+        ? 'We couldn 19t send a confirmation email. Check your inbox and spam folder for an earlier link. If none arrived, try again in about an hour.'
         : 'Too many requests. Please wait before trying again.', true);
       $('notice').scrollIntoView({block:'center'});
     } else {

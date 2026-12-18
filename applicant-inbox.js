@@ -46,9 +46,9 @@ function templateValue(v,phone){
   return '';
 }
 
-export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts}={}){
+export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications'}={}){
   // Don't replace the old inbox until the new API is available.
-  let meta=await inbox(db,'list'),rows=await requests(db,'inbox'),folder='inbox',mode='applications',selected=new Set(),busy=false;
+  let meta=await inbox(db,'list'),rows=await requests(db,'inbox'),folder='inbox',mode=initialMode==='messages'?'messages':'applications',selected=new Set(),busy=false;
   root.replaceChildren();
   const nav=el('div',null,'rb-actions'),list=el('div'),toolbar=el('div',null,'rb-toolbar'),count=el('span'),composer=el('div',null,'rb-compose');
   const apps=btn('Applications',()=>{mode='applications';render();},'secondary');
@@ -119,6 +119,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       head.append(check,el('strong',name+(r.meta.unread?' · New/unread':'')));item.append(head);
       const p=properties.find(p=>p.id===r.property_code);
       item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(propertyInfo(p)||[r.property_name||'Property',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · '))+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
+      if(p?.description)item.append(el('p',p.description,'rb-pre'));
       const detail=el('details'),summary=el('summary',mode==='messages'?'Open conversation':'Read application and messages');detail.append(summary);
       if(mode==='applications'){
         const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers);

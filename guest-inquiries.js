@@ -1,6 +1,6 @@
 // No account or rental application is required for a guest inquiry.
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node;};
-export function propertyCode(id){return String(id||'').slice(-4).toUpperCase();}
+export function propertyCode(id){return String(id||'').replace(/\D/g,'').slice(-4).padStart(4,'0');}
 export function propertyInfo(p){
   if(!p)return '';
   const address=[p.address,p.unit_number?'Unit '+p.unit_number:'',p.city,p.state].filter(Boolean).join(', ');
@@ -45,11 +45,11 @@ export async function landlordGuestInbox(client,root,ownerId,properties=[]){
   for(const p of properties){known.set(p.id,true);select.append(new Option(p.property_name+' #'+propertyCode(p.id),p.id));}
   function card(row){
     const c=el('article',null,'item');
-    c.append(el('h3',row.guest_name),el('p',row.guest_email),el('small',new Date(row.created_at).toLocaleString()));
+    c.append(el('h3',row.guest_name),el('p',row.guest_email+' (unverified guest email)'),el('small',new Date(row.created_at).toLocaleString()));
     c.append(el('h4',[row.property_name,'Property #'+propertyCode(row.property_id)].filter(Boolean).join(' · ')),
       el('p',[row.property_address,currency(row.monthly_rent)].filter(Boolean).join(' · ')));
     if(row.property_description)c.append(el('p',row.property_description,'rb-pre'));
-    c.append(el('h4','Message'),el('p',row.message,'rb-pre'));
+    c.append(el('h4','Message'),el('p',row.message,'rb-pre inquiry-body'));
     if(/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(row.guest_email)){
       const a=el('a','Reply by email');
       a.href='mailto:'+encodeURIComponent(row.guest_email)+'?subject='+encodeURIComponent('RentBoss1: '+row.property_name+' #'+propertyCode(row.property_id))+'&body='+encodeURIComponent('Hello '+row.guest_name+',\n\n');
@@ -80,3 +80,4 @@ export async function landlordGuestInbox(client,root,ownerId,properties=[]){
   refresh.onclick=()=>load(true);select.onchange=()=>load(true);more.onclick=()=>load(false);
   await load(true);
 }
+

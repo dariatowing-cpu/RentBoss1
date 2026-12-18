@@ -14,7 +14,7 @@ form.elements={guest_name:{value:' Jordan '},guest_email:{value:'jordan@example.
 form.querySelector=()=>button;form.reset=()=>{form.resetDone=true};
 globalThis.document={createElement:t=>new E(t),getElementById:id=>id==='guestInquiryForm'?form:note};
 const p={id:'11111111-2222-3333-4444-55555555abcd',property_name:'Studio',address:'Example Road',unit_number:'2',city:'Example City',state:'NY',description:'Furnished'};
-assert.equal(propertyCode(p.id),'ABCD');assert.match(propertyInfo(p),/Furnished.*#ABCD/);
+assert.equal(propertyCode(p.id),'5555');assert.match(propertyInfo(p),/Furnished.*#5555/);
 let inserted,fail=false;
 setupGuestForm({from:table=>({insert:async row=>{inserted={table,row};return {error:fail?{code:'PGRST205'}:null}}})},p);
 await form.submit({preventDefault(){}});
@@ -26,7 +26,8 @@ const q={select(){return this},eq(...a){filter.push(a);return this},order(){retu
 const root=new E('div');await landlordGuestInbox({from(table){assert.equal(table,'rb_guest_inquiries');return q}},root,'owner1');
 assert.deepEqual(filter,[['landlord_id','owner1']]);
 const walk=(e)=>[e,...e.children.filter(x=>x instanceof E).flatMap(walk)];
-assert(walk(root).some(e=>e.textContent==='Studio · Property #ABCD'));
+assert(walk(root).some(e=>e.textContent==='Studio · Property #5555'));
 assert(walk(root).some(e=>e.textContent==='<img onerror=alert(1)>'&&e.tagName==='p'));
 assert(walk(root).some(e=>e.href?.startsWith('mailto:jordan%40example.com')));
 console.log('PASS: guest submission, failure state, property ID display, owner filter, property snapshot rendering and email reply');
+

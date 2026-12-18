@@ -24,6 +24,11 @@ create index if not exists rb_guest_inquiries_owner_time
 create index if not exists rb_guest_inquiries_rate_limit
   on public.rb_guest_inquiries(property_id, guest_email, created_at desc);
 
+create index if not exists rb_guest_inquiries_property_time
+  on public.rb_guest_inquiries(property_id, created_at desc);
+create index if not exists rb_guest_inquiries_email_time
+  on public.rb_guest_inquiries(guest_email, created_at desc);
+
 alter table public.rb_guest_inquiries enable row level security;
 revoke all on public.rb_guest_inquiries from public, anon, authenticated;
 grant insert(property_id, guest_name, guest_email, message)
@@ -57,7 +62,19 @@ begin
     raise exception 'This rental listing is no longer available.';
   end if;
 
-  -- Prevent repeated submissions from the same email to the same property.
+  -- Throttle repeated submissions while retaining the existing inquiry table.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'listing:' || new.property_id::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'guest:' || new.guest_email, 0));
+  if (select count(*) from public.rb_guest_inquiries i
+      where i.property_id = new.property_id
+        and i.created_at > now() - interval '10 minutes') >= 30
+     or (select count(*) from public.rb_guest_inquiries i
+      where i.guest_email = new.guest_email
+        and i.created_at > now() - interval '1 hour') >= 12 then
+    raise exception 'Too many recent messages. Please try again in a few minutes.';
+  end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     new.property_id::text || ':' || new.guest_email, 0));
   if (select count(*) from public.rb_guest_inquiries i
@@ -90,4 +107,10 @@ create policy rb_guest_owner_read on public.rb_guest_inquiries
 notify pgrst, 'reload schema';
 commit;
 
-select 'RentBoss1 guest messages installed' as result;
+select 'RentBoss1 guest messages installed' as result,
+  to_regclass('public.rb_guest_inquiries') as inquiry_table,
+  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.rb_guest_inquiries'::regclass) as rls_enabled,
+  has_column_privilege('anon','public.rb_guest_inquiries','message','insert') as guest_can_send,
+  not has_column_privilege('anon','public.rb_guest_inquiries','message','select') as guest_cannot_read,
+  to_regprocedure('public.submit_rental_application(uuid,text,text,text,text,text,numeric,date,integer,text)') is not null as full_application_rpc;
+

@@ -307,7 +307,10 @@ $('loginForm').addEventListener('submit', async event => {
           ? 'Your tenant account is awaiting administrator approval.'
           : 'Tenant access is unavailable. Contact the administrator.');
       }
-      window.location.replace('tenant.html');
+      const propertyId=new URLSearchParams(location.search).get('property');
+      if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(propertyId||'')) {
+        window.location.replace('property.html?id='+encodeURIComponent(propertyId)+'#application');
+      } else window.location.replace('tenant.html');
       return;
 
     }

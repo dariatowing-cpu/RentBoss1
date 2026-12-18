@@ -1,4 +1,4 @@
-import {propertyCode,propertyInfo} from './guest-inquiries.js';
+import { propertyCode, propertyInfo } from './guest-inquiries.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
   const n=document.createElement(tag);
@@ -157,9 +157,10 @@ export async function landlordRequests(db,root,properties=[]){
     for(const r of rows){
       const box=node('details');
       box.className='rb-section';
-      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+r.property_name+(r.property_code?' · Property #'+propertyCode(r.property_code):'')+' · '+r.decision));
-      const info=propertyInfo(properties.find(p=>p.id===r.property_code));
-      if(info)box.append(node('p',info));
+      const p=properties.find(x=>x.id===r.property_code);
+      const address=p?[p.address,p.unit_number?'Unit '+p.unit_number:'',p.city,p.state].filter(Boolean).join(', '):r.property_name;
+      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+(propertyInfo(p)||address+' · #'+propertyCode(r.property_code))+' · '+r.decision));
+      if(p?.description)box.append(node('p',p.description));
       for(const k of ['email','phone']) box.append(node('p',r.answers[k]));
       const shared=node('fieldset');
       shared.disabled=true;
