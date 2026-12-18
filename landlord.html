@@ -701,6 +701,78 @@ function emailLink(email,subject,body){
   return link;
 }
 
+
+function standardApplicationLease(type){
+  if(type==='short')return [
+    'SHORT-STAY AGREEMENT',
+    '1. The host makes the listed property available to the guest for the dates and total price shown above.',
+    '2. Check-in time, check-out time, and access instructions: [Complete: arrival and departure details].',
+    '3. Payment schedule, included charges, and any refundable deposit: [Complete: charges and payment terms].',
+    '4. Maximum occupancy, permitted use, and house rules: [Complete: occupancy and rules].',
+    '5. Cancellation, refund, and any extension terms: [Complete: cancellation and changes].',
+    '6. Contact for maintenance and notices: [Complete: contact details].',
+    '7. Required disclosures, attachments and any additional terms: [Complete: list what applies and provide copies before signing].',
+    'Mandatory law controls if a term conflicts with it.'
+  ].join('\n\n');
+  return [
+    type==='yearly'?'FIXED-TERM RESIDENTIAL LEASE':'MONTH-TO-MONTH RESIDENTIAL LEASE',
+    '1. The landlord rents the property shown above to the tenant for residential use.',
+    type==='yearly'?'2. The lease begins and ends on the dates shown above. Renewal or extension is subject to applicable law and any further agreement.':'2. The tenancy begins on the move-in date shown above and continues month to month unless ended in accordance with applicable law.',
+    '3. The tenant pays the monthly rent shown above. Due date, payment method, and where to pay: [Complete: rent payment details].',
+    '4. Security deposit, if any, and handling details: [Complete: deposit details or none].',
+    '5. Utilities and services included in rent and those paid by the tenant: [Complete: utility responsibilities].',
+    '6. Occupants, parking, pets, and any agreed property rules: [Complete: occupancy and property rules].',
+    '7. The landlord and tenant will meet their maintenance and repair obligations under applicable law. Report repair requests and send notices using: [Complete: contacts and addresses].',
+    '8. Required disclosures, riders, attachments and any additional terms: [Complete: list what applies and provide copies before signing].',
+    'Mandatory law controls if a term conflicts with it.'
+  ].join('\n\n');
+}
+const hasStarterBlanks=text=>/\[Complete:[^\]\n]*\]/i.test(String(text||''));
+function applicationSignaturePanel(application,property){
+  const ownerId=userId;
+  const area=node('section',undefined,'item');
+  area.hidden=true;
+  const status=node('p');status.setAttribute('role','status');
+  const list=node('div');
+  area.append(node('h4','Landlord signature for this application'),status,list);
+  let version=0;
+  const active=()=>authorized&&userId===ownerId;
+  async function refresh(){
+    if(!active())return;
+    const check=++version;
+    list.replaceChildren();
+    status.textContent='Looking for agreements on this application…';
+    try{
+      const rows=await result(supabase.from('lease_drafts').select('*')
+        .eq('landlord_id',ownerId).eq('application_id',application.id).eq('property_id',property.id)
+        .in('status',['sent','signed','completed']));
+      if(!active()||version!==check)return;
+      const leases=(rows||[]).filter(l=>l.application_id===application.id&&l.property_id===property.id&&l.landlord_id===ownerId);
+      status.textContent=leases.length?'Review the agreement the tenant returned before signing.':'Send the lease to the tenant first. You can sign here after they return it.';
+      for(const lease of leases){
+        const canSign=lease.status==='signed'&&!!lease.tenant_signed_at&&!lease.landlord_signed_at;
+        const box=node('div',undefined,'item'),doc=node('details');
+        const label=canSign?'Tenant signed — ready for landlord signature':lease.status==='completed'?'Signed by both parties':'Waiting for the tenant to sign';
+        box.append(node('p',[label,lease.lease_start,lease.lease_end].filter(Boolean).join(' · ')));
+        doc.append(node('summary','Review full agreement and signatures'),node('div',documentText(lease,false),'lease-text'));
+        box.append(doc);list.append(box);
+        if(canSign){
+          doc.open=true;
+          signatureForm(doc,lease,false,refresh);
+        }
+      }
+    }catch{
+      if(active()&&version===check)status.textContent='Unable to load this application’s agreements. Tap Sign Lease to retry.';
+    }
+  }
+  const open=action('Sign Lease',async()=>{
+    if(!active())return;
+    area.hidden=false;
+    area.scrollIntoView({behavior:'smooth',block:'start'});
+    await refresh();
+  });
+  return {area,open};
+}
 function applicationLeasePanel(a,p){
   const panel=node('form'),note=node('p');
   note.setAttribute('role','status');
@@ -728,13 +800,26 @@ function applicationLeasePanel(a,p){
   saveTemplate.type=loadTemplate.type='button';
   const templateKey=()=> 'rentboss-reviewed-lease-v1:'+userId+':'+kind.value+':'+String(p.state||'').trim().toUpperCase();
   const labels={monthly:'Month-to-month',yearly:'Yearly',short:'Short stay (Airbnb-style)'};
+  const signing=applicationSignaturePanel(a,p), wrapper=node('div');
+  const useStarter=node('button','Restore standard lease');useStarter.type='button';
+  let loadedStarter=standardApplicationLease(kind.value||'monthly');
+  terms.value=loadedStarter;
+  useStarter.onclick=()=>{
+    if(!authorized||sent)return;
+    if(terms.value.trim()&&terms.value!==loadedStarter&&!confirm('Replace the current text with the editable standard draft?'))return;
+    loadedStarter=standardApplicationLease(kind.value);terms.value=loadedStarter;
+    note.textContent='Standard draft restored. Finish the marked fields and add required attachments before sending.';
+  };
   let draftId=null,sent=false,busy=false;
   kind.onchange=()=>{
+    const replaceStarter=terms.value===loadedStarter;
+    loadedStarter=standardApplicationLease(kind.value);
+    if(replaceStarter)terms.value=loadedStarter;
     end.required=kind.value!=='monthly';
     endField.firstChild.nodeValue=end.required?'End date (required)':'End date (optional for month-to-month)';
     amountLabel.firstChild.nodeValue=kind.value==='short'?'Total stay charge ($)':'Monthly rent ($)';
     amount.value=kind.value==='short'?'':p.monthly_rent??'';
-    if(terms.value.trim())note.textContent='Lease text was kept. Check it matches this lease type, or load the template for this type.';
+    if(!replaceStarter&&terms.value.trim())note.textContent='Your edited text was kept. Check that it matches the new lease type.';
   };
   file.onchange=async()=>{
     const selected=file.files?.[0];
@@ -787,15 +872,24 @@ function applicationLeasePanel(a,p){
     ].join('\n');
     return {name,state,text};
   }
-  preview.addEventListener('toggle',()=>{
+  function updateLeasePreview(){
     if(!preview.open)return;
     try{previewText.textContent=draftContent().text;}
     catch(e){previewText.textContent=e.message;}
-  });
+  }
+  preview.addEventListener('toggle',updateLeasePreview);
+  panel.addEventListener('input',updateLeasePreview);
+  panel.addEventListener('change',updateLeasePreview);
+  const reference=node('p','Editable starter, not an official lease. Review local requirements and provide any required disclosures or riders before signing.');
+  if(isNY(p)){
+    const guide=node('a','New York lease guide');guide.href='https://ag.ny.gov/publications/residential-tenants-rights-guide';
+    guide.target='_blank';guide.rel='noopener noreferrer';reference.append(document.createTextNode(' '),guide);
+  }
+  const importOptions=node('details');importOptions.append(node('summary','Import your own lease (.txt)'),labelField('Select a plain-text file',file));
   panel.append(node('p','Landlord: '+landlordName+' · Tenant: '+(a.applicant_name||'Name needed')+' · '+propertyContext(p,p.id)),
-    labelField('Lease type',kind),labelField('Move-in date',move),endField,amountLabel,
-    labelField('Import an existing lease (.txt)',file),labelField('Full reviewed lease terms',terms),
-    loadTemplate,saveTemplate,node('p','Templates are saved on this device only. Only save generic text without personal details. RentBoss1 does not supply or review lease terms.'),
+    labelField('Lease type',kind),labelField('Move-in date',move),endField,amountLabel,signing.open,
+    reference,labelField('Editable lease terms',terms),useStarter,importOptions,
+    loadTemplate,saveTemplate,node('p','Reusable templates are saved in this browser. Save generic text only, without personal details.'),
     preview,saveDraft,send,note);
   if(!approved)note.textContent='You can prepare the text now. To save or send an application-linked lease, approve the application and confirm it is linked to the tenant’s account.';
   panel.onsubmit=async e=>{
@@ -804,6 +898,7 @@ function applicationLeasePanel(a,p){
     busy=true;saveDraft.disabled=send.disabled=true;
     try{
       const doc=draftContent(),sending=e.submitter===send;
+      if(sending&&hasStarterBlanks(terms.value))throw new Error('Replace the marked [Complete: …] fields before sending.');
       if(sending&&!confirm('Send this agreement to '+doc.name+' in RentBoss1 for signature? The sent text will be locked.'))return;
       const termsRecord={lease_content:doc.text,custom_terms:'',lease_start:move.value,lease_end:end.value||null};
       if(kind.value!=='short')termsRecord.monthly_rent=Number(amount.value);
@@ -820,7 +915,8 @@ function applicationLeasePanel(a,p){
     }catch(e){note.textContent=sent?'The lease was sent, but the lease list did not refresh.':e.message;}
     finally{busy=false;saveDraft.disabled=send.disabled=sent;}
   };
-  return panel;
+  wrapper.append(panel,signing.area);
+  return wrapper;
 }
 function refreshApplicationSelect(){
   setSelect('leaseApplication',applications.filter(a=>a.status==='approved'&&a.tenant_id&&propertyById(a.property_id)).map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)]),'No linked application');
@@ -966,7 +1062,7 @@ function downloadLease(lease,ny){
   const url=URL.createObjectURL(new Blob([documentText(lease,ny)],{type:'text/plain;charset=utf-8'}));
   const a=node('a');a.href=url;a.download='rentboss1-lease-'+lease.id+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
-function signatureForm(box,lease,ny){
+function signatureForm(box,lease,ny,onSigned=null){
   const form=node('form'),input=node('input'),consent=node('input'),submit=node('button','Countersign electronically');
   input.required=true;input.maxLength=200;input.minLength=ny?2:3;input.autocomplete='name';
   consent.type='checkbox';consent.required=true;
@@ -983,7 +1079,9 @@ function signatureForm(box,lease,ny){
       const args={p_lease_id:lease.id,p_signature:name,p_consent:true};
       if(ny)args.p_reviewed_lease=lease;
       await rpc(ny?'rb_sign_lease':'countersign_lease',args);
-      await (ny?loadNyLeases():loadLeases());notify('Landlord signature recorded.');
+      if(onSigned)await onSigned();
+      try{await (ny?loadNyLeases():loadLeases());notify('Landlord signature recorded.');}
+      catch{notify('Landlord signature recorded. Refresh the lease list to see it.');}
     }catch(err){notify(err.message,true);}
     finally{submit.disabled=false;}
   };
@@ -1007,6 +1105,7 @@ function renderLease(root,l,ny){
     }));
     if(l.application_id&&applications.some(a=>a.id===l.application_id&&a.status==='approved'&&a.tenant_id)&&String(l.lease_content||'').trim()){
       box.append(action('Send lease to tenant',async()=>{
+        if(hasStarterBlanks(l.lease_content))throw new Error('Replace the marked [Complete: …] fields in the draft first.');
         if(!confirm('Send this agreement for tenant signature? Its contents will be locked.'))return;
         await rpc('send_rental_lease',{p_lease_id:l.id});await loadLeases();notify('Lease sent to tenant account. No email was sent.');
       }));
