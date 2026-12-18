@@ -38,7 +38,14 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 .listing-form button:disabled{opacity:.5}
 #inquiry{border:2px solid #08796b;scroll-margin-top:16px}
 #inquiryMessage{color:#172b40;background:white}
-#application summary{cursor:pointer;color:#075d55}
+#application.card{padding:0;border:2px solid #08796b;border-radius:15px}
+#application>summary{display:list-item;cursor:pointer;background:#ffda55;color:#075d55;list-style-position:inside;font-size:18px;font-weight:bold;padding:20px;border-radius:12px;overflow-wrap:anywhere}
+#application>summary:hover{background:#ffd044}
+#application>summary:focus-visible{outline:3px solid #075d55;outline-offset:3px}
+#application[open]>summary{border-radius:12px 12px 0 0;border-bottom:2px solid #08796b}
+.application-subtitle{display:block;font-size:14px;margin-top:5px;font-weight:normal}
+#application .application-body{padding:20px}
+@media(max-width:700px){#application>summary{padding:16px;font-size:17px}#application .application-body{padding:16px}}
 #application{scroll-margin-top:16px}
 .honey{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 </style>
@@ -81,7 +88,8 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 </form>
 </section>
 <details class="card" id="application">
-<summary><strong>Optional: Submit a full rental application (account required)</strong></summary>
+<summary><strong>Submit a full rental application</strong><span class="application-subtitle">Optional - Account required</span></summary>
+<div class="application-body">
 <p id="applicationPropertyLabel" class="listing-reference"></p>
 <p id="applicationAccess">A full rental application requires an approved tenant account. An inquiry above does not.</p>
 <div id="applicationAccountLinks" class="listing-actions"><a id="applicationLogin" class="cta">Sign in to apply</a><a id="applicationRegister" class="cta secondary-cta">Register as tenant</a></div>
@@ -97,6 +105,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <label>Additional information<textarea id="appNotes" rows="4" maxlength="3000"></textarea></label>
 <button id="sendApplication" type="submit">Submit full application</button>
 </form><p id="applicationStatus" role="status" aria-live="polite"></p>
+</div>
 </details>
 <section class="card" id="videoSection" hidden><h2>Video tour</h2><button type="button" id="playVideo" class="video-button">Play YouTube tour</button> <a id="youtubeLink" target="_blank" rel="noopener noreferrer">Watch on YouTube</a><div id="video"></div></section>
 </div>
@@ -141,7 +150,7 @@ async function renderPhotos(client,p){
 }
 function render(p){
  text('propertyName',p.property_name||'Rental property');text('address',address(p));text('price',money(p.monthly_rent)?money(p.monthly_rent)+' / month':'Contact landlord for rent');
- text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' Â· '));
+ text('summary',[p.property_type,p.bedrooms!=null?p.bedrooms+' bedrooms':null,p.bathrooms!=null?p.bathrooms+' bathrooms':null,p.square_feet!=null?p.square_feet+' sq ft':null].filter(Boolean).join(' · '));
  if(p.available_from)text('available','Available from '+p.available_from);
  if(p.description){$('about').hidden=false;text('description',p.description);}
  const amenities=$('amenities'),values=[
@@ -170,7 +179,7 @@ function loginForListing(p,page){
   const url=new URL(page,location.href);url.searchParams.set('role','tenant');url.searchParams.set('property',p.id);return url.href;
 }
 async function wirePropertyForms(client,p){
-  const label=address(p)+' Â· Property #'+ref(p.id);
+  const label=address(p)+' · Property #'+ref(p.id);
   text('propertyReference','Property #'+ref(p.id));
   text('inquiryPropertyLabel',label);text('applicationPropertyLabel',label);
   $('applicationLogin').href=loginForListing(p,'login.html');
