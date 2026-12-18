@@ -1,5 +1,5 @@
-import {layout,responsibility,utilityChoice} from './lease-fields.js?v=brand5';
-import {complete,makeLease} from './lease-pdf.js?v=brand5';
+import {layout,responsibility,utilityChoice} from './lease-fields.js?v=occupants6';
+import {complete,makeLease} from './lease-pdf.js?v=occupants6';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -87,6 +87,7 @@ function editor(parent,row){
       if([45,48,114,115].includes(k))continue;
       const [label,,,,,,check]=layout[k];
       const wrap=add(grid,'label',label);
+      if(k===72)wrap.style.cssText="grid-column:1/-1;line-height:1.5;white-space:normal;height:auto";
       if(platforms.includes(k))wrap.style.fontStyle='italic';
       const input=add(wrap,k===88||k===89?'textarea':'input');
       controls[k]=input;
