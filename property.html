@@ -73,7 +73,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <form id="inquiryForm" class="listing-form">
 <label>Your name<input id="inquiryName" required maxlength="120" autocomplete="name"></label>
 <label>Your email<input id="inquiryEmail" type="email" required maxlength="254" autocomplete="email"></label>
-<label><label>Your phone (required)<input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel" required></label><input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel"></label>
+<label>Your phone (required)<input id="inquiryPhone" type="tel" maxlength="50" autocomplete="tel" required></label>
 <label>Message<textarea id="inquiryMessage" rows="5" required maxlength="2000">Hi, I'm interested in this rental. Is it available to view?</textarea></label>
 <div class="honey" aria-hidden="true"><label>Leave blank<input id="inquiryWebsite" tabindex="-1" autocomplete="off"></label></div>
 <button id="sendInquiry" type="submit" disabled>Send message to landlord</button>
@@ -184,7 +184,8 @@ async function wirePropertyForms(client,p){
       const args={p_property_id:p.id,p_name:formValue('inquiryName'),p_email:formValue('inquiryEmail'),p_message:formValue('inquiryMessage')};
       if(!args.p_name||!args.p_email||!args.p_message)throw Error('Enter your name, email and message.');
       const phone=formValue('inquiryPhone');
-      const message=phone?'Phone: '+phone+'\n\n'+args.p_message:args.p_message;
+      if (!phone) throw Error('Enter your phone number.');
+      const message = 'Phone: ' + phone + '\n\n' + args.p_message;
       const {error}=await client.from('rb_guest_inquiries').insert({property_id:args.p_property_id,guest_name:args.p_name,guest_email:args.p_email,message});
       if(error){
         if(['PGRST205','42P01','42501'].includes(error.code))throw Error('Property messaging is not installed yet. Please try again later.');
@@ -265,5 +266,3 @@ init();
 </script>
 </body>
 </html>
-
-
