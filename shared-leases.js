@@ -1,5 +1,5 @@
-import {layout} from './lease-fields.js';
-import {complete,makeLease} from './lease-pdf.js';
+import {layout} from './lease-fields.js?v=term2';
+import {complete,makeLease} from './lease-pdf.js?v=term2';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -15,7 +15,24 @@ const groups=[
  ['Rent stabilization',94,95],['Maintenance contact',96,102],['Landlord signers',112,116]
 ];
 const amounts=[46,47,56,57,58,60,119];
-const choices=[[39,40],[41,42],[75,76],[81,82,83],[84,85],[91,92],[94,95]];
+// The deployed RPC accepts only keys 1–120. Keep legacy booleans for drafts without a platform.
+const platforms=[121,122,123,124];
+function pack(fields){
+  const saved={...fields}, platform=platforms.find(k=>saved[k]===true);
+  if(platform)saved[40]=(fields[40]?'fixed':'open')+'|'+platform;
+  for(const k of platforms)delete saved[k];
+  return saved;
+}
+function unpack(fields){
+  const result={...fields};
+  const match=/^(fixed|open)[|](121|122|123|124)$/.exec(result[40]);
+  if(match){
+    result[40]=match[1]==='fixed';
+    result[match[2]]=true;
+  }
+  return result;
+}
+const choices=[platforms,[39,40],[41,42],[75,76],[81,82,83],[84,85],[91,92],[94,95]];
 function editor(parent,row){
   const controls={}, form=add(parent,'div',null,'rb-edit');
   for(const [title,start,end] of groups){
@@ -23,11 +40,13 @@ function editor(parent,row){
     add(group,'summary',title);
     const grid=add(group,'div',null,'rb-grid');
     const ids=Array.from({length:end-start+1},(_,i)=>start+i);
+    if(start===32)ids.splice(ids.indexOf(41),0,...platforms);
     if(start===89)ids.push(119,120);
     for(const k of ids){
       if([45,48,114,115].includes(k))continue;
       const [label,,,,,,check]=layout[k];
       const wrap=add(grid,'label',label);
+      if(platforms.includes(k))wrap.style.fontStyle='italic';
       const input=add(wrap,k===88||k===89?'textarea':'input');
       controls[k]=input;
       if(check){
@@ -85,7 +104,7 @@ export async function loadShared(client,role,ref=null){
       if(error.code==='PGRST202')throw Error('Shared leases need the RentBoss1 database update.');
       throw Error(error.code==='P0001'?error.message:'Unable to load or update the lease. Try refreshing.');
     }
-    return data;
+    return data.map(row=>({...row,fields:unpack(row.fields)}));
   }
   function render(rows,saved=false){
     if(!root.contains(frame))return;
@@ -123,7 +142,7 @@ export async function loadShared(client,role,ref=null){
       });
       if(owner)button('Save and share revision',async fields=>{
         if(!confirm('Share these changes, including contact information, with the applicant for '+row.label+'?')){status.textContent='Changes not shared.';return;}
-        render(await fetchRows({draft_ref:row.ref,expected_revision:row.revision,new_fields:fields}),true);
+        render(await fetchRows({draft_ref:row.ref,expected_revision:row.revision,new_fields:pack(fields)}),true);
       });
     }
   }

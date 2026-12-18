@@ -1,4 +1,4 @@
-import {layout} from './lease-fields.js';
+import {layout} from './lease-fields.js?v=term2';
 
 let library;
 async function load() {
@@ -44,7 +44,7 @@ export function complete(f) {
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
 export async function makeLease(fields,revision) {
   const {PDFDocument,StandardFonts,rgb}=await load();
-  const response=await fetch('./ny-lease.pdf');
+  const response=await fetch('./ny-lease.pdf?v=term2');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
