@@ -550,13 +550,39 @@ async function loadLinkedActions(client){
             }
             if(lease.tenant_signature)linkedLine(entry,'p','Tenant signature: '+lease.tenant_signature+' · '+linkedDate(lease.tenant_signed_at));
             if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
+            if(lease.status==='completed'){
+              const documentText=[
+                'RENTBOSS1 — COMPLETED RENTAL AGREEMENT',
+                'Property: '+propertyLabel(lease.property_id),'Tenant: '+lease.tenant_name,'',
+                lease.lease_content,
+                ...(lease.custom_terms&&lease.custom_terms!==lease.lease_content?['','Additional terms',lease.custom_terms]:[]),
+                '', 'Landlord signature: '+(lease.landlord_signature||'')+' · '+linkedDate(lease.landlord_signed_at),
+                'Tenant signature: '+(lease.tenant_signature||'')+' · '+linkedDate(lease.tenant_signed_at)
+              ].join('\n');
+              const download=linkedLine(entry,'button','Download signed agreement');download.type='button';
+              download.onclick=()=>{
+                if(!current())return;
+                const href=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));
+                const a=document.createElement('a');a.href=href;a.download='RentBoss1-signed-lease-'+lease.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(href),60000);
+              };
+              const print=linkedLine(entry,'button','Print / Save PDF');print.type='button';
+              print.onclick=()=>{
+                if(!current())return;
+                const popup=window.open('','_blank','width=800,height=900');
+                if(!popup){alert('Allow pop-ups or download the signed agreement instead.');return;}
+                popup.opener=null;
+                popup.document.title='RentBoss1 Signed Lease';
+                const pre=popup.document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Arial,sans-serif';pre.textContent=documentText;
+                popup.document.body.append(pre);popup.focus();popup.print();
+              };
+            }
             if(lease.status!=='sent')continue;
             const form=linkedLine(agreement,'form','');
             const name=linkedLine(linkedLine(form,'label','Type your full legal name'),'input','');
             name.required=true;name.minLength=3;name.maxLength=200;name.autocomplete='name';
             const consentLabel=linkedLine(form,'label','I reviewed this agreement and consent to sign electronically.');
             const consent=linkedLine(consentLabel,'input','');consent.type='checkbox';consent.required=true;
-            const sign=linkedLine(form,'button','Sign and send to landlord');sign.type='submit';
+            const sign=linkedLine(form,'button',lease.landlord_signed_at?'Sign & complete lease':'Sign and send to landlord');sign.type='submit';
             const note=linkedLine(form,'p','');note.setAttribute('role','status');
             form.onsubmit=async e=>{
               e.preventDefault();
@@ -565,7 +591,7 @@ async function loadLinkedActions(client){
               if(!consent.checked||signature.length<3||!expected||signature.toLowerCase()!==expected.toLowerCase()){
                 note.textContent='Enter the tenant name on the agreement and check the consent box.';return;
               }
-              if(!confirm('Apply your electronic signature and send this agreement back to the landlord?'))return;
+              if(!confirm(lease.landlord_signed_at?'Apply your electronic signature to complete this agreement?':'Apply your electronic signature and send this agreement back to the landlord?'))return;
               sign.disabled=true;
               try{
                 const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
