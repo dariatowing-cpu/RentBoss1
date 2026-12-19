@@ -1050,7 +1050,25 @@ async function getApplicationLease(a){
     if(rows.length>1)throw Error('Multiple agreements are linked to this application. Review Saved drafts and sent agreements instead of creating another.');
     if(rows.length===1){
       const lease=rows[0];
-      if(!lease.tenant_id)throw Error('The existing agreement has no tenant account link. Review it before proceeding.');
+      if(!lease.tenant_id||(!String(lease.lease_content||'').trim()&&lease.status==='draft')){
+        // Only repair an unsigned draft whose application and property already match.
+        if(lease.status!=='draft'||lease.landlord_signed_at||lease.tenant_signed_at||
+          (lease.tenant_name&&lease.tenant_name.trim().toLowerCase()!==current.applicant_name.trim().toLowerCase()))
+          throw Error('The existing agreement has an incomplete or inconsistent account link. Signed or conflicting agreements are not changed.');
+        const start=String(current.move_in_date||'').slice(0,10),rent=Number(p.monthly_rent);
+        const patch={tenant_id:current.tenant_id,tenant_name:current.applicant_name,tenant_email:current.applicant_email||null};
+        if(!String(lease.lease_content||'').trim())Object.assign(patch,{
+          lease_content:generateLinkedLease(current,p,start,rent),lease_start:start||null,
+          monthly_rent:Number.isFinite(rent)&&rent>0?rent:null
+        });
+        let repair=supabase.from('lease_drafts').update(patch).eq('id',lease.id)
+          .eq('landlord_id',owner).eq('application_id',current.id).eq('property_id',p.id)
+          .eq('status','draft').is('landlord_signed_at',null).is('tenant_signed_at',null);
+        repair=lease.tenant_id?repair.eq('tenant_id',lease.tenant_id):repair.is('tenant_id',null);
+        if(Object.hasOwn(patch,'lease_content'))repair=lease.lease_content==null?repair.is('lease_content',null):repair.eq('lease_content',lease.lease_content);
+        const repaired=await result(repair.select('id').single());
+        if(!repaired?.id)throw Error('Draft changed before it could be safely linked. Refresh and try again.');
+      }
       return {id:lease.id,created:false};
     }
     const start=String(current.move_in_date||'').slice(0,10),rent=Number(p.monthly_rent);
