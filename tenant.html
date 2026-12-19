@@ -577,7 +577,9 @@ async function loadLinkedActions(client){
               };
             }
             if(lease.status!=='sent')continue;
-            const form=linkedLine(agreement,'form','');
+            agreement.open=true;
+            const form=linkedLine(entry,'form','');
+            linkedLine(form,'h4','Tenant signature');
             const name=linkedLine(linkedLine(form,'label','Type your full legal name'),'input','');
             name.required=true;name.minLength=3;name.maxLength=200;name.autocomplete='name';
             const consentLabel=linkedLine(form,'label','I reviewed this agreement and consent to sign electronically.');
@@ -597,8 +599,8 @@ async function loadLinkedActions(client){
                 const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
                 if(error)throw error;
                 if(current())await loadLinkedActions(client);
-              }catch{
-                if(current()){sign.disabled=false;note.textContent='Couldn’t sign this agreement. Refresh to check the current status before retrying.';}
+              }catch(error){
+                if(current()){sign.disabled=false;note.textContent='Couldn’t sign this agreement: '+(error?.message||'Refresh to check the current status before retrying.');}
               }
             };
           }
