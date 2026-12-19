@@ -166,6 +166,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <input type="hidden" id="leaseId">
 <label>Rental application<select id="leaseApplication"></select></label>
 <p id="leaseApplicationStatus" role="status" aria-live="polite"></p>
+<button type="button" id="approveLinkedApplication" hidden>Approve application &amp; open lease</button>
+<button type="button" class="secondary" id="checkLinkedApplication" hidden>Refresh application status</button>
 <div class="grid">
 <label>Property<select id="leaseProperty" required></select></label>
 <label>Tenant Name<input id="leaseTenant" required maxlength="200"></label>
@@ -975,12 +977,47 @@ function describeLeaseApplication(a){
   return detail+' · '+(a.status!=='approved'?'Application is '+(a.status||'pending')+'. Approve it before saving a linked lease.':!a.tenant_id?'Tenant account is not linked. Contact support before sending or signing this lease.':'Approved and linked to the tenant account. Review the prefilled lease below.');
 }
 function updateLinkedSignatureControls(){
-  const a=selectedLeaseApplication(),ready=authorized&&!!a&&a.status==='approved'&&!!a.tenant_id&&a.property_id===value('leaseProperty');
+  const a=selectedLeaseApplication(),linked=!!a?.tenant_id&&!!propertyById(a.property_id)&&a.property_id===value('leaseProperty');
+  const ready=authorized&&linked&&a.status==='approved';
   $('signLinkedLease').disabled=!ready;
   $('linkedSignatureName').disabled=$('linkedSignatureConsent').disabled=!ready;
-  $('saveLinkedLease').disabled=!!a&&!ready;
-  $('linkedSignatureStatus').textContent=ready?'Approved and linked. Complete the lease, enter your name and consent, then sign.':a?'Approve the application and verify its tenant account before saving or signing.':'Select an approved, linked rental application to sign.';
+  $('saveLinkedLease').disabled=!authorized||(!!a&&!ready);
+  $('approveLinkedApplication').hidden=!(authorized&&linked&&a.status==='pending');
+  $('checkLinkedApplication').hidden=!(authorized&&a);
+  $('linkedSignatureStatus').textContent=ready?'Approved and linked. Complete the lease, enter your name and consent, then sign.':!a?'Select an approved, linked rental application to sign.':!linked?'The tenant account or property link is missing. Check the application before signing.':a.status==='pending'?'Review the application, then use Approve application & open lease above.':'Application status: '+a.status+'. Approval is required before signing.';
 }
+async function checkSelectedLinkedApplication(approve=false){
+  const selected=selectedLeaseApplication(),owner=userId;
+  if(!authorized||!owner||!selected)return;
+  const button=$(approve?'approveLinkedApplication':'checkLinkedApplication');
+  button.disabled=true;
+  try{
+    let current=await result(supabase.from('applications').select('*').eq('id',selected.id).eq('landlord_id',owner).single());
+    if(!authorized||owner!==userId||value('leaseApplication')!==selected.id)throw Error('Selection or session changed. Reopen the application.');
+    if(current.tenant_id!==selected.tenant_id||current.property_id!==selected.property_id)throw Error('Application linkage changed. Refresh the dashboard and review it again.');
+    if(approve){
+      if(current.status!=='pending'||!current.tenant_id||!propertyById(current.property_id))throw Error('This application is not an eligible pending application. Refresh its status.');
+      if(!confirm('Approve this rental application for '+(current.applicant_name||'the selected tenant')+'? This does not sign or send a lease.'))return;
+      await rpc('review_rental_application',{p_application_id:current.id,p_status:'approved',p_notes:current.landlord_notes||null});
+      current=await result(supabase.from('applications').select('*').eq('id',selected.id).eq('landlord_id',owner).single());
+    }
+    if(!authorized||owner!==userId||value('leaseApplication')!==selected.id)throw Error('Selection or session changed. Reopen the application.');
+    if(current.tenant_id!==selected.tenant_id||current.property_id!==selected.property_id)throw Error('Application linkage changed. Refresh the dashboard and review it again.');
+    applications=applications.map(a=>a.id===current.id?current:a);
+    refreshApplicationSelect();
+    if(current.status==='approved'&&current.tenant_id){
+      const existing=await findLinkedDraft(current.id);
+      if(!authorized||owner!==userId||value('leaseApplication')!==current.id)return;
+      if(existing && existing.id!==value('leaseId')){
+        if(confirm('A saved lease already exists. Open it instead of the current unsaved preview?'))await openApplicationLease(current);
+        else notify('Saved lease exists. Open Review & Sign Lease before saving or signing.',true);
+      }else notify('Application approved and linked. Review your lease, then save and sign.');
+    }else notify('Application status: '+current.status+'. Lease signing is not available until approval and account linkage.',true);
+  }catch(e){notify(e.message||'Could not verify application status.',true);}
+  finally{button.disabled=false;updateLinkedSignatureControls();}
+}
+$('approveLinkedApplication').onclick=()=>checkSelectedLinkedApplication(true);
+$('checkLinkedApplication').onclick=()=>checkSelectedLinkedApplication(false);
 function refreshApplicationSelect(){
   setSelect('leaseApplication',applications.map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)+' ('+(a.status||'pending')+(a.tenant_id?'':', account not linked')+')']),'Choose a rental application');
   $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());updateLinkedSignatureControls();
@@ -1191,6 +1228,11 @@ async function loadApplications(){
     const toggle=(section,other)=>{const open=!section.open;other.open=false;section.open=open;if(open)section.scrollIntoView({behavior:'smooth',block:'nearest'});};
     row.append(action('Send Background Check',()=>toggle(screening,leaseAction)));
     if(a.status==='approved'&&a.tenant_id&&p)row.append(action('Open linked lease',()=>openApplicationLease(a)));
+    else if(a.status==='pending'&&a.tenant_id&&p)row.append(action('Review lease & approve application',()=>{
+      if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&!confirm('Open this application and replace the current lease editor?'))return;
+      clearLease();chooseApplication(a);$('leaseApplication').dataset.previous=a.id;
+      showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth',block:'start'});
+    }));
     else row.append(action('Preview lease template',()=>toggle(leaseAction,screening)));
     box.append(row,screening,leaseAction);
     root.append(box);
