@@ -178,7 +178,15 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Full lease agreement (editable)<textarea id="leaseContent" rows="13" required placeholder="Select a rental application to generate a standard editable lease."></textarea></label>
 <button type="button" class="secondary" id="restoreLeaseStarter">Restore standard lease</button>
 <label>Additional Terms and Conditions<textarea id="leaseTerms" rows="4" placeholder="Optional additional terms"></textarea></label>
-<button type="submit">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
+<button type="submit" id="saveLinkedLease">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
+<fieldset class="item" id="linkedSignature">
+<legend><strong>Landlord signature</strong></legend>
+<p id="linkedSignatureStatus" role="status">Choose an approved application linked to a tenant account.</p>
+<label>Type your full legal name<input id="linkedSignatureName" minlength="3" maxlength="200" autocomplete="name" placeholder="Landlord full legal name"></label>
+<label class="rb-check"><input type="checkbox" id="linkedSignatureConsent">I reviewed the complete agreement and consent to sign electronically.</label>
+<button type="submit" id="signLinkedLease" disabled>Save &amp; Sign Lease</button>
+<p class="muted">Signing locks the agreement. You will then be able to send the signed lease to the tenant.</p>
+</fieldset>
 </form>
 <h3>Saved drafts and sent agreements</h3>
 <div id="leases"></div>
@@ -756,7 +764,7 @@ function applicationSignaturePanel(application,property,readDraft,goToSend){
     try{
       const rows=await result(supabase.from('lease_drafts').select('*')
         .eq('landlord_id',ownerId).eq('application_id',application.id).eq('property_id',property.id)
-        .in('status',['sent','signed','completed']));
+        .in('status',['landlord_signed','sent','signed','completed']));
       if(!active()||version!==check)return;
       const leases=(rows||[]).filter(l=>l.application_id===application.id&&l.property_id===property.id&&l.landlord_id===ownerId);
       if(!leases.length){
@@ -771,11 +779,11 @@ function applicationSignaturePanel(application,property,readDraft,goToSend){
         if(ready)list.append(action('Prepare landlord signature',goToSend));
         return;
       }
-      status.textContent='Review the agreement the tenant returned before signing.';
+      status.textContent='Review the saved agreement and signature status.';
       for(const lease of leases){
         const canSign=lease.status==='signed'&&!!lease.tenant_signed_at&&!lease.landlord_signed_at;
         const box=node('div',undefined,'item'),doc=node('details');
-        const label=canSign?'Tenant signed — ready for landlord signature':lease.status==='completed'?'Signed by both parties':'Waiting for the tenant to sign';
+        const label=canSign?'Tenant signed — ready for landlord signature':lease.status==='completed'?'Signed by both parties':lease.status==='landlord_signed'?'Landlord signed — ready to send':'Waiting for the tenant to sign';
         box.append(node('p',[label,lease.lease_start,lease.lease_end].filter(Boolean).join(' · ')));
         doc.append(node('summary','Review full agreement and signatures'),node('div',documentText(lease,false),'lease-text'));
         box.append(doc);list.append(box);
@@ -788,7 +796,7 @@ function applicationSignaturePanel(application,property,readDraft,goToSend){
       if(active()&&version===check)status.textContent='Unable to load this application’s agreements. Tap Sign Lease to retry.';
     }
   }
-  const open=action('Sign Lease',async()=>{
+  const open=action('View saved agreement & signatures',async()=>{
     if(!active())return;
     area.hidden=false;
     area.scrollIntoView({behavior:'smooth',block:'start'});
@@ -815,10 +823,14 @@ function applicationLeasePanel(a,p){
   const endField=labelField('End date (optional for month-to-month)',end);
   const amountLabel=labelField('Monthly rent ($)',amount);
   const approved=a.status==='approved'&&!!a.tenant_id;
-  const saveDraft=node('button','Save prefilled lease draft'),send=node('button','Save and proceed to landlord signature');
+  const saveDraft=node('button','Save prefilled lease draft'),send=node('button','Save & Sign Lease');
+  const signature=node('input'),consent=node('input');signature.minLength=3;signature.maxLength=200;signature.autocomplete='name';signature.placeholder='Landlord full legal name';consent.type='checkbox';
+  const signatureBox=node('fieldset',undefined,'item'),consentLabel=node('label');consentLabel.append(consent,document.createTextNode(' I reviewed the complete agreement and consent to sign electronically.'));
+  signatureBox.append(node('legend','Landlord signature'),labelField('Type your full legal name',signature),consentLabel,send,node('p','Signing locks the agreement. Send it to the tenant after signing.','muted'));
   saveDraft.type=send.type='submit';
   send.disabled=!approved;
   saveDraft.disabled=!approved;
+  signature.disabled=consent.disabled=!approved;
   const saveTemplate=node('button','Save reusable template'),loadTemplate=node('button','Use saved template');
   saveTemplate.type=loadTemplate.type='button';
   const templateKey=()=> 'rentboss-reviewed-lease-v1:'+userId+':'+kind.value+':'+String(p.state||'').trim().toUpperCase();
@@ -916,33 +928,37 @@ function applicationLeasePanel(a,p){
   }
   const importOptions=node('details');importOptions.append(node('summary','Import your own lease (.txt)'),labelField('Select a plain-text file',file));
   panel.append(node('p','Landlord: '+landlordName+' · Tenant: '+(a.applicant_name||'Name needed')+' · '+propertyContext(p,p.id)),
-    labelField('Lease type',kind),labelField('Move-in date',move),endField,amountLabel,signing.open,
+    labelField('Lease type',kind),labelField('Move-in date',move),endField,amountLabel,
     reference,labelField('Editable lease terms',terms),useStarter,importOptions,
     loadTemplate,saveTemplate,node('p','Reusable templates are saved in this browser. Save generic text only, without personal details.'),
-    preview,saveDraft,send,note);
-  if(!approved)note.textContent='You can prepare the text now. To save or send an application-linked lease, approve the application and confirm it is linked to the tenant’s account.';
+    preview,saveDraft,signatureBox,note,signing.open);
+  if(!approved)note.textContent='You can prepare the text now. To save or sign, approve the application and confirm it is linked to the tenant’s account.';
+  else note.textContent='If this applicant already has a saved agreement, use Review & Sign Lease to load its existing text before editing.';
   panel.onsubmit=async e=>{
     e.preventDefault();
     if(!authorized||!approved||sent||busy)return;
-    busy=true;saveDraft.disabled=send.disabled=true;
+    busy=true;const controls=[...panel.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);for(const [el] of controls)el.disabled=true;
     try{
-      const doc=draftContent(),sending=e.submitter===send;
-      if(sending&&hasStarterBlanks(terms.value))throw new Error('Replace the marked [Complete: …] fields before sending.');
-      if(sending&&!confirm('Save this agreement for '+doc.name+' and proceed to landlord signature? It will not be sent yet.'))return;
+      const doc=draftContent(),sending=e.submitter===send,reviewedName=signature.value.trim(),reviewedConsent=consent.checked;
+      if(sending){validateLandlordSignature(reviewedName,reviewedConsent,doc.text,'');if(!confirm('Save and electronically sign this exact agreement? Signing locks the lease. It will not be sent yet.'))return;}
+      const current=await verifyLinkedApplication(a.id,p.id,a.tenant_id);
+      const existing=await findLinkedDraft(current.id);
+      if(existing&&existing.id!==draftId){note.textContent='An agreement already exists. Opening its editable lease and signature form without replacing its saved terms.';await openApplicationLease(current);return;}
       const termsRecord={lease_content:doc.text,custom_terms:'',lease_start:move.value,lease_end:end.value||null};
       if(kind.value!=='short')termsRecord.monthly_rent=Number(amount.value);
       else termsRecord.monthly_rent=null;
       const draftRecord=draftId?termsRecord:{
-        ...termsRecord,property_id:p.id,application_id:a.id,tenant_name:doc.name,
+        ...termsRecord,status:'draft',property_id:p.id,application_id:a.id,tenant_name:doc.name,
         state:doc.state,tenant_email:a.applicant_email||null,tenant_id:a.tenant_id
       };
-      draftId=await save('lease_drafts',draftRecord,draftId,{status:'draft'});
-      if(!sending){note.textContent='Lease draft saved. You can review and sign it in Leases.';await loadLeases();return;}
-      sent=true;note.textContent='Draft saved. Open the Leases tab, review it and select Sign Lease First before sending.';
-      showDashboardTab('leaseSection',false);
-      await loadLeases();
+      draftId=await save('lease_drafts',draftRecord,draftId,{status:'draft',...(draftId?{application_id:a.id,tenant_id:a.tenant_id,property_id:p.id}:{})});
+      if(!sending){note.textContent='Lease draft saved. Sign directly below when ready.';await loadLeases();return;}
+      await signVerifiedLinkedDraft(draftId,current,doc.text,'',reviewedName,reviewedConsent);
+      sent=true;for(const field of panel.querySelectorAll('input,select,textarea,button'))field.disabled=true;
+      note.textContent='Landlord signature recorded. Ready to send to the tenant.';
+      showDashboardTab('leaseSection',false);await loadLeases();document.getElementById('linked-lease-'+draftId)?.scrollIntoView({behavior:'smooth',block:'start'});
     }catch(e){note.textContent=sent?'The draft was saved, but the lease list did not refresh.':e.message;}
-    finally{busy=false;saveDraft.disabled=send.disabled=sent;}
+    finally{busy=false;if(!sent)for(const [el,wasDisabled] of controls)el.disabled=wasDisabled;saveDraft.disabled=send.disabled=!approved||sent;}
   };
   wrapper.append(panel,signing.area);
   return wrapper;
@@ -958,9 +974,16 @@ function describeLeaseApplication(a){
   const detail=[a.applicant_email,a.applicant_phone,propertyAddress(p)].filter(Boolean).join(' · ');
   return detail+' · '+(a.status!=='approved'?'Application is '+(a.status||'pending')+'. Approve it before saving a linked lease.':!a.tenant_id?'Tenant account is not linked. Contact support before sending or signing this lease.':'Approved and linked to the tenant account. Review the prefilled lease below.');
 }
+function updateLinkedSignatureControls(){
+  const a=selectedLeaseApplication(),ready=authorized&&!!a&&a.status==='approved'&&!!a.tenant_id&&a.property_id===value('leaseProperty');
+  $('signLinkedLease').disabled=!ready;
+  $('linkedSignatureName').disabled=$('linkedSignatureConsent').disabled=!ready;
+  $('saveLinkedLease').disabled=!!a&&!ready;
+  $('linkedSignatureStatus').textContent=ready?'Approved and linked. Complete the lease, enter your name and consent, then sign.':a?'Approve the application and verify its tenant account before saving or signing.':'Select an approved, linked rental application to sign.';
+}
 function refreshApplicationSelect(){
   setSelect('leaseApplication',applications.map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)+' ('+(a.status||'pending')+(a.tenant_id?'':', account not linked')+')']),'Choose a rental application');
-  $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());
+  $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());updateLinkedSignatureControls();
 }
 function generateLinkedLease(a,p,start=value('leaseStart'),rent=Number(value('leaseRent'))){
   return [
@@ -992,14 +1015,25 @@ function chooseApplication(a){
   $('leaseTenant').readOnly=true;
   $('leaseApplicationStatus').textContent=describeLeaseApplication(a);
   if(p)restoreLinkedLease(a);
-  else{generatedLeaseText='';$('leaseContent').value='';}
+  else{generatedLeaseText='';$('leaseContent').value='';}updateLinkedSignatureControls();
 }
-$('leaseApplication').onchange=()=>{
+$('leaseApplication').onchange=async()=>{
   const a=selectedLeaseApplication();
-  if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&!confirm('Start a new lease draft for this selection? Unsaved lease edits will be cleared.')){ $('leaseApplication').value=$('leaseApplication').dataset.previous||'';return; }
+  if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&!confirm('Change the selected application? Unsaved lease edits will be cleared.')){ $('leaseApplication').value=$('leaseApplication').dataset.previous||'';return; }
   clearLease();
   if(a)chooseApplication(a);
   $('leaseApplication').dataset.previous=a?.id||'';
+  if(!a||a.status!=='approved'||!a.tenant_id||!authorized)return;
+  const owner=userId;
+  try{
+    const existing=await findLinkedDraft(a.id);
+    if(!authorized||userId!==owner||value('leaseApplication')!==a.id||!existing)return;
+    if(existing.property_id!==a.property_id||existing.tenant_id!==a.tenant_id)throw Error('Existing agreement has a conflicting link. Use Review & Sign Lease to resolve it.');
+    // Never overwrite unsaved text if the landlord already began typing during lookup.
+    if(value('leaseContent')!==generatedLeaseText){notify('An existing lease was found. Open Review & Sign Lease before saving to avoid replacing saved terms.',true);return;}
+    if(existing.status==='draft'&&!existing.landlord_signed_at&&!existing.tenant_signed_at)fillLeaseEditor(existing);
+    else{clearLease();document.getElementById('linked-lease-'+existing.id)?.scrollIntoView({behavior:'smooth',block:'start'});notify('This application already has a signed or sent agreement. Review it below.');}
+  }catch(err){notify(err.message||'Could not check saved leases.',true);}
 };
 $('leaseProperty').onchange=()=>{
   const a=selectedLeaseApplication();
@@ -1088,8 +1122,9 @@ async function openApplicationLease(a){
   const lease=await getApplicationLease(a);
   showDashboardTab('leaseSection',false);
   await loadLeases();
-  const card=document.getElementById('linked-lease-'+lease.id);
-  if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.querySelector('details')?.setAttribute('open','');}
+  const row=await result(supabase.from('lease_drafts').select('*').eq('id',lease.id).eq('landlord_id',userId).single());
+  if(row.status==='draft'&&!row.landlord_signed_at&&!row.tenant_signed_at){fillLeaseEditor(row);}
+  else{const card=document.getElementById('linked-lease-'+lease.id);if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.querySelector('details')?.setAttribute('open','');}}
   notify(lease.created?'Prefilled lease created. Review and edit the agreement, then sign as landlord. Nothing was sent.':'Opened the existing agreement for this applicant.');
   return lease;
 }
@@ -1186,33 +1221,78 @@ async function loadScreening(){
 function clearLease(){
   $('leaseForm').reset();$('leaseId').value='';$('leaseApplication').value='';
   $('leaseApplication').dataset.previous='';$('leaseTenant').readOnly=false;generatedLeaseText='';
-  $('leaseApplicationStatus').textContent=describeLeaseApplication(null);
+  $('leaseApplicationStatus').textContent=describeLeaseApplication(null);updateLinkedSignatureControls();
 }
 $('clearLease').onclick=clearLease;
-bindForm('leaseForm',async()=>{
-  const id=value('leaseId')||null,appId=value('leaseApplication')||null,propId=value('leaseProperty');
-  const a=appId?applications.find(x=>x.id===appId&&x.status==='approved'&&x.tenant_id):null;
-  if(appId&&(!a||a.property_id!==propId))throw new Error('Select an approved application for this property.');
-  const content=value('leaseContent'),terms=value('leaseTerms');
-  if(!content)throw new Error('Enter the complete lease agreement.');
-  const start=value('leaseStart'),rent=value('leaseRent');
-  if(a&&!id&&(!start||!Number.isFinite(Number(rent))||Number(rent)<=0))throw new Error('Enter the move-in date and monthly rent.');
-  if(a&&generatedLeaseText){
-    const lines=content.split('\n');
-    const expected=generateLinkedLease(a,propertyById(propId)).split('\n').filter(l=>l.startsWith('Move-in date: ')||l.startsWith('Monthly rent: '));
-    if(expected.some(l=>!lines.includes(l)))throw new Error('The lease date or rent in the agreement does not match the fields above. Review both before saving.');
-  }
-  const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
-  if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;}
-  else if(id){record.tenant_email=null;record.tenant_id=null;}
-  if(a&&!id){
-    const existing=await result(supabase.from('lease_drafts').select('id').eq('landlord_id',userId).eq('application_id',a.id));
-    if(existing.length)throw Error('This application already has a lease. Use Review & Sign Lease or Edit draft on the existing agreement.');
-  }
-  const savedId=await save('lease_drafts',record,id,{status:'draft'});clearLease();await loadLeases();
-  document.getElementById('linked-lease-'+savedId)?.scrollIntoView({behavior:'smooth',block:'start'});
-  notify('Lease draft saved. Review and sign it below before sending to the tenant.');
-});
+async function verifyLinkedApplication(appId,propertyId,tenantId){
+  const owner=userId;
+  if(!authorized||!owner||!appId||!tenantId)throw Error('Approve the application and link the tenant account first.');
+  const a=await result(supabase.from('applications').select('*').eq('id',appId).eq('landlord_id',owner).single());
+  if(!authorized||userId!==owner||a?.status!=='approved'||a.tenant_id!==tenantId||a.property_id!==propertyId)throw Error('The approved application or tenant/property link changed. Refresh before saving or signing.');
+  return a;
+}
+async function findLinkedDraft(appId){
+  const rows=await result(supabase.from('lease_drafts').select('*').eq('landlord_id',userId).eq('application_id',appId));
+  if(rows.length>1)throw Error('Multiple agreements exist. Review Saved drafts and sent agreements.');
+  return rows[0]||null;
+}
+function validateLandlordSignature(name,consent,content,terms){
+  const signature=String(name||'').trim();
+  if(!consent)throw Error('Check the electronic signature consent box.');
+  if(signature.length<3||signature.length>200||signature.toLowerCase()!==String(landlordName||'').trim().toLowerCase())throw Error('Enter your full legal name exactly as recorded in your landlord profile.');
+  if(!String(content||'').trim()||hasStarterBlanks(content)||hasStarterBlanks(terms))throw Error('Complete the entire lease, including all [Complete: …] fields, before signing.');
+  return signature;
+}
+async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
+  const signature=validateLandlordSignature(name,consent,content,terms);
+  const owner=userId;
+  await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
+  const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
+  if(!authorized||userId!==owner||row.status!=='draft'||row.landlord_signed_at||row.tenant_signed_at||row.application_id!==a.id||row.property_id!==a.property_id||row.tenant_id!==a.tenant_id||String(row.lease_content||'')!==content||String(row.custom_terms||'')!==terms)throw Error('The saved agreement changed or is no longer an unsigned linked draft. Reopen it before signing.');
+  await rpc('rb_landlord_sign_first',{p_lease_id:id,p_signature:signature,p_consent:true});
+}
+let linkedLeaseBusy=false;
+$('leaseForm').onsubmit=async e=>{
+  e.preventDefault();if(!authorized||linkedLeaseBusy)return;
+  linkedLeaseBusy=true;
+  const sign=e.submitter===$('signLinkedLease'),reviewedName=value('linkedSignatureName'),reviewedConsent=$('linkedSignatureConsent').checked;
+  const controls=[...$('leaseForm').querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);
+  for(const [el] of controls)el.disabled=true;
+  let savedId=null,signed=false;
+  try{
+    const id=value('leaseId')||null,appId=value('leaseApplication')||null,propId=value('leaseProperty');
+    let a=appId?applications.find(x=>x.id===appId):null;
+    if(appId){if(!a)throw Error('Select an application.');a=await verifyLinkedApplication(appId,propId,a.tenant_id);}
+    if(sign&&!a)throw Error('Choose an approved, linked rental application.');
+    const content=value('leaseContent'),terms=value('leaseTerms'),start=value('leaseStart'),rent=value('leaseRent');
+    if(!content)throw Error('Enter the complete lease agreement.');
+    if(a&&!id&&(!start||!Number.isFinite(Number(rent))||Number(rent)<=0))throw Error('Enter the move-in date and monthly rent.');
+    if(a&&generatedLeaseText){
+      const lines=content.split('\n');
+      const expected=generateLinkedLease(a,propertyById(propId)).split('\n').filter(l=>l.startsWith('Move-in date: ')||l.startsWith('Monthly rent: '));
+      if(expected.some(l=>!lines.includes(l)))throw Error('The lease date or rent in the agreement does not match the fields above. Review both before saving.');
+    }
+    if(sign){
+      validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
+      if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will not be sent yet.'))return;
+    }
+    const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
+    if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;
+      const existing=await findLinkedDraft(a.id);
+      if(existing&&existing.id!==id)throw Error('This application already has a lease. Open Review & Sign Lease to edit the existing draft.');
+      if(id&&(!existing||existing.id!==id||existing.status!=='draft'||existing.landlord_signed_at||existing.tenant_signed_at||existing.tenant_id!==a.tenant_id||existing.property_id!==propId))throw Error('The linked draft changed. Reopen it before editing.');
+    }else if(id){const old=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',userId).single());if(old.application_id||old.tenant_id||old.status!=='draft'||old.landlord_signed_at||old.tenant_signed_at)throw Error('An existing linked or signed lease cannot be detached.');record.tenant_email=null;record.tenant_id=null;}
+    savedId=await save('lease_drafts',record,id,{status:'draft',...(id&&a?{application_id:a.id,tenant_id:a.tenant_id,property_id:propId}:{})});
+    $('leaseId').value=savedId;
+    if(sign){
+      await signVerifiedLinkedDraft(savedId,a,content,terms,reviewedName,reviewedConsent);
+      signed=true;clearLease();await loadLeases();
+      document.getElementById('linked-lease-'+savedId)?.scrollIntoView({behavior:'smooth',block:'start'});
+      notify('Landlord signature recorded. Select Send Signed Lease to Tenant when ready.');
+    }else{await loadLeases();notify('Draft saved. Enter your signature below the lease when ready.');}
+  }catch(err){notify(signed?'Signature recorded. Refresh to view the signed lease.':(savedId?'Draft saved, but signing or refresh failed: ':'')+(err.message||'Unable to save lease.'),true);}
+  finally{linkedLeaseBusy=false;for(const [el,wasDisabled] of controls)el.disabled=wasDisabled;updateLinkedSignatureControls();}
+};
 $('nyProperty').onchange=()=>{const p=propertyById(value('nyProperty'));if(p)$('nyRent').value=p.monthly_rent??'';};
 bindForm('nyLeaseForm',async()=>{
   const p=propertyById(value('nyProperty'));
@@ -1271,6 +1351,16 @@ function signatureForm(box,lease,ny,onSigned=null){
   };
   box.append(form);
 }
+function fillLeaseEditor(l){
+      clearLease();$('leaseId').value=l.id;setExisting('leaseApplication',l.application_id);
+      $('leaseApplication').dataset.previous=l.application_id||'';$('leaseTenant').readOnly=!!l.application_id;
+      $('leaseApplicationStatus').textContent=describeLeaseApplication(applications.find(a=>a.id===l.application_id));
+      $('leaseStart').value=l.lease_start||'';$('leaseRent').value=l.monthly_rent??'';
+      setExisting('leaseProperty',l.property_id);$('leaseTenant').value=l.tenant_name||'';
+      setExisting('leaseState',l.state);$('leaseContent').value=l.lease_content||l.custom_terms||'';
+      $('leaseTerms').value=l.custom_terms||'';
+      updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
+}
 function renderLease(root,l,ny){
   const box=node('div',undefined,'item'),paper=node('details');
   if(!ny)box.id='linked-lease-'+l.id;
@@ -1285,14 +1375,7 @@ function renderLease(root,l,ny){
   }
   if(l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
     box.append(action('Edit draft',()=>{
-      clearLease();$('leaseId').value=l.id;setExisting('leaseApplication',l.application_id);
-      $('leaseApplication').dataset.previous=l.application_id||'';$('leaseTenant').readOnly=!!l.application_id;
-      $('leaseApplicationStatus').textContent=describeLeaseApplication(application);
-      $('leaseStart').value=l.lease_start||'';$('leaseRent').value=l.monthly_rent??'';
-      setExisting('leaseProperty',l.property_id);$('leaseTenant').value=l.tenant_name||'';
-      setExisting('leaseState',l.state);$('leaseContent').value=l.lease_content||l.custom_terms||'';
-      $('leaseTerms').value=l.custom_terms||'';
-      showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
+      fillLeaseEditor(l);
     }));
     if(approved&&String(l.lease_content||'').trim()){
       const form=node('form'),input=node('input'),consent=node('input'),submit=node('button','Sign Lease First');
@@ -1305,10 +1388,9 @@ function renderLease(root,l,ny){
         e.preventDefault();if(!authorized)return;submit.disabled=true;
         try{
           if(hasStarterBlanks(l.lease_content)||hasStarterBlanks(l.custom_terms))throw Error('Complete all lease placeholders first.');
-          const signature=input.value.trim();
-          if(!consent.checked)throw Error('Electronic signature consent required.');
+          const signature=validateLandlordSignature(input.value,consent.checked,String(l.lease_content||''),String(l.custom_terms||''));
           if(!confirm('Apply your electronic signature? The agreement will be locked.'))return;
-          await rpc('rb_landlord_sign_first',{p_lease_id:l.id,p_signature:signature,p_consent:true});
+          await signVerifiedLinkedDraft(l.id,application,String(l.lease_content||''),String(l.custom_terms||''),signature,consent.checked);
           await loadLeases();notify('Landlord signature recorded.');
         }catch(err){notify(err.message||'Signing failed.',true);}
         finally{submit.disabled=false;}
