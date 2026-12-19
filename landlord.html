@@ -931,8 +931,8 @@ function applicationLeasePanel(a,p){
       };
       draftId=await save('lease_drafts',draftRecord,draftId,{status:'draft'});
       if(!sending){note.textContent='Lease draft saved. You can review it in Leases or send it here.';await loadLeases();return;}
-      await rpc('send_rental_lease',{p_lease_id:draftId});
-      sent=true;note.textContent='Sent to the tenant’s My Lease tab for signature. No email was sent.';
+      sent=true;note.textContent='Draft saved. Open the Leases tab, review it and select Sign Lease First before sending.';
+      showDashboardTab('leaseSection',false);
       await loadLeases();
     }catch(e){note.textContent=sent?'The lease was sent, but the lease list did not refresh.':e.message;}
     finally{busy=false;saveDraft.disabled=send.disabled=sent;}
@@ -1116,30 +1116,57 @@ function signatureForm(box,lease,ny,onSigned=null){
 }
 function renderLease(root,l,ny){
   const box=node('div',undefined,'item'),paper=node('details');
-  box.append(node('h3',l.tenant_name||'Lease'),node('p','Status: '+(l.status||'unknown')));
+  const application=applications.find(a=>a.id===l.application_id);
+  const approved=application?.status==='approved'&&!!application.tenant_id&&application.property_id===l.property_id;
+  box.append(node('h3',l.tenant_name||'Lease'),node('p','Property: '+propertyLabel(l.property_id)),node('p','Status: '+(l.status||'unknown')));
   paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny),'lease-text'));
   box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
-  if(!ny&&l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
+  if(ny){
+    if(l.status==='tenant_signed'){paper.open=true;signatureForm(box,l,true);}
+    root.append(box);return;
+  }
+  if(l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
     box.append(action('Edit draft',()=>{
-      $('leaseId').value=l.id;
-      setExisting('leaseApplication',l.application_id);
-      setExisting('leaseProperty',l.property_id);
-      $('leaseTenant').value=l.tenant_name||'';
-      setExisting('leaseState',l.state);
-      $('leaseContent').value=l.lease_content||l.custom_terms||'';
+      $('leaseId').value=l.id;setExisting('leaseApplication',l.application_id);
+      setExisting('leaseProperty',l.property_id);$('leaseTenant').value=l.tenant_name||'';
+      setExisting('leaseState',l.state);$('leaseContent').value=l.lease_content||l.custom_terms||'';
       $('leaseTerms').value=l.custom_terms||'';
       showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
     }));
-    if(l.application_id&&applications.some(a=>a.id===l.application_id&&a.status==='approved'&&a.tenant_id)&&String(l.lease_content||'').trim()){
-      box.append(action('Send lease to tenant',async()=>{
-        if(hasStarterBlanks(l.lease_content))throw new Error('Replace the marked [Complete: …] fields in the draft first.');
-        if(!confirm('Send this agreement for tenant signature? Its contents will be locked.'))return;
-        await rpc('send_rental_lease',{p_lease_id:l.id});await loadLeases();notify('Lease sent to tenant account. No email was sent.');
-      }));
-    }else box.append(node('p','Link an approved application and enter the complete agreement before sending.','muted'));
+    if(approved&&String(l.lease_content||'').trim()){
+      const form=node('form'),input=node('input'),consent=node('input'),submit=node('button','Sign Lease First');
+      input.required=true;input.minLength=3;input.maxLength=200;input.autocomplete='name';
+      consent.type='checkbox';consent.required=true;
+      const nameLabel=node('label','Landlord full legal name');nameLabel.append(input);
+      const consentLabel=node('label');consentLabel.append(consent,document.createTextNode(' I reviewed the complete agreement and consent to sign electronically.'));
+      submit.type='submit';form.append(node('h4','Landlord signature'),nameLabel,consentLabel,submit);
+      form.onsubmit=async e=>{
+        e.preventDefault();if(!authorized)return;submit.disabled=true;
+        try{
+          if(hasStarterBlanks(l.lease_content))throw Error('Complete all lease placeholders first.');
+          const signature=input.value.trim();
+          if(!consent.checked)throw Error('Electronic signature consent required.');
+          if(!confirm('Apply your electronic signature? The agreement will be locked.'))return;
+          await rpc('rb_landlord_sign_first',{p_lease_id:l.id,p_signature:signature,p_consent:true});
+          await loadLeases();notify('Landlord signature recorded.');
+        }catch(err){notify(err.message||'Signing failed.',true);}
+        finally{submit.disabled=false;}
+      };
+      paper.open=true;box.append(form);
+    }else box.append(node('p','An approved linked application and completed lease are required before signing.','muted'));
   }
-  if((ny&&l.status==='tenant_signed')||(!ny&&l.status==='signed')){paper.open=true;signatureForm(box,l,ny);}
-  const mail=emailLink(l.tenant_email,'RentBoss1 lease update','Hello '+(l.tenant_name||'')+',\n\nYour lease status is '+l.status+'. Please sign in to your RentBoss1 tenant portal to review it.');
+  if(l.status==='landlord_signed'){
+    box.append(node('p','Landlord signed. Ready to send to tenant.','notice'));
+    box.append(action('Send Signed Lease to Tenant',async()=>{
+      if(!confirm('Send this signed lease to the tenant account?'))return;
+      await rpc('send_rental_lease',{p_lease_id:l.id});
+      await loadLeases();notify('Lease sent to tenant account. No email was sent.');
+    }));
+  }
+  if(l.status==='sent')box.append(node('p','Waiting for tenant signature.','notice'));
+  if(l.status==='signed'&&!l.landlord_signed_at){paper.open=true;signatureForm(box,l,false);}
+  if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
+  const mail=emailLink(l.tenant_email,'RentBoss1 lease update','Hello '+(l.tenant_name||'')+',\n\nYour lease status is '+l.status+'. Please sign in to RentBoss1 to review it.');
   if(mail&&l.status!=='draft')box.append(node('p'),mail);
   root.append(box);
 }
