@@ -69,6 +69,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <header>
 <h1>RentBoss1 Landlord Dashboard</h1>
 <a href="index.html">Home</a>
+<a href="login.html?role=landlord">Sign In</a>
 <button type="button" id="logout">Sign Out</button>
 </header>
 <main>
@@ -1439,23 +1440,68 @@ async function loadApplicantMessages(){
   }
 }
 
+function redirectToLandlordLogin(){
+  lock('Please sign in to continue.');
+  location.replace('login.html?role=landlord');
+}
+function isMissingAuthSession(error){
+  return error?.name==='AuthSessionMissingError' ||
+    ['session_not_found','session_expired','refresh_token_not_found','bad_jwt','user_not_found'].includes(error?.code) ||
+    error?.status===401;
+}
+let authCheckVersion=0;
 async function initialize(){
+  const check=++authCheckVersion;
   try{
     supabase=await db();
-    const data=await result(supabase.auth.getUser());
-    if(!data?.user){lock('Please sign in first.');return;}
-    userId=data.user.id;
+    // Register before awaiting authentication so a sign-out cannot race the profile lookup.
+    supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='SIGNED_OUT'){
+        ++authCheckVersion;
+        redirectToLandlordLogin();
+      }else if(event==='SIGNED_IN' && userId && session?.user?.id!==userId){
+        ++authCheckVersion;
+        lock('Account changed. Reloading dashboard...');
+        location.reload();
+      }
+    });
+    // Restore a persisted session (and refresh an expired access token if possible).
+    const {data:stored,error:sessionError}=await supabase.auth.getSession();
+    if(check!==authCheckVersion)return;
+    if(sessionError){
+      if(isMissingAuthSession(sessionError)){redirectToLandlordLogin();return;}
+      throw sessionError;
+    }
+    if(!stored?.session){redirectToLandlordLogin();return;}
+    // Validate identity with Supabase Auth; never authorize from local storage alone.
+    const {data:verified,error:authError}=await supabase.auth.getUser();
+    if(check!==authCheckVersion)return;
+    if(authError){
+      if(isMissingAuthSession(authError)){redirectToLandlordLogin();return;}
+      throw authError;
+    }
+    if(!verified?.user){redirectToLandlordLogin();return;}
+    userId=verified.user.id;
     const profile=await result(supabase.from('landlords').select('full_name,status').eq('id',userId).maybeSingle());
+    if(check!==authCheckVersion)return;
     if(!profile||profile.status!=='approved'){lock('Your landlord account must be approved first.');return;}
     landlordName=profile.full_name||'Landlord';
     $('landlordName').textContent=landlordName;
     authorized=true;$('dashboard').hidden=false;
-    supabase.auth.onAuthStateChange(event=>{
-      if(event==='SIGNED_OUT'){lock('Please sign in first.');location.replace('login.html?role=landlord');}
-    });
     await refresh();
-  }catch(e){lock('Unable to load dashboard: '+e.message);}
+  }catch(e){
+    if(check===authCheckVersion)lock('Unable to verify your account. Reload this page or sign in again. '+(e.message||''));
+  }
 }
+// A restored browser-history page must not display data from an old session.
+window.addEventListener('pagehide',()=>{
+  ++authCheckVersion;
+  $('dashboard').hidden=true;
+  authorized=false;
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted)location.reload();
+});
 initialize();
 </script>
 </body>
