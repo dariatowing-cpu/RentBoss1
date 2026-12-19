@@ -158,6 +158,7 @@ export async function loadShared(client,role,ref=null){
   }
   function render(rows,saved=false){
     if(!root.contains(frame))return;
+    if(ref)rows=rows.filter(row=>row.ref===ref);
     frame.replaceChildren(notice);
     notice.textContent=saved?'Updated draft shared in both dashboards.':rows.length?'New York • Unsigned drafts for review. Check dates and amounts before signing a separate agreement.':'No shared New York drafts yet.';
     const count=document.getElementById('sharedCount');
@@ -200,7 +201,7 @@ export async function loadShared(client,role,ref=null){
   try{
     const rows=await fetchRows(ref?{draft_ref:ref}:{});
     render(rows);
-    if(ref && !rows.some(r=>r.ref===ref))notice.textContent='No eligible New York application found for this draft.';
+    if(ref && !rows.some(r=>r.ref===ref))notice.textContent='This application has no linked shared New York draft available. Return to Tenant Applications or contact RentBoss1 support. No unrelated tenant draft was selected.';
     frame.querySelector('details[open]')?.scrollIntoView({block:'start'});
   }catch(e){notice.textContent=e.message;}
 }
