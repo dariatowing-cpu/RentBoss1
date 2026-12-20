@@ -184,6 +184,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <fieldset class="item" id="linkedSignature">
 <legend><strong>Landlord signature</strong></legend>
 <p id="linkedSignatureStatus" role="status">Choose an approved application linked to a tenant account.</p>
+<p id="linkedSignatureExpected" class="muted"></p><p id="linkedSignatureError" class="error" role="alert"></p>
 <label>Type your full legal name<input id="linkedSignatureName" minlength="3" maxlength="200" autocomplete="name" placeholder="Landlord full legal name"></label>
 <label class="rb-check"><input type="checkbox" id="linkedSignatureConsent">I reviewed the complete agreement and consent to sign electronically.</label>
 <button type="submit" id="signLinkedLease" disabled>Sign &amp; Send to Tenant</button>
@@ -832,7 +833,7 @@ function applicationLeasePanel(a,p){
   const saveDraft=node('button','Save prefilled lease draft'),send=node('button','Sign & Send to Tenant');
   const signature=node('input'),consent=node('input');signature.minLength=3;signature.maxLength=200;signature.autocomplete='name';signature.placeholder='Landlord full legal name';consent.type='checkbox';
   const signatureBox=node('fieldset',undefined,'item'),consentLabel=node('label');consentLabel.append(consent,document.createTextNode(' I reviewed the complete agreement and consent to sign electronically.'));
-  signatureBox.append(node('legend','Landlord signature'),labelField('Type your full legal name',signature),consentLabel,send,node('p','Signing locks the agreement. Send it to the tenant after signing.','muted'));
+  signatureBox.append(node('legend','Landlord signature'),node('p',signatureNameHint(landlordName),'muted'),labelField('Type your full legal name',signature),consentLabel,send,node('p','Signing locks the agreement. Send it to the tenant after signing.','muted'));
   saveDraft.type=send.type='submit';
   send.disabled=!approved;
   saveDraft.disabled=!approved;
@@ -981,6 +982,7 @@ function describeLeaseApplication(a){
   return detail+' · '+(a.status!=='approved'?'Application is '+(a.status||'pending')+'. Approve it before saving a linked lease.':!a.tenant_id?'Tenant account is not linked. Contact support before sending or signing this lease.':'Approved and linked to the tenant account. Review the prefilled lease below.');
 }
 function updateLinkedSignatureControls(){
+  $('linkedSignatureExpected').textContent=signatureNameHint(landlordName);
   const a=selectedLeaseApplication(),linked=!!a?.tenant_id&&!!propertyById(a.property_id)&&a.property_id===value('leaseProperty');
   const ready=authorized&&linked&&a.status==='approved';
   $('signLinkedLease').disabled=!ready;
@@ -1267,7 +1269,7 @@ async function loadScreening(){
   if(!rows.length)root.textContent='No saved screening invitations.';
 }
 function clearLease(){
-  $('leaseForm').reset();$('leaseId').value='';$('leaseApplication').value='';
+  $('leaseForm').reset();$('linkedSignatureError').textContent='';$('leaseId').value='';$('leaseApplication').value='';
   $('leaseApplication').dataset.previous='';$('leaseTenant').readOnly=false;generatedLeaseText='';
   $('leaseApplicationStatus').textContent=describeLeaseApplication(null);updateLinkedSignatureControls();
 }
@@ -1284,10 +1286,24 @@ async function findLinkedDraft(appId){
   if(rows.length>1)throw Error('Multiple agreements exist. Review Saved drafts and sent agreements.');
   return rows[0]||null;
 }
+function signatureNameHint(expected,locked=false){
+  const name=String(expected||'').trim();
+  if(!name||(!locked&&name==='Landlord'))return 'No legal signing name is recorded. Contact the administrator before signing.';
+  return 'Recorded signing name: '+name+'. '+(locked?'If this is incorrect, contact support; do not sign an incorrect agreement.':'If this is not your legal name, ask the administrator to correct your landlord profile, then reload this page. Do not sign using a nickname.');
+}
+function matchesSigningName(name,expected,min=3){
+  const typed=String(name||'').trim(),recorded=String(expected||'').trim();
+  return typed.length>=min&&typed.length<=200&&!!recorded&&typed.toLowerCase()===recorded.toLowerCase();
+}
 function validateLandlordSignature(name,consent,content,terms){
   const signature=String(name||'').trim();
   if(!consent)throw Error('Check the electronic signature consent box.');
-  if(signature.length<3||signature.length>200||signature.toLowerCase()!==String(landlordName||'').trim().toLowerCase())throw Error('Enter your full legal name exactly as recorded in your landlord profile.');
+  if(landlordName==='Landlord'||!matchesSigningName(signature,landlordName))throw Error(signatureNameHint(landlordName));
+  const lines=String(content||'').split(/\r?\n/);
+  if(lines[0]==='RENTAL AGREEMENT DETAILS'){
+    const named=lines.slice(1,5).find(line=>line.startsWith('Landlord: '));
+    if(!named||!matchesSigningName(named.slice('Landlord: '.length),landlordName))throw Error('The landlord name in this draft differs from your profile. Edit the landlord name in the unsigned agreement, review the full lease and try again.');
+  }
   if(!String(content||'').trim()||hasStarterBlanks(content)||hasStarterBlanks(terms))throw Error('Complete the entire lease, including all [Complete: …] fields, before signing.');
   return signature;
 }
@@ -1309,6 +1325,7 @@ let linkedLeaseBusy=false;
 $('leaseForm').onsubmit=async e=>{
   e.preventDefault();if(!authorized||linkedLeaseBusy)return;
   linkedLeaseBusy=true;
+  $('linkedSignatureError').textContent='';
   const sign=e.submitter===$('signLinkedLease'),reviewedName=value('linkedSignatureName'),reviewedConsent=$('linkedSignatureConsent').checked;
   const controls=[...$('leaseForm').querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);
   for(const [el] of controls)el.disabled=true;
@@ -1344,7 +1361,7 @@ $('leaseForm').onsubmit=async e=>{
       document.getElementById('linked-lease-'+savedId)?.scrollIntoView({behavior:'smooth',block:'start'});
       notify(delivery);
     }else{await loadLeases();notify('Draft saved. Enter your signature below the lease when ready.');}
-  }catch(err){notify(signed?'Signature recorded. Refresh to view the signed lease.':(savedId?'Draft saved, but signing or refresh failed: ':'')+(err.message||'Unable to save lease.'),true);}
+  }catch(err){const message=signed?'Signature recorded. Refresh to view the signed lease.':(savedId?'Draft saved, but signing or refresh failed: ':'')+(err.message||'Unable to save lease.');if(sign)$('linkedSignatureError').textContent=message;notify(message,true);}
   finally{linkedLeaseBusy=false;for(const [el,wasDisabled] of controls)el.disabled=wasDisabled;updateLinkedSignatureControls();}
 };
 function completedLeaseText(lease){
@@ -1395,13 +1412,14 @@ function signatureForm(box,lease,ny,onSigned=null){
   consent.type='checkbox';consent.required=true;
   const l=node('label','Type your full legal name');l.append(input);
   const c=node('label');c.append(consent,document.createTextNode('I reviewed the complete agreement above and consent to signing electronically.'));
-  submit.type='submit';form.append(l,c,submit);
+  const feedback=node('p','','error');feedback.setAttribute('role','alert');
+  submit.type='submit';form.append(node('p',signatureNameHint(ny?lease.landlord_name:landlordName,ny),'muted'),l,c,submit,feedback);
   form.onsubmit=async e=>{
     e.preventDefault();if(!authorized)return;submit.disabled=true;
     try{
       if(!consent.checked)throw new Error('Electronic signature consent is required.');
       const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
-      if(name.length<(ny?2:3)||!expected||name.toLowerCase()!==expected.toLowerCase())throw new Error('Enter the full landlord name recorded for this agreement.');
+      if((!ny&&expected==='Landlord')||!matchesSigningName(name,expected,ny?2:3))throw new Error(signatureNameHint(expected,ny));
       if(!confirm('Apply your electronic signature to this agreement?'))return;
       const args={p_lease_id:lease.id,p_signature:name,p_consent:true};
       if(ny)args.p_reviewed_lease=lease;
@@ -1409,7 +1427,7 @@ function signatureForm(box,lease,ny,onSigned=null){
       if(onSigned)await onSigned();
       try{await (ny?loadNyLeases():loadLeases());notify('Landlord signature recorded.');}
       catch{notify('Landlord signature recorded. Refresh the lease list to see it.');}
-    }catch(err){notify(err.message,true);}
+    }catch(err){feedback.textContent=err.message;notify(err.message,true);}
     finally{submit.disabled=false;}
   };
   box.append(form);
@@ -1446,7 +1464,8 @@ function renderLease(root,l,ny){
       consent.type='checkbox';consent.required=true;
       const nameLabel=node('label','Landlord full legal name');nameLabel.append(input);
       const consentLabel=node('label');consentLabel.append(consent,document.createTextNode(' I reviewed the complete agreement and consent to sign electronically.'));
-      submit.type='submit';form.append(node('h4','Landlord signature'),nameLabel,consentLabel,submit);
+      const feedback=node('p','','error');feedback.setAttribute('role','alert');
+      submit.type='submit';form.append(node('h4','Landlord signature'),node('p',signatureNameHint(landlordName),'muted'),nameLabel,consentLabel,submit,feedback);
       form.onsubmit=async e=>{
         e.preventDefault();if(!authorized)return;submit.disabled=true;
         try{
@@ -1455,7 +1474,7 @@ function renderLease(root,l,ny){
           if(!confirm('Apply your electronic signature? The agreement will be locked and sent to the tenant account.'))return;
           const delivery=await signVerifiedLinkedDraft(l.id,application,String(l.lease_content||''),String(l.custom_terms||''),signature,consent.checked);
           notify(delivery);await loadLeases();
-        }catch(err){notify(err.message||'Signing failed.',true);}
+        }catch(err){feedback.textContent=err.message||'Signing failed.';notify(feedback.textContent,true);}
         finally{submit.disabled=false;}
       };
       paper.open=true;box.append(form);
