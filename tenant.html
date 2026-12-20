@@ -205,28 +205,32 @@ footer {
 <section id="leases" class="panel hidden">
 
 <h2>My Lease Agreement</h2>
-<h3>Shared New York lease drafts</h3>
-<p>New applications for New York properties create a draft for both parties. A draft does not approve the application or bind either party.</p>
-<button type="button" id="refreshShared">Refresh shared drafts</button>
-<div id="sharedLeases" aria-live="polite"></div>
+<p>Review the agreement and sign. Once both parties have signed, choose Print / Save PDF.</p>
 
-<h3>Leases from rental applications</h3>
+
+
+
+
 <button type="button" id="refreshLinkedLeases">Refresh agreements</button>
 <div id="linkedLeases" aria-live="polite"></div>
-<div id="rbLeases"><p>Your landlord's lease agreement will appear here once available.</p>
+<div id="rbLeases"></div>
+<details id="olderDrafts"><summary>Other unsigned drafts for reference</summary>
+<p>Use the electronic agreement above for signatures.</p>
+<button type="button" id="refreshShared">Refresh shared drafts</button>
+<div id="sharedLeases" aria-live="polite"></div></details>
 
-<button onclick="unavailable('Lease retrieval')">
-  View Lease
-</button>
 
-<button onclick="unavailable('Electronic signature')">
-  Sign Lease
-</button>
 
-<button onclick="unavailable('Lease download')">
-  Download Lease
-</button>
-</div>
+
+
+
+
+
+
+
+
+
+
 
 </section>
 
@@ -343,7 +347,7 @@ function showSection(id) {
   });
 
   document.getElementById(id).classList.remove("hidden");
-  if(id==="leases")document.getElementById("refreshShared").click();
+  if(id==="leases")document.getElementById("refreshLinkedLeases").click();
 }
 
 function unavailable(feature) {
@@ -551,15 +555,24 @@ async function loadLinkedActions(client){
             if(lease.tenant_signature)linkedLine(entry,'p','Tenant signature: '+lease.tenant_signature+' · '+linkedDate(lease.tenant_signed_at));
             if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
             if(lease.status==='completed'){
-              const documentText=[
-                'RENTBOSS1 — COMPLETED RENTAL AGREEMENT',
-                'Property: '+propertyLabel(lease.property_id),'Tenant: '+lease.tenant_name,'',
-                lease.lease_content,
-                ...(lease.custom_terms&&lease.custom_terms!==lease.lease_content?['','Additional terms',lease.custom_terms]:[]),
-                '', 'Landlord signature: '+(lease.landlord_signature||'')+' · '+linkedDate(lease.landlord_signed_at),
-                'Tenant signature: '+(lease.tenant_signature||'')+' · '+linkedDate(lease.tenant_signed_at)
-              ].join('\n');
-              const download=linkedLine(entry,'button','Download signed agreement');download.type='button';
+function completedLeaseText(lease){
+  return [
+    'RENTBOSS1 — COMPLETED RENTAL AGREEMENT','Lease ID: '+lease.id,
+    'Tenant: '+lease.tenant_name,'',lease.lease_content,
+    ...(lease.custom_terms&&lease.custom_terms!==lease.lease_content?['','Additional terms',lease.custom_terms]:[]),
+    '', 'Landlord signature: '+(lease.landlord_signature||'')+' · '+(lease.landlord_signed_at||''),
+    'Tenant signature: '+(lease.tenant_signature||'')+' · '+(lease.tenant_signed_at||'')
+  ].join('\n');
+}
+              const documentText=completedLeaseText(lease);
+
+
+
+
+
+
+
+              const download=linkedLine(entry,'button','Download signed text');download.type='button';
               download.onclick=()=>{
                 if(!current())return;
                 const href=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));
