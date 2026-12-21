@@ -1,5 +1,5 @@
 import { deleteRecords } from './record-cleanup.js?v=delete-all2';
-import { renderFields } from './rentals.js';
+import { renderFields } from './rentals.js?v=approval-sign2';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -131,14 +131,29 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       const p=properties.find(p=>p.id===r.property_code);
       item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(propertyInfo(p)||[r.property_name||'Property',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · '))+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
       if(p?.description)item.append(el('p',p.description,'rb-pre'));
-      if(mode==='applications'&&folder!=='trash'&&openPortalLease&&['pending','approved'].includes(r.decision)){
-        const sign=btn('Approve Tenant – Sign Lease',async()=>{
-          if(r.decision==='pending'&&!confirm('Approve this tenant and open the lease for review? Nothing will be signed automatically.'))return;
+      if(mode==='applications'&&folder!=='trash'){
+        const row=el('div',null,'rb-actions rb-application-actions');
+        const approved=r.decision==='approved';
+        const decisionButton=(label,value,cls)=>btn(label,async()=>{
+          if(busy||!confirm(value==='approved'?'Approve this rental application? This does not sign or send a lease.':label+' this rental application?'))return;
+          await run(async()=>{await requests(db,'decide',{request_id:r.id,choice:value});await load();note.textContent='Application decision saved.';});
+        },cls);
+        const approve=decisionButton(approved?'Approved ✓':'Approve Tenant','approved');
+        approve.disabled=approved;
+        const sign=btn('Sign Lease',async()=>{
+          if(busy||!approved||!openPortalLease)return;
           sign.disabled=true;
-          try{await openPortalLease(r.id);}catch(e){note.textContent=e.message;}
-          finally{sign.disabled=false;}
-        });
-        item.append(sign);
+          await run(()=>openPortalLease(r.id));
+          sign.disabled=false;
+        },'rb-sign-lease');
+        sign.disabled=!approved||!openPortalLease;
+        if(!approved)sign.title='Approve the tenant before signing the lease.';
+        row.append(approve,sign);
+        if(r.decision!=='rejected')row.append(decisionButton('Reject','rejected','danger'));
+        if(r.decision!=='pending')row.append(decisionButton('Pending','pending','secondary'));
+        item.append(row);
+        if(!approved)item.append(el('small','Approve the tenant to enable Sign Lease.'));
+        else if(!openPortalLease)item.append(el('small','Open the Tenant Applications tab to sign the lease.'));
       }
       if(folder!=='trash'&&r.decision==='approved'&&p&&/^(NY|NEW YORK)$/i.test(String(p.state||'').trim())&&openSharedDraft){
         const openLease=btn('Open prefilled NY lease draft',async()=>{
