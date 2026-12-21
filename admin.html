@@ -96,6 +96,7 @@ dialog::backdrop {background:#103b4088}
 </section>
 </div>
 </main>
+<dialog id="decision" aria-label="Admin action"><p id="explain" style="overflow-wrap:anywhere;white-space:pre-line"></p><button type="button" id="dismiss" autofocus>Cancel</button><button type="button" class="danger" id="proceed">Confirm Delete</button></dialog>
 <dialog id="editor" aria-labelledby="title">
 <h2 id="title"></h2>
 <form id="profile" autocomplete="off">
@@ -184,31 +185,46 @@ dialog.onclose = () => {
 el('cancel').onclick = () => dialog.close();
 
 
+function reviewAction(text,op){
+ const panel=el('decision'),yes=el('proceed'),no=el('dismiss');
+ if(panel.open)return Promise.resolve(false);
+ el('explain').textContent=text;
+ yes.hidden=!op;yes.textContent='Confirm '+op;
+ no.textContent=op?'Cancel':'Close';
+ return new Promise(resolve=>{
+   no.onclick=()=>panel.close();
+   panel.onclose=()=>resolve(false);
+   yes.onclick=()=>{panel.onclose=()=>resolve(true);panel.close()};
+   panel.showModal();
+ });
+}
 let working=false;
 async function applyAction(kind,rows,op){
   if(working || !rows.length)return;
   const messages=kind==='messages';
   if(messages ? prompt('Permanently erase all guest inquiries and applicant messages for everyone? Type DELETE ALL to confirm.')!=='DELETE ALL'
-    : !confirm(op+' '+rows.length+' '+kind+' profile(s)? '+rows.slice(0,4).map(r=>r.full_name||r.id).join(', ')+(rows.length>4?'…':'')+
-      (op==='Delete'?' This permanently removes Supabase logins, profiles and linked records.':'')))return;
+    : !await reviewAction(op+' '+rows.length+' '+kind+' profile(s)? '+rows.slice(0,4).map(r=>r.full_name||r.id).join(', ')+(rows.length>4?'…':'')+
+      (op==='Delete'?' This permanently removes Supabase logins, profiles and linked records.':''),op))return;
   working=true;
   let done=0;
   try{
-    if(!await checkAdmin())return;
+    if(!await checkAdmin())throw Error('Administrator access could not be verified.');
     if(messages){
       const {data,error}=await supabase.rpc('rb_clear_messages');
       if(error)throw error;
-      alert(data+' message records deleted.');
+      reviewAction(data+' message records deleted.');
       return;
     }
     for(const row of rows){
+      message(op+' in progress, '+(done+1)+' of '+rows.length);
       if(op==='Archive'||op==='Restore'){
         const q=supabase.from('rb_admin_archive');
         const result=await (op==='Archive'?q.upsert({kind,profile_id:row.id}):q.delete().eq('kind',kind).eq('profile_id',row.id)).select('profile_id').single();
         if(result.error)throw result.error;
       }else if(op==='Delete'){
-        const {error}=await supabase.rpc('rb_delete_account',{p_kind:kind,p_id:row.id});
+        const {data,error}=await supabase.rpc('rb_delete_account',{p_kind:kind,p_id:row.id});
         if(error)throw error;
+        if(data!==true)throw Error('Supabase did not confirm deletion.');
       }else{
         const decision=op==='Approve'?'approved':'rejected';
         const {error,data}=kind==='tenant'?await supabase.rpc('rb_review_tenant',{target:row.id,decision}):
@@ -218,8 +234,8 @@ async function applyAction(kind,rows,op){
       }
       done++;
     }
-    alert(op+' completed for '+done+' profile(s).');
-  }catch(e){alert((messages?'Message cleanup failed. ':done+' of '+rows.length+' completed. ')+e.message)}
+    reviewAction(op+' completed for '+done+' profile(s).');
+  }catch(e){reviewAction((messages?'Message cleanup failed. ':done+' of '+rows.length+' completed. ')+e.message)}
   finally{working=false;await refresh()}
 }
 el('clearMessages').onclick=()=>applyAction('messages',[{}],'Delete');
