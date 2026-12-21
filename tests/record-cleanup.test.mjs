@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {deleteRecords,verifyCleanupReceipt} from '../record-cleanup.js';
+const calls=[];let reply={data:{deleted_ids:['b','a'],deleted_count:2}};
+const fake={rpc:async(name,args)=>{calls.push({name,args});return reply}};
+assert.equal(await deleteRecords(fake,'landlord','properties',['a','b']),2);
+assert.deepEqual(calls[0],{name:'rb_record_cleanup_v1',args:{p_view:'landlord',p_kind:'properties',p_ids:['a','b']}});
+assert.equal(verifyCleanupReceipt({deleted_ids:['a','a'],deleted_count:2},['a','b']),false);
+assert.equal(verifyCleanupReceipt({deleted_ids:['x'],deleted_count:1},['a']),false);
+await assert.rejects(deleteRecords(fake,'tenant','lease_drafts',['a','a']),/distinct/);
+reply={error:{message:'Protected lease'}};await assert.rejects(deleteRecords(fake,'tenant','lease_drafts',['a']),/Protected lease/);
+reply={data:{deleted_ids:['x'],deleted_count:1}};await assert.rejects(deleteRecords(fake,'admin','messages',['a']),/exact records/);
+console.log('PASS: bulk selection, ownership scope, error handling and exact receipt tests');
