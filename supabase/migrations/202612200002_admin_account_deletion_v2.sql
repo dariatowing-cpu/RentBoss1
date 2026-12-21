@@ -140,9 +140,9 @@ BEGIN
   IF to_regclass('rb_inbox_private.leases') IS NOT NULL THEN
     IF EXISTS (SELECT 1 FROM rb_inbox_private.leases l
       WHERE (l.request_id=ANY(v_req_ids) OR l.draft_id=ANY(v_lease_ids))
-      AND (l.tenant_signed_at IS NOT NULL OR l.landlord_signed_at IS NOT NULL
+      AND (l.sent_at IS NOT NULL OR l.tenant_signed_at IS NOT NULL OR l.landlord_signed_at IS NOT NULL
            OR l.tenant_signature IS NOT NULL OR l.landlord_signature IS NOT NULL)) THEN
-      RAISE EXCEPTION 'Protected signed inbox lease exists. Archive instead.';
+      RAISE EXCEPTION 'Protected sent or signed inbox lease exists. Archive instead.';
     END IF;
     DELETE FROM rb_inbox_private.leases
       WHERE request_id=ANY(v_req_ids) OR draft_id=ANY(v_lease_ids);
