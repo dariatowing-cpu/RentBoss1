@@ -97,6 +97,7 @@ function action(root,label,task) {
     finally {button.disabled=false;}
   };
   root.append(button,note);
+  return button;
 }
 export async function tenantRequests(db) {
   const list=byId('requests'),checks=byId('checks'),form=byId('applicationForm');
@@ -185,15 +186,22 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
           await change('invite',url.value.trim());
         });
       }
-      if(openPortalLease&&['pending','approved'].includes(r.decision)){
-        action(box,'Approve Tenant – Sign Lease',async()=>{
-          if(r.decision==='pending'&&!confirm('Approve this tenant and open the lease for review? Nothing will be signed automatically.'))return;
-          await openPortalLease(r.id);
-        });
+      const decisions=node('div');decisions.className='rb-actions rb-application-actions';
+      const approved=r.decision==='approved';
+      const approve=action(decisions,approved?'Approved ✓':'Approve Tenant',async()=>{
+        if(confirm('Approve this rental application? This does not sign or send a lease.'))await change('decide','approved');
+      });
+      approve.disabled=approved;
+      const sign=action(decisions,'Sign Lease',async()=>{await openPortalLease(r.id);});
+      sign.className='rb-sign-lease';
+      sign.disabled=!approved||!openPortalLease;
+      if(!approved)sign.title='Approve the tenant before signing the lease.';
+      for(const [label,value] of [['Reject','rejected'],['Pending','pending']]){
+        if(value!==r.decision)action(decisions,label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
       }
-      for(const [label,value] of [['Approve','approved'],['Reject','rejected'],['Pending','pending']]){
-        if(value!==r.decision) action(box,value==='approved'&&openPortalLease?'Approve only':label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
-      }
+      box.append(decisions);
+      if(!approved)box.append(node('small','Approve the tenant to enable Sign Lease.'));
+      else if(!openPortalLease)box.append(node('small','Open the landlord dashboard to sign the lease.'));
       root.append(box);
     }
   } catch(e){root.textContent=e.message;}
