@@ -816,7 +816,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if(!loaded){
         const host=document.createElement('div');
         document.getElementById('rentDestinations').replaceChildren(host);
-        import('./payment-portals-v1.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
+        import('./payment-portals-v2.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
         if(location.hash==='#payments')showSection('payments');
       }
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
