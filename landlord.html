@@ -1643,6 +1643,43 @@ function fillLeaseEditor(l){
       if(a&&p&&$('leaseContent').value.startsWith('RENTAL AGREEMENT DETAILS\nLease type: Month-to-month\n'))generatedLeaseText=generateLinkedLease(a,p,start,rent);
       updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
 }
+function leaseGmailDetails(lease,ny,application){
+  // Never include the full agreement, signatures or access credentials in a URL.
+  const validEmail=value=>/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(value);
+  const email=[lease.tenant_email,application?.property_id===lease.property_id&&application?.tenant_id===lease.tenant_id?application?.applicant_email:null]
+    .map(value=>String(value||'').trim()).find(validEmail);
+  if(!email)return null;
+  const tenant=String(lease.tenant_name||'').trim()||'Tenant';
+  const property=lease.property_address||propertyLabel(lease.property_id);
+  const available=!ny&&['sent','signed','completed'].includes(lease.status);
+  const login=new URL('https://rentboss1.com/login.html');
+  login.searchParams.set('role','tenant');
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(available&&uuid.test(lease.id))login.searchParams.set('lease',lease.id);
+  else if(ny||available)login.searchParams.set('view','leases');
+  const subject=(lease.status==='draft'?'Draft rental lease':'Rental lease')+' — '+property;
+  const message=available
+    ? (lease.status==='sent'?'Please sign in to review your lease and sign electronically when ready.':'Please sign in to review the latest status of your lease.')+'\n\n'+login.href
+    : ny?'Please review the attached copy of your agreement. You can also sign in to see agreements available in your tenant account.\n\n'+login.href
+    : lease.status==='draft'?'Please review the attached draft rental lease. This is for review only and is not an invitation to sign.':'Please review the attached copy of your rental lease. A signing invitation will be provided through RentBoss1 when the agreement is issued.';
+  const body='Hello '+tenant+',\n\nProperty: '+property+'\n\n'+message+'\n\nThank you.';
+  const url=new URL('https://mail.google.com/mail/');
+  url.search=new URLSearchParams({view:'cm',fs:'1',to:email,su:subject,body}).toString();
+  return {url:url.href,attach:!available,email};
+}
+function appendLeaseGmail(box,lease,ny,application){
+  const details=leaseGmailDetails(lease,ny,application);
+  if(!details){
+    const disabled=node('button','Email Lease via Gmail');disabled.type='button';disabled.disabled=true;
+    box.append(disabled,node('p','Tenant email is missing or invalid. Update the linked application before emailing.','muted'));
+    return;
+  }
+  box.append(action('Email Lease via Gmail',()=>{
+    if(details.attach&&!confirm('This lease is not available for online review through this link. Save or download the lease first, then manually attach the file in Gmail. Open Gmail now?'))return;
+    window.open(details.url,'_blank','noopener,noreferrer');
+  }));
+  if(details.attach)box.append(node('small','For an email copy, save the PDF or download the text and attach it in Gmail.'));
+}
 function renderLease(root,l,ny){
   const box=node('div',undefined,'item'),paper=node('details');
   if(!ny)box.id='linked-lease-'+l.id;
@@ -1651,6 +1688,7 @@ function renderLease(root,l,ny){
   box.append(node('h3',l.tenant_name||'Lease'),node('p','Property: '+propertyLabel(l.property_id)),node('p','Status: '+(l.status||'unknown')));
   paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny),'lease-text'));
   box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
+  appendLeaseGmail(box,l,ny,application);
   if(ny){
     if(l.status==='tenant_signed'){paper.open=true;signatureForm(box,l,true);}
     protectedDeleteMark(box,'Issued agreement — protected from deletion');
@@ -1677,8 +1715,6 @@ function renderLease(root,l,ny){
   if(l.status==='sent')box.append(node('p','Waiting for tenant signature.','notice'));
   if(l.status==='signed'&&!l.landlord_signed_at){paper.open=true;signatureForm(box,l,false);}
   if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
-  const mail=emailLink(l.tenant_email,'RentBoss1 lease update','Hello '+(l.tenant_name||'')+',\n\nYour lease status is '+l.status+'. Please sign in to RentBoss1 to review it.');
-  if(mail&&l.status!=='draft')box.append(node('p'),mail);
   root.append(box);return box;
 }
 async function loadLeases(){
