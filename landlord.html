@@ -45,6 +45,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 .property-upload-form h3{margin-top:0}
 .photo-picker-label{font-weight:bold;color:#075d55}
 #propertyPhotos{border:2px dashed #08796b;background:#fff;padding:14px;cursor:pointer}
+.property-selection-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px;background:#f0faf8;border:1px solid #91c8c0;border-radius:10px;margin:12px 0}
+.property-selection-bar label,.property-select-label{display:flex;align-items:center;gap:9px;margin:0;font-weight:bold}
+.property-selection-bar input[type=checkbox],.property-select-label input[type=checkbox]{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:#08796b}
+.property-select-label{min-height:44px}
+.property-selection-bar p{flex-basis:100%;margin:0}
 #propertyPhotos::file-selector-button{background:#08796b;color:white;border:0;border-radius:6px;padding:10px;margin-right:8px;cursor:pointer;font:inherit}
 .pending-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin-top:12px}
 .pending-photo{background:white;border:1px solid #dce5eb;border-radius:8px;padding:8px;overflow-wrap:anywhere;min-width:0}
@@ -134,6 +139,12 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <button type="submit" id="propertySave">Save Property &amp; Upload Photos</button><button type="button" class="secondary" id="clearProperty">Clear</button>
 </form>
 <h3>Saved Properties</h3>
+<div class="property-selection-bar" aria-label="Property deletion controls">
+  <label><input id="checkAllProperties" type="checkbox" disabled> Check All Properties</label>
+  <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected</button>
+  <span id="propertySelectionCount" aria-live="polite">0 selected</span>
+  <p id="propertyDeleteStatus" class="muted" role="status" aria-live="polite">Loading properties…</p>
+</div>
 <div id="properties"></div>
 </section>
 
@@ -495,11 +506,11 @@ function renderMedia(p){
   const message=node('p');message.setAttribute('role','status');panel.append(message);
   let busy=false;
   const run=async(fn)=>{
-    if(!authorized||busy||propertySaving)return;
-    busy=true;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;
+    if(!authorized||busy||propertySaving||propertyDeleting)return;
+    busy=true;propertyMediaWrites++;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;
     try{await fn();mediaOpen.add(p.id);await loadProperties();}
     catch(e){message.textContent=e.message||'Photo update failed.';message.className='error';notify(message.textContent,true);}
-    finally{busy=false;for(const b of panel.querySelectorAll('button,input'))b.disabled=false;}
+    finally{busy=false;propertyMediaWrites--;for(const b of panel.querySelectorAll('button,input'))b.disabled=false;}
   };
   const multi=node('input');multi.type='file';multi.accept='image/*';multi.multiple=true;
   const multiLabel=node('label','Add several photos to empty slots');multiLabel.append(multi);panel.append(multiLabel);
@@ -561,15 +572,102 @@ function renderMedia(p){
   d.append(panel);return d;
 }
 
+let propertyDeleting=false, propertyMediaWrites=0, propertyListVersion=0;
+function propertyChecks(){
+  return [...$('properties').querySelectorAll('input[data-property-select]')];
+}
+function syncPropertySelection(){
+  const checks=propertyChecks(), eligible=checks.filter(c=>c.dataset.eligible==='true');
+  const selected=eligible.filter(c=>c.checked).length;
+  const checkAll=$('checkAllProperties'), removeSelected=$('deleteSelectedProperties');
+  const blocked=propertyDeleting||!authorized;
+  for(const check of checks)check.disabled=blocked||check.dataset.eligible!=='true';
+  checkAll.checked=eligible.length>0&&selected===eligible.length;
+  checkAll.indeterminate=selected>0&&selected<eligible.length;
+  checkAll.disabled=blocked||eligible.length===0;
+  removeSelected.disabled=blocked||selected===0;
+  $('propertySelectionCount').textContent=selected+' selected of '+eligible.length+' deletable';
+}
+$('checkAllProperties').onchange=()=>{
+  if(propertyDeleting||!authorized)return;
+  for(const check of propertyChecks())if(check.dataset.eligible==='true')check.checked=$('checkAllProperties').checked;
+  syncPropertySelection();
+};
+$('deleteSelectedProperties').onclick=async()=>{
+  const ids=propertyChecks().filter(c=>c.checked&&c.dataset.eligible==='true').map(c=>c.value);
+  await deleteSavedProperties(ids);
+};
+async function loadPropertyDeleteEligibility(){
+  const ids=new Set();
+  for(let offset=0;;offset+=100){
+    const rows=await rpc('rb_record_cleanup_v1',{p_view:'landlord',p_kind:'properties',p_offset:offset});
+    if(!Array.isArray(rows)||rows.length>100)throw Error('Invalid property eligibility list.');
+    for(const row of rows){
+      if(typeof row.record_id!=='string'||ids.has(row.record_id))throw Error('The list changed. Refresh first.');
+      ids.add(row.record_id);
+    }
+    if(rows.length<100)return ids;
+  }
+}
+async function deleteSavedProperties(ids){
+  if(!authorized||propertyDeleting||!ids.length)return;
+  const status=$('propertyDeleteStatus');
+  if(propertySaving||propertyMediaWrites){status.textContent='Wait for the property or photo update to finish, then try again.';return;}
+  if(ids.some(id=>!properties.some(p=>String(p.id)===id))){status.textContent='Property list changed. Refresh and select again.';return;}
+  const editing=ids.includes(value('propertyId'));
+  const prompt=ids.length===1?'Permanently delete this property?':'Permanently delete '+ids.length+' selected properties?';
+  if(!confirm(prompt+' This cannot be undone. Properties with linked records or protected leases cannot be deleted.'+(editing?' Unsaved changes and selected photos for the property being deleted will be discarded.':'')))return;
+  propertyDeleting=true;syncPropertySelection();status.textContent='Deleting selected properties…';
+  let deleted=0;
+  try{
+    const {deleteRecords}=await import('./record-cleanup.js?v=2');
+    deleted=await deleteRecords(supabase,'landlord','properties',ids);
+    if(!authorized)return;
+    const deletedIds=new Set(ids);
+    for(const id of ids)mediaOpen.delete(id);
+    properties=properties.filter(p=>!deletedIds.has(String(p.id)));
+    if(ids.includes(value('propertyId')))clearProperty();
+    for(const check of propertyChecks())check.checked=false;
+    try{await loadProperties();}
+    catch(e){
+      $('properties').replaceChildren(node('p','Refresh the dashboard to see the updated properties.'));
+      refreshPropertySelects();
+      status.textContent=deleted+' property/properties deleted. The list could not refresh; reload the dashboard.';
+      notify(status.textContent,true);return;
+    }
+    status.textContent=deleted+' '+(deleted===1?'property':'properties')+' permanently deleted.';
+    notify(status.textContent);
+  }catch(e){
+    status.textContent='Deletion not confirmed: '+(e.message||e);
+    notify(status.textContent,true);
+  }finally{propertyDeleting=false;syncPropertySelection();}
+}
 async function loadProperties(){
-  properties=await query('properties');
+  const version=++propertyListVersion;
+  $('propertyDeleteStatus').textContent='Checking which properties can be deleted…';
+  const loaded=await query('properties');
+  let eligibleIds=new Set(),eligibilityError='';
+  try{eligibleIds=await loadPropertyDeleteEligibility();}
+  catch(e){eligibilityError=e.message||String(e);}
+  if(version!==propertyListVersion||!authorized)return;
+  properties=loaded;
   const amenityCheck=await supabase.from('properties').select('rb_amenities,air_conditioning,heating_type,furnished,parking,wifi,private_entrance,utilities_included,pets_allowed').limit(0);
+  if(version!==propertyListVersion||!authorized)return;
   amenitiesReady=!amenityCheck.error;
   $('propertyAmenities').disabled=!amenitiesReady;
   $('amenitySetup').hidden=amenitiesReady;
   const root=$('properties');root.replaceChildren();
   for(const p of properties){
     const box=node('div',undefined,'item');
+    const canDelete=eligibleIds.has(String(p.id));
+    const checkbox=node('input');checkbox.type='checkbox';checkbox.value=String(p.id);
+    checkbox.dataset.propertySelect='true';checkbox.dataset.eligible=String(canDelete);
+    checkbox.setAttribute('aria-label','Select '+p.property_name+' · #'+propertyReference(p.id)+' for deletion');
+    checkbox.disabled=!canDelete||propertyDeleting;checkbox.onchange=syncPropertySelection;
+    const selectLabel=node('label',undefined,'property-select-label');
+    selectLabel.append(checkbox,node('span','Select property'));
+    box.append(selectLabel);
+    if(!canDelete)box.append(node('small',eligibilityError?'Deletion eligibility unavailable.':'Protected or linked records prevent deletion.','muted'));
     box.append(node('h3',p.property_name+' · #'+propertyReference(p.id)),node('p',propertyAddress(p)),node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Status: '+(p.status||'Not set')),node('p',p.description||'No description added.','rb-pre'));
     const link=node('a','Apply for '+propertyAddress(p));link.href=applicationLink(p);link.target='_blank';link.rel='noopener noreferrer';
     box.append(link,node('div'));
@@ -579,18 +677,23 @@ async function loadProperties(){
     box.append(listing);
 
     box.append(action('Edit',()=>{
+      if(propertyDeleting)return;
       if(pendingPropertyPhotos.length&&!confirm('Discard the pictures selected for the current form?'))return;
       editPropertyForm(p);
     }));
-    box.append(action('Delete',async()=>{
-      if(propertySaving)return;
-      if(!confirm('Delete '+propertyAddress(p)+'? Linked records may prevent deletion.'))return;
-      await remove('properties',p.id);await loadProperties();notify('Property deleted.');
-    },true));
+    const deleteButton=action('Delete',async()=>deleteSavedProperties([String(p.id)]),true);
+    if(!canDelete&&!eligibilityError)deleteButton.disabled=true;
+    box.append(deleteButton);
     box.append(renderMedia(p));
     root.append(box);
   }
   if(!properties.length)root.textContent='No properties yet.';
+  syncPropertySelection();
+  $('propertyDeleteStatus').textContent=eligibilityError
+    ? 'Could not check bulk deletion eligibility: '+eligibilityError
+    : properties.some(p=>!eligibleIds.has(String(p.id)))
+      ? 'Check All selects every deletable property. Properties with linked records are protected.'
+      : properties.length?'Check individual properties or Check All, then Delete Selected.':'No saved properties to delete.';
   refreshPropertySelects();
   if(!propertySaving)updatePhotoQueue();
 }
@@ -671,7 +774,7 @@ $('clearProperty').onclick=()=>{
   clearProperty();
 };
 bindForm('propertyForm',async()=>{
-  if(propertySaving)return;
+  if(propertySaving||propertyDeleting)return;
   propertySaving=true;
   const clear=$('clearProperty'),saveButton=$('propertySave'),progress=$('propertyPhotoProgress');
   clear.disabled=true;saveButton.textContent='Saving...';progress.textContent='Saving property details...';updatePhotoQueue();
@@ -1541,7 +1644,11 @@ async function loadInbox(){
 }
 async function runSection(id,work){
   try{await work();return true;}
-  catch(e){$(id).textContent='Could not load this section: '+e.message;return false;}
+  catch(e){
+    $(id).textContent='Could not load this section: '+e.message;
+    if(id==='properties'){syncPropertySelection();$('propertyDeleteStatus').textContent='Could not load properties. Refresh first.';}
+    return false;
+  }
 }
 const refreshShared=(ref=null)=>import('./shared-leases.js?v=application-lease1').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=()=>refreshShared();
@@ -1562,7 +1669,7 @@ $('refresh').onclick=async()=>{
   $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
 };
 function lock(message){
-  authorized=false;userId=null;landlordName='';properties=[];applications=[];
+  authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";
   for(const id of ['sharedLeases','properties','applications','inbox','guestInquiries','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
