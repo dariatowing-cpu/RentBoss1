@@ -117,6 +117,7 @@ export async function tenantRequests(db) {
     try{
       const contact={};
       for(const key of ['email','phone','full_name']) contact[key]=form.elements[key].value.trim();
+      if(sending&&!contact.full_name){note.textContent='Enter your full legal name before sending your application.';return;}
       await saveDraft(db,byId('answers'),contact,code);
       note.textContent='Private draft saved.';
       if(!sending) return;
@@ -124,7 +125,7 @@ export async function tenantRequests(db) {
       const {label,owner}=await api(db,'lookup',{code});
       if(!confirm('Send your contact information and shared application answers to the landlord for '+label+'?')) return;
       await api(db,'send',{code,choice:owner});
-      note.textContent='Application sent.';
+      note.textContent='Application submitted. Your landlord can now review it in Tenant Applications.';
       await tenantRequests(db);
     }catch(e){note.textContent=e.message;}
     finally {submit.disabled=false;}
@@ -154,15 +155,17 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
   root.replaceChildren();
   try {
     const rows=await api(db,'inbox');
-    if(!rows.length) root.textContent='No new requests.';
+    if(!rows.length) root.textContent='No tenant portal applications yet.';
     for(const r of rows){
-      const box=node('details');
-      box.className='rb-section';
+      const box=node('div');
+      box.className='item rb-applicant';
       const p=properties.find(x=>x.id===r.property_code);
       const address=p?[p.address,p.unit_number?'Unit '+p.unit_number:'',p.city,p.state].filter(Boolean).join(', '):r.property_name;
-      box.append(node('summary',(r.answers.full_name||r.answers.email)+' · '+(propertyInfo(p)||address+' · #'+propertyCode(r.property_code))+' · '+r.decision));
-      if(p?.description)box.append(node('p',p.description));
-      for(const k of ['email','phone']) box.append(node('p',r.answers[k]));
+      box.append(node('h3',r.answers.full_name||r.answers.email||'Applicant'),node('p',[p?.property_name||r.property_name||'Property',p?address:'',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · ')));
+      const status=node('p','Status: '+r.decision);status.className='application-status';box.append(status);
+      for(const k of ['email','phone']) if(r.answers[k])box.append(node('p',r.answers[k]));
+      const detail=node('details');detail.append(node('summary','View full application'));
+      if(p?.description)detail.append(node('p',p.description));
       const shared=node('fieldset');
       shared.disabled=true;
       renderFields(shared,r.answers);
@@ -171,37 +174,31 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
         else for(const i of item.querySelectorAll('[data-answer]')) if(!r.answers[i.dataset.answer]) i.parentElement.remove();
       }
       shared.querySelector('button').remove();
-      box.append(shared);
+      detail.append(shared);
       const change=async(op,choice)=>{
         await api(db,op,{request_id:r.id,choice});
         await landlordRequests(db,root,properties,openPortalLease);
       };
-      if(r.declined) box.append(node('p','Screening invitation declined.'));
+      const decisions=node('div');decisions.className='application-decisions';
+      const approved=r.decision==='approved';
+      const approve=action(decisions,approved?'Approved ✓':'Approve Tenant',async()=>{if(confirm('Approve this rental application? This does not sign or send a lease.'))await change('decide','approved');});
+      approve.disabled=approved;
+      if(r.decision!=='rejected')action(decisions,'Deny',async()=>{if(confirm('Deny this application?'))await change('decide','rejected');}).className='danger';
+      const sign=action(decisions,'Sign Lease',async()=>{if(approved&&openPortalLease)await openPortalLease(r.id);});
+      sign.className='lease-action';sign.disabled=!approved||!openPortalLease;
+      if(sign.disabled)sign.title=approved?'Open Tenant Applications to sign the lease.':'Approve the tenant before signing the lease.';
+      box.append(decisions,detail);
+      if(r.declined) detail.append(node('p','Screening invitation declined.'));
       else if(r.decision==='pending'){
-        box.append(node('p',r.invited_at?'Invitation posted to tenant portal.':'To invite an applicant through RentBoss1, create an invitation with a screening provider such as SmartMove, Avail or Apartments.com. Paste the invitation URL below. Obtain authorization through the provider.'));
+        detail.append(node('p',r.invited_at?'Invitation posted to tenant portal.':'To invite an applicant through RentBoss1, create an invitation with a screening provider such as SmartMove, Avail or Apartments.com. Paste the invitation URL below. Obtain authorization through the provider.'));
         const url=node('input'); url.type='url';url.placeholder='https://…';url.setAttribute('aria-label','Provider invitation URL');
-        box.append(url);
-        action(box,r.invited_at?'Replace invitation':'Send background check invitation',async()=>{
+        detail.append(url);
+        action(detail,r.invited_at?'Replace invitation':'Send background check invitation',async()=>{
           if(!url.value.trim()) throw Error('Enter the provider invitation URL.');
           await change('invite',url.value.trim());
         });
       }
-      const decisions=node('div');decisions.className='rb-actions rb-application-actions';
-      const approved=r.decision==='approved';
-      const approve=action(decisions,approved?'Approved ✓':'Approve Tenant',async()=>{
-        if(confirm('Approve this rental application? This does not sign or send a lease.'))await change('decide','approved');
-      });
-      approve.disabled=approved;
-      const sign=action(decisions,'Sign Lease',async()=>{await openPortalLease(r.id);});
-      sign.className='rb-sign-lease';
-      sign.disabled=!approved||!openPortalLease;
-      if(!approved)sign.title='Approve the tenant before signing the lease.';
-      for(const [label,value] of [['Reject','rejected'],['Pending','pending']]){
-        if(value!==r.decision)action(decisions,label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
-      }
-      box.append(decisions);
-      if(!approved)box.append(node('small','Approve the tenant to enable Sign Lease.'));
-      else if(!openPortalLease)box.append(node('small','Open the landlord dashboard to sign the lease.'));
+      if(r.decision!=='pending')action(detail,'Set Pending',async()=>{if(confirm('Return this application to pending?'))await change('decide','pending');});
       root.append(box);
     }
   } catch(e){root.textContent=e.message;}

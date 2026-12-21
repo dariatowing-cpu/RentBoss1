@@ -1,5 +1,5 @@
 import { deleteRecords } from './record-cleanup.js?v=delete-all2';
-import { renderFields } from './rentals.js?v=approval-sign2';
+import { renderFields } from './rentals.js?v=application-actions2';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -64,7 +64,8 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
   all.onchange=()=>{selected=new Set(all.checked?visible().map(r=>r.id):[]);render();};
   const clear=btn('Uncheck All',()=>{selected.clear();render();},'secondary');
   const permanent=btn('Delete Selected Forever',()=>permanentlyDelete(),'danger');
-  toolbar.append(folderSelect,selectAll,clear,permanent,count);root.append(toolbar,composer,list);
+  toolbar.append(folderSelect,selectAll,clear,permanent,count);root.append(toolbar,list);
+  const bulkPanel=el('details');bulkPanel.append(el('summary','Bulk decisions and messages'),composer);root.append(bulkPanel);
   const quick=el('select');quick.setAttribute('aria-label','Quick messages');
   [['Quick messages',''],['Please call me','call'],['Application declined','reject'],['Credit-related denial (individual notice)','credit'],['Application approved','approve'],['Schedule viewing','view'],['Background check invitation','screen'],['Custom message','custom']].forEach(x=>quick.add(option(...x)));
   composer.append(quick);
@@ -72,7 +73,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
   quick.onchange=()=>{body.value=templateValue(quick.value,phone);if(['reject','credit'].includes(quick.value))note.textContent='If a consumer report influenced a rejection, provide the required individualized adverse-action notice separately.';};
   const send=btn('Send private message',()=>bulk('message'));
   const approve=btn('Approve',()=>bulk('decision','approved'));
-  const reject=btn('Reject',()=>bulk('decision','rejected'),'danger');
+  const reject=btn('Deny',()=>bulk('decision','rejected'),'danger');
   const pending=btn('Set pending',()=>bulk('decision','pending'),'secondary');
   const archive=btn('Archive',()=>bulk('folder','archive'),'secondary');
   const trash=btn('Delete to Trash',()=>bulk('folder','trash'),'danger');
@@ -129,31 +130,34 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       check.setAttribute('aria-label','Select '+name);check.onchange=()=>{check.checked?selected.add(r.id):selected.delete(r.id);badges();};
       head.append(check,el('strong',name+(r.meta.unread?' · New/unread':'')));item.append(head);
       const p=properties.find(p=>p.id===r.property_code);
-      item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(propertyInfo(p)||[r.property_name||'Property',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · '))+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
-      if(p?.description)item.append(el('p',p.description,'rb-pre'));
+      item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',[p?.property_name||r.property_name||'Property',addr(p),r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · ')),el('p','Status: '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:''),'application-status'));
       if(mode==='applications'&&folder!=='trash'){
-        const row=el('div',null,'rb-actions rb-application-actions');
-        const approved=r.decision==='approved';
-        const decisionButton=(label,value,cls)=>btn(label,async()=>{
-          if(busy||!confirm(value==='approved'?'Approve this rental application? This does not sign or send a lease.':label+' this rental application?'))return;
-          await run(async()=>{await requests(db,'decide',{request_id:r.id,choice:value});await load();note.textContent='Application decision saved.';});
+        const decisions=el('div',null,'application-decisions'),feedback=el('p');
+        feedback.setAttribute('role','status');
+        const decision=(label,choice,cls)=>btn(label,async()=>{
+          if(!confirm(choice==='approved'?'Approve this rental application? This does not sign or send a lease.':label+' this rental application?'))return;
+          if(busy)return;
+          feedback.textContent='';
+          await run(async()=>{
+            try{await requests(db,'decide',{request_id:r.id,choice});await load();note.textContent='Application '+choice+'.';}
+            catch(error){feedback.textContent=error.message;throw error;}
+          });
         },cls);
-        const approve=decisionButton(approved?'Approved ✓':'Approve Tenant','approved');
-        approve.disabled=approved;
-        const sign=btn('Sign Lease',async()=>{
+        const approved=r.decision==='approved';
+        const approve=decision(approved?'Approved ✓':'Approve Tenant','approved');approve.disabled=approved;decisions.append(approve);
+        if(r.decision!=='rejected')decisions.append(decision('Deny','rejected','danger'));
+        const sign=btn(r.meta.lease_status?'Review Lease':'Sign Lease',async()=>{
+          if(r.meta.lease_status){detail.open=true;detail.scrollIntoView({behavior:'smooth',block:'start'});return;}
           if(busy||!approved||!openPortalLease)return;
-          sign.disabled=true;
-          await run(()=>openPortalLease(r.id));
-          sign.disabled=false;
-        },'rb-sign-lease');
-        sign.disabled=!approved||!openPortalLease;
-        if(!approved)sign.title='Approve the tenant before signing the lease.';
-        row.append(approve,sign);
-        if(r.decision!=='rejected')row.append(decisionButton('Reject','rejected','danger'));
-        if(r.decision!=='pending')row.append(decisionButton('Pending','pending','secondary'));
-        item.append(row);
-        if(!approved)item.append(el('small','Approve the tenant to enable Sign Lease.'));
-        else if(!openPortalLease)item.append(el('small','Open the Tenant Applications tab to sign the lease.'));
+          sign.disabled=true;feedback.textContent='';
+          try{await openPortalLease(r.id);}catch(e){feedback.textContent=e.message;}
+          finally{sign.disabled=false;}
+        },'lease-action');
+        sign.disabled=!r.meta.lease_status&&(!approved||!openPortalLease);
+        if(sign.disabled)sign.title=approved?'Open Tenant Applications to sign the lease.':'Approve the tenant before signing the lease.';
+        decisions.append(sign);
+        if(r.decision!=='pending')decisions.append(decision('Set Pending','pending','secondary'));
+        item.append(decisions,feedback);
       }
       if(folder!=='trash'&&r.decision==='approved'&&p&&/^(NY|NEW YORK)$/i.test(String(p.state||'').trim())&&openSharedDraft){
         const openLease=btn('Open prefilled NY lease draft',async()=>{
@@ -166,6 +170,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       }
       const detail=el('details'),summary=el('summary',mode==='messages'?'Open conversation':'Read application and messages');detail.append(summary);
       if(mode==='applications'){
+        if(p?.description)detail.append(el('p',p.description,'rb-pre'));
         const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers);
         for(const d of fields.querySelectorAll('details')){
           if(d.querySelector('[data-private]')){d.remove();continue;}
@@ -208,12 +213,22 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       }
       item.append(detail);list.append(item);
     }
-    if(!list.children.length)list.append(el('p','No applications in this folder.'));
+    if(!list.children.length)list.append(el('p',folder==='inbox'?'No tenant portal applications yet.':'No applications in this folder.'));
     badges();
   }
   render();
   let active=true;window.addEventListener('pagehide',()=>{active=false;},{once:true});
-  setInterval(async()=>{if(!active||busy||document.hidden)return;try{meta=await inbox(db,'list');badges();}catch{}},30000);
+  const tick=setInterval(async()=>{
+    if(!active||!root.contains(list)){clearInterval(tick);return;}
+    if(busy||document.hidden||selected.size||list.querySelector('details[open]'))return;
+    try{
+      const nextMeta=await inbox(db,'list'),nextRows=await requests(db,'inbox');
+      if(!active||!root.contains(list)||busy||selected.size||list.querySelector('details[open]'))return;
+      const changed=JSON.stringify(nextRows)!==JSON.stringify(rows)||JSON.stringify(nextMeta)!==JSON.stringify(meta);
+      meta=nextMeta;rows=nextRows;
+      if(changed)render();else badges();
+    }catch{}
+  },30000);
 }
 
 export async function tenantInbox(db,root,leaseRoot){

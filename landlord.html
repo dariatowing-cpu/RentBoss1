@@ -39,12 +39,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
   body.printing #printArea{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 Georgia,serif}
 }
 
-.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.rb-application-actions{margin:12px 0 4px}
-.rb-application-actions button{min-height:44px;margin:0;max-width:100%}
-.rb-application-actions p:empty{display:none}
-.rb-application-actions p{flex-basis:100%;margin:0}
-.rb-sign-lease{background:#103b40;font-weight:700}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
+.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.application-decisions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.application-decisions button{min-height:44px;flex:1 1 125px;margin:0}.application-decisions p:empty{display:none}.application-decisions p{flex-basis:100%;margin:0}.application-decisions .lease-action{background:#155b91}.application-status{font-weight:bold;color:#075d55}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
  .property-amenities{border:1px solid #dce5eb;border-radius:12px;margin:16px 0;padding:16px;min-width:0}.property-amenities legend{font-weight:bold;padding:0 8px}.amenity-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px}.amenity-options label{margin:0;padding:9px 4px}.amenity-options input{width:19px;height:19px;flex-shrink:0;accent-color:#08796b}
 .rb-delete-check input[type=checkbox],.rb-toolbar input[type=checkbox]{width:21px;height:21px;flex-shrink:0;accent-color:#08796b}.rb-delete-check{flex-wrap:wrap}.rb-delete-check small{font-size:.85em}
 .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
@@ -156,10 +151,14 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="applicationSection">
 <h2>Tenant Applications</h2>
-<div id="applicationDeleteControls"></div>
-<p>Full applications submitted for your properties. Review the property reference, applicant information and decision status.</p>
-<h3>Rental applications</h3><div id="applications"></div>
-<h3>Portal requests</h3><div id="inbox"></div>
+<button type="button" class="secondary" id="refreshApplications">Refresh Applications</button>
+<p>Review submitted applications for your properties. Approve or deny each applicant, then open the lease to review and sign.</p>
+<h3>Tenant portal applications</h3><div id="inbox">Loading tenant applications…</div>
+<div id="listingApplicationGroup">
+  <h3>Property listing applications</h3>
+  <div id="applicationDeleteControls"></div>
+  <div id="applications">Loading listing applications…</div>
+</div>
 <small>Decisions are saved in RentBoss1. Email buttons open a draft in your email app; no email is sent automatically.</small>
 </section>
 
@@ -1088,7 +1087,7 @@ function selectedLeaseApplication(){
   return applications.find(a=>a.id===value('leaseApplication'));
 }
 function describeLeaseApplication(a){
-  if(!a)return applications.length?'Select an application to prefill the lease.':'No rental applications found here. Check Tenant Applications → Portal requests for applications submitted in the tenant portal.';
+  if(!a)return applications.length?'Select an application to prefill the lease.':'No linked rental applications yet. Open Tenant Applications and select Sign Lease on an applicant.';
   const p=propertyById(a.property_id);
   if(!p)return 'The linked rental property is unavailable. No lease can be saved for this application.';
   const detail=[a.applicant_email,a.applicant_phone,propertyAddress(p)].filter(Boolean).join(' · ');
@@ -1289,6 +1288,7 @@ async function openApplicationLease(a){
   return lease;
 }
 async function loadApplications(){
+  $('listingApplicationGroup').hidden=false;
   applications=await query('applications');
   const root=$('applications');root.replaceChildren();
   refreshApplicationSelect();
@@ -1303,35 +1303,39 @@ async function loadApplications(){
 
 
 
-    details(box,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
+    box.append(node('p',propertyContext(p,a.property_id)),node('p','Status: '+(a.status||'pending'),'application-status'),node('p',[a.applicant_email,a.applicant_phone].filter(Boolean).join(' · ')));
+    const applicationDetails=node('details');applicationDetails.append(node('summary','View full application'));
+    details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
     const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
-    const notesLabel=node('label','Landlord notes');notesLabel.append(notes);box.append(notesLabel);
-    const decisions=node('div',undefined,'rb-actions rb-application-actions');
-    const approved=a.status==='approved',canSign=approved&&!!a.tenant_id&&!!p;
+    const notesLabel=node('label','Landlord notes');notesLabel.append(notes);applicationDetails.append(notesLabel);
+    const decisions=node('div',undefined,'application-decisions');
+    async function review(status){
+      await rpc('review_rental_application',{p_application_id:a.id,p_status:status,p_notes:notes.value.trim()||null});
+      await loadApplications();
+      notify('Application '+status+'.');
+      return applications.find(x=>x.id===a.id);
+    }
+    const approved=a.status==='approved';
     const approve=action(approved?'Approved ✓':'Approve Tenant',async()=>{
-      if(!confirm('Approve this rental application? This does not sign or send a lease.'))return;
-      await rpc('review_rental_application',{p_application_id:a.id,p_status:'approved',p_notes:notes.value.trim()||null});
-      await loadApplications();notify('Tenant approved. Use Sign Lease to review the agreement.');
+      if(confirm('Approve this rental application? This does not sign or send a lease.'))await review('approved');
     });
-    approve.disabled=approved;
+    approve.disabled=approved;decisions.append(approve);
+    if(a.status!=='rejected')decisions.append(action('Deny',async()=>{
+      if(confirm('Deny this rental application?'))await review('rejected');
+    },true));
     const sign=action('Sign Lease',async()=>{
       if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&!confirm('Open this application and replace the current lease editor?'))return;
       await openApplicationLease(a);
     });
-    sign.className='rb-sign-lease';sign.disabled=!canSign;
-    if(!canSign)sign.title=approved?'A linked tenant account and property are required.':'Approve the tenant before signing the lease.';
-    decisions.append(approve,sign);
-    for(const [label,status] of [['Reject','rejected'],['Ignore','ignored'],['Pending','pending']]){
-      decisions.append(action(label,async()=>{
-        if(!confirm(label+' this rental application?'))return;
-        await rpc('review_rental_application',{p_application_id:a.id,p_status:status,p_notes:notes.value.trim()||null});
-        await loadApplications();notify('Application decision saved.');
-      },status==='rejected'));
-    }
-    box.append(decisions);
-    if(!canSign)box.append(node('small',approved?'Sign Lease requires a linked tenant account and property.':'Approve the tenant to enable Sign Lease.'));
+    sign.classList.add('lease-action');
+    sign.disabled=!approved||!a.tenant_id||!p;
+    if(sign.disabled)sign.title=approved?'A tenant account and property are required to sign a lease.':'Approve the tenant before signing the lease.';
+    decisions.append(sign);
+    box.append(decisions,applicationDetails);
     const mail=emailLink(a.applicant_email,'RentBoss1 rental application update','Hello '+(a.applicant_name||'')+',\n\nYour application for '+propertyLabel(a.property_id)+' is currently '+(a.status||'pending')+'.\n\nThank you.');
     if(mail)box.append(node('p'),mail);
+    if(a.status!=='pending')box.append(action('Set Pending',async()=>{if(confirm('Return this application to pending?'))await review('pending');}));
+    if(a.status!=='ignored')box.append(action('Ignore',async()=>{if(confirm('Ignore this rental application?'))await review('ignored');}));
     const form=node('form');
     const provider=node('input');provider.required=true;provider.maxLength=100;provider.placeholder='Provider name';
     const url=node('input');url.type='url';url.required=true;url.maxLength=2048;url.placeholder='https://...';
@@ -1367,8 +1371,9 @@ async function loadApplications(){
     root.append(box);
     deletion.attach(box,a.id,'Select application');
   }
-  if(!applications.length)root.textContent='No rental applications yet.';
+  if(!applications.length)root.textContent='No property listing applications yet.';
   await deletion.loadEligibility();
+  $('listingApplicationGroup').hidden=!applications.length;
 }
 function safeHttps(raw){
   let url;try{url=new URL(String(raw||'').trim());}catch{throw new Error('Enter a valid HTTPS provider link.');}
@@ -1681,7 +1686,7 @@ async function loadInbox(){
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=approval-sign2');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=application-actions2');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
@@ -1690,10 +1695,19 @@ async function loadInbox(){
       showDashboardTab('leaseSection',true);$('olderDrafts').open=true;await refreshShared(ref);
     }});
   } catch {
-    const {landlordRequests}=await import('./rentals.js?v=approval-sign2');
+    const {landlordRequests}=await import('./rentals.js?v=application-actions2');
     await landlordRequests(supabase,$('inbox'),properties,openPortalApplicationLease);
   }
 }
+$('refreshApplications').onclick=async()=>{
+  if(!authorized)return;
+  const b=$('refreshApplications');b.disabled=true;
+  try{
+    const listingOk=await runSection('applications',loadApplications);
+    const portalOk=await runSection('inbox',loadInbox);
+    notify(listingOk&&portalOk?'Applications refreshed.':'Some applications could not load. Check the section for details.',!listingOk||!portalOk);
+  }finally{b.disabled=false;}
+};
 async function runSection(id,work){
   try{await work();return true;}
   catch(e){
@@ -1758,7 +1772,7 @@ showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js?v=approval-sign2');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=application-actions2');
     await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',openPortalLease:openPortalApplicationLease,refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';

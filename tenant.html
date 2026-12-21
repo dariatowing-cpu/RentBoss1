@@ -299,7 +299,7 @@ footer {
 
 <p>
 Only email and phone are required to save.
-A property code identifies the recipient when you send.
+Enter the property code and choose Submit Application to Landlord to send your application for review.
 Your landlord receives the shared details and contact
 information, excluding the private section.
 </p>
@@ -331,7 +331,7 @@ information, excluding the private section.
 </button>
 
 <button value="send">
-  Send application
+  Submit Application to Landlord
 </button>
 
 </fieldset>
@@ -852,7 +852,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if (!loaded) {
         loaded=true;
         void refreshShared();
-        import('./rentals.js?v=brand5').then(m=>m.tenantRequests(client)).catch(e=>{
+        import('./rentals.js?v=application-actions2').then(m=>m.tenantRequests(client)).catch(e=>{
           loaded=false;
           access.hidden=false;
           access.textContent=e.message;
