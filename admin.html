@@ -13,9 +13,10 @@ header a { color: white; }
 main { max-width: 1200px; margin: auto; padding: 20px; }
 .card { background: white; padding: 20px; margin: 16px 0; border-radius: 12px; border: 1px solid #ddd; }
 .login { max-width: 420px; margin: 40px auto; }
-input { width: 100%; padding: 14px; margin: 8px 0 18px; border: 1px solid #ccc; border-radius: 7px; font-size: 16px; }
+input:not([type=checkbox]) { width: 100%; padding: 14px; margin: 8px 0 18px; border: 1px solid #ccc; border-radius: 7px; font-size: 16px; }
 button { padding: 12px 16px; margin: 4px; border: 0; border-radius: 7px; background: #08796b; color: white; cursor: pointer; }
-button:disabled { opacity: .5; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+input[type=checkbox] { width: 20px; height: 20px; margin: 5px 8px 5px 0; vertical-align: middle; accent-color: #08796b; }
 .danger { background: #b32635; }
 .secondary { background: #526578; }
 table { width: 100%; border-collapse: collapse; }
@@ -205,40 +206,45 @@ async function applyAction(kind,rows,op){
   const messages=kind==='messages';
   let done=0, confirmed=false, resultText='';
   try{
-    const ids=[...new Set(rows.map(r=>r.id))];
+    const ids=[...new Set(rows.map(r=>r.id).filter(Boolean))];
+    if(!messages && ids.length!==rows.length)throw Error('Invalid or duplicate account selection. Refresh and select again.');
     const names=rows.slice(0,4).map(r=>r.full_name||r.id).join(', ')+(rows.length>4?'…':'');
     const warning=kind==='landlord'
-      ?' This permanently removes selected logins, owned properties, applications, messages and other linked records. Other tenant accounts and protected leases are not deleted.'
-      :' This permanently removes selected logins, applications, messages and other linked records. Landlord properties and protected leases are not deleted.';
+      ?' This permanently removes selected logins, owned properties, applications, messages and other linked records. Other tenant accounts and protected leases are not deleted. Accounts with linked tenancies or protected leases must be archived instead.'
+      :' This permanently removes selected logins, applications, messages and other linked records. Landlord properties and protected leases are not deleted. Email-only guest records are retained unless cleared separately.';
     confirmed=messages
       ? prompt('Permanently erase all guest inquiries and applicant messages for everyone? Type DELETE ALL to confirm.')==='DELETE ALL'
       : await reviewAction(op+' '+rows.length+' '+kind+' account(s)? '+names+(op==='Delete'?warning+' The entire selection must succeed or nothing is deleted.':''),op);
     if(!confirmed)return;
     if(!await checkAdmin())throw Error('Administrator access could not be verified.');
     if(messages){
-      const {data,error}=await supabase.rpc('rb_clear_messages');
+      const {data,error}=await supabase.rpc('rb_clear_messages_v2');
       if(error)throw error;
       resultText=data+' message records deleted.';
     }else if(op==='Delete'){
       message('Deleting selected accounts and associated records…');
-      const {data,error}=await supabase.rpc('rb_delete_accounts',{p_kind:kind,p_ids:ids});
+      const {data,error}=await supabase.rpc('rb_delete_accounts_v2',{p_kind:kind,p_ids:ids});
       if(error)throw error;
-      if(data!==ids.length)throw Error('Supabase did not confirm the expected number of deletions. Refresh and check the account list.');
-      done=data;
+      const returned=data?.deleted_ids;
+      if(!Array.isArray(returned) || Number(data.deleted_count)!==ids.length ||
+        returned.length!==ids.length || ids.some(id=>!returned.includes(id)))
+        throw Error('Supabase did not confirm the exact accounts deleted. Refresh and check the account list.');
+      done=returned.length;
       resultText='Permanently deleted '+done+' '+kind+' account(s) from Supabase.';
     }else{
       for(const row of rows){
         message(op+' in progress, '+(done+1)+' of '+rows.length);
         if(op==='Archive'||op==='Restore'){
           const q=supabase.from('rb_admin_archive');
-          const result=await (op==='Archive'?q.upsert({kind,profile_id:row.id}):q.delete().eq('kind',kind).eq('profile_id',row.id)).select('profile_id').single();
+          const result=await (op==='Archive'?q.upsert({kind,profile_id:row.id},{onConflict:'kind,profile_id'}):q.delete().eq('kind',kind).eq('profile_id',row.id)).select('profile_id').single();
           if(result.error)throw result.error;
         }else{
-          const decision=op==='Approve'?'approved':'rejected';
+          const decision=({Approve:'approved',Reject:'rejected',Pending:'pending'})[op];
+          if(!decision)throw Error('Unknown approval action.');
           const {error,data}=kind==='tenant'?await supabase.rpc('rb_review_tenant',{target:row.id,decision}):
             await supabase.from('landlords').update({status:decision}).eq('id',row.id).select('status').single();
           if(error)throw error;
-          if((kind==='tenant'?data:data.status)!==decision)throw Error('Status not verified.');
+          if((kind==='tenant'?data:data?.status)!==decision)throw Error('Status not verified.');
         }
         done++;
       }
@@ -247,10 +253,12 @@ async function applyAction(kind,rows,op){
   }catch(e){
     const setup=['PGRST202','42883'].includes(e.code) && op==='Delete';
     const prefix=messages?'Message cleanup failed. ':op==='Delete'?'Deletion not confirmed. ':'Completed '+done+' of '+rows.length+'. ';
-    resultText=prefix+(setup?'Install the account deletion SQL migration in the RentBoss1 Supabase SQL Editor, then refresh.':(e.message||String(e))+(e.details?' Details: '+e.details:''));
+    resultText=prefix+(setup?'Install the v2 account deletion SQL migration (202612200002_admin_account_deletion_v2.sql) in the RentBoss1 Supabase SQL Editor, then refresh.':(e.message||String(e))+(e.details?' Details: '+e.details:''));
   }finally{
-    if(confirmed){await refresh();message(resultText||'Action not confirmed.');if(resultText)await reviewAction(resultText);}
-    working=false;
+    try {
+      if(confirmed){await refresh();message(resultText||'Action not confirmed.');if(resultText)await reviewAction(resultText);}
+      else if(resultText)message(resultText);
+    } finally { working=false; }
   }
 }
 el('clearMessages').onclick=()=>applyAction('messages',[{}],'Delete');
@@ -272,11 +280,12 @@ async function controls(kind,body){
   bar.append(count);
   const buttons=[];
   function sync(){
+    all.disabled=!items.length;
     const n=items.filter(i=>i.box.checked).length;
     all.checked=n>0&&n===items.length;
     all.indeterminate=n>0&&n<items.length;
     count.textContent=n+' selected ';
-    buttons.forEach(b=>b.disabled=!n);
+    buttons.forEach(b=>b.disabled=!n||b.dataset.unavailable==='true');
   }
   all.onchange=()=>{items.forEach(i=>i.box.checked=all.checked);sync()};
   function make(op,get){
@@ -286,8 +295,9 @@ async function controls(kind,body){
     b.onclick=()=>applyAction(kind,get(),op);
     return b;
   }
-  for(const op of ['Approve','Archive','Restore','Reject','Delete']){
+  for(const op of ['Approve','Pending','Archive','Restore','Reject','Delete']){
     const b=make(op,()=>items.filter(i=>i.box.checked).map(i=>i.row));
+    if(error && ['Archive','Restore'].includes(op))b.dataset.unavailable='true';
     buttons.push(b);bar.append(b);
   }
   if(error)bar.append('Archive needs database setup.');
@@ -300,7 +310,10 @@ async function controls(kind,body){
     items.push({box,row});
     const saved=archived.has(String(row.id));
     tr.firstChild.prepend(box,saved?' Archived · ':' ');
-    actions.append(make(saved?'Restore':'Archive',()=>[row]),make('Delete',()=>[row]));
+    const archiveButton=make(saved?'Restore':'Archive',()=>[row]);
+    archiveButton.disabled=!!error;
+    actions.append(archiveButton,make('Delete',()=>[row]));
+    sync();
   };
 }
 function editButton(kind, row, direct) {
@@ -399,32 +412,18 @@ async function loadTenants() {
   el('tenantNote').textContent = error ? 'Tenant profiles unavailable. Check database setup and permissions.'
     : direct ? 'Showing available tenant records only. Registration details require database setup.'
     : data.length ? '' : 'No registered tenants.';
-  if(data?.some(row=>!row.status)) el('tenantNote').textContent='Run the rental setup SQL in Supabase, then refresh to enable approval controls.';
+  if(data?.some(row=>!row.status)) el('tenantNote').textContent='Some tenant statuses are unavailable. Approval actions require the installed tenant review RPC.';
   const addTenant=await controls('tenant',body);
   for (const row of data || []) {
     const tr = document.createElement('tr');
     const action = cell('');
-    if (!direct && row.status) {
-      for (const [decision,label] of Object.entries({approved:'Approve',rejected:'Reject',pending:'Pending'})) {
-        const button = document.createElement('button');
-        button.textContent = label;
-        button.className = decision === 'rejected' ? 'danger' : decision === 'pending' ? 'secondary' : '';
-        button.disabled = row.status === decision;
-        button.onclick = async () => {
-          button.disabled = true;
-          try {
-            if (!await checkAdmin()) return;
-            const result = await supabase.rpc('rb_review_tenant',{target:row.id,decision});
-            if (result.error || result.data !== decision) throw new Error('Tenant status could not be saved.');
-            await loadTenants();
-            message('Tenant status updated.');
-          } catch (error) {
-            message(error.message);
-            button.disabled = false;
-          }
-        };
-        action.append(button);
-      }
+    for (const [decision,label] of Object.entries({approved:'Approve',rejected:'Reject',pending:'Pending'})) {
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;
+      button.className=decision==='rejected'?'danger':decision==='pending'?'secondary':'';
+      button.disabled=row.status===decision;
+      button.onclick=()=>applyAction('tenant',[row],label);
+      action.append(button);
     }
     action.append(editButton('tenant',row,direct));
     tr.append(cell(row.full_name || row.id),cell(row.email || '—'),cell(row.status || 'Setup required'),action);
@@ -464,29 +463,7 @@ async function loadLandlords() {
         status === 'pending' ? 'secondary' : '';
       button.disabled = landlord.status === status;
 
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          if (!await checkAdmin()) return;
-
-          const { data: updated, error } = await supabase
-            .from('landlords')
-            .update({ status })
-            .eq('id', landlord.id)
-            .select('id,status')
-            .maybeSingle();
-
-          if (error) throw error;
-          if (!updated) throw new Error('No account was updated.');
-
-          message('Landlord status updated.');
-          await loadLandlords();
-        } catch (error) {
-          message(error.message);
-        } finally {
-          button.disabled = landlord.status === status;
-        }
-      };
+      button.onclick=()=>applyAction('landlord',[landlord],button.textContent);
       actions.append(button);
     }
     actions.append(editButton('landlord',landlord,direct));
