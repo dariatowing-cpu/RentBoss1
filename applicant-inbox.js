@@ -25,27 +25,12 @@ function leaseDisplay(root,lease){
   if(lease.tenant_signed_at)root.append(el('p','Tenant signature: '+lease.tenant_signature+' · '+when(lease.tenant_signed_at)));
   if(lease.landlord_signed_at)root.append(el('p','Landlord signature: '+lease.landlord_signature+' · '+when(lease.landlord_signed_at)));
 }
-function signControl(root,caption,run,recordedName){
-  const automatic=recordedName!==undefined;
-  const identity=String(recordedName||'').trim();
-  const validIdentity=identity.length>=2&&identity.length<=150&&identity.toLowerCase()!=='landlord';
-  const wrap=el(automatic?'div':'label',automatic?null:'Full legal name',automatic?'rb-signing-identity':null);
-  let name;
-  if(automatic)wrap.append(el('small','Signing as (from your landlord profile)'),el('strong',validIdentity?identity:'Legal name not recorded'),el('small',validIdentity?'Automatically filled. Contact the administrator if incorrect.':'Contact the administrator before signing.'));
-  else{name=el('input');name.maxLength=150;name.autocomplete='name';wrap.append(name);}
-  const consent=el('input');consent.type='checkbox';consent.disabled=automatic&&!validIdentity;
-  const agree=el('label',null,automatic?'rb-check rb-signing-consent':'rb-check');
-  agree.append(consent,document.createTextNode(' I have reviewed the agreement, consent to electronic records and signatures, and intend to sign this agreement.'));
+function signControl(root,caption,run){
+  const wrap=el('label','Full legal name'),name=el('input');name.maxLength=150;name.autocomplete='name';wrap.append(name);
+  const consent=el('input');consent.type='checkbox';const agree=el('label',null,'rb-check');agree.append(consent,document.createTextNode(' I have reviewed the agreement, consent to electronic records and signatures, and intend to sign this agreement.'));
   const note=el('p');note.setAttribute('role','status');
-  let signing=false,signed=false;
-  const b=btn(caption,async()=>{
-    if(signing||signed)return;
-    const signature=automatic?identity:name.value.trim();
-    if(!consent.checked||(automatic?!validIdentity:signature.length<2)){note.textContent=automatic?'Your recorded legal name and consent are required.':'Enter your name and check the consent box.';return;}
-    if(!automatic&&!confirm('Submit your electronic signature?'))return;
-    signing=true;b.disabled=true;try{await run(signature);signed=true;}catch(e){note.textContent=e.message;}finally{signing=false;b.disabled=signed||(automatic&&(!validIdentity||!consent.checked));}
-  },automatic?'rb-signing-button':null);
-  if(automatic){b.disabled=true;consent.onchange=()=>{b.disabled=signing||signed||!validIdentity||!consent.checked;};}
+  const b=btn(caption,async()=>{if(!consent.checked||name.value.trim().length<2){note.textContent='Enter your name and check the consent box.';return;}
+    if(!confirm('Submit your electronic signature?'))return;b.disabled=true;try{await run(name.value.trim());}catch(e){note.textContent=e.message;}finally{b.disabled=false;}});
   root.append(wrap,agree,b,note);
 }
 function manualEmail(root,email,subject,body,label='Open individual email draft'){
@@ -62,7 +47,7 @@ function templateValue(v,phone){
   return '';
 }
 
-export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,recordedLandlordName=''}={}){
+export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,openPortalLease=null}={}){
   // Don't replace the old inbox until the new API is available.
   let meta=await inbox(db,'list'),rows=await requests(db,'inbox'),folder='inbox',mode=initialMode==='messages'?'messages':'applications',selected=new Set(),busy=false;
   root.replaceChildren();
@@ -146,6 +131,15 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       const p=properties.find(p=>p.id===r.property_code);
       item.append(el('p',[r.answers.phone,r.answers.email].filter(Boolean).join(' · ')||'No contact details'),el('p',(propertyInfo(p)||[r.property_name||'Property',r.property_code?'Property #'+propertyCode(r.property_code):''].filter(Boolean).join(' · '))+' · '+r.decision+(r.meta.lease_status?' · Lease '+r.meta.lease_status:'')));
       if(p?.description)item.append(el('p',p.description,'rb-pre'));
+      if(mode==='applications'&&folder!=='trash'&&openPortalLease&&['pending','approved'].includes(r.decision)){
+        const sign=btn('Approve Tenant – Sign Lease',async()=>{
+          if(r.decision==='pending'&&!confirm('Approve this tenant and open the lease for review? Nothing will be signed automatically.'))return;
+          sign.disabled=true;
+          try{await openPortalLease(r.id);}catch(e){note.textContent=e.message;}
+          finally{sign.disabled=false;}
+        });
+        item.append(sign);
+      }
       if(folder!=='trash'&&r.decision==='approved'&&p&&/^(NY|NEW YORK)$/i.test(String(p.state||'').trim())&&openSharedDraft){
         const openLease=btn('Open prefilled NY lease draft',async()=>{
           openLease.disabled=true;
@@ -189,7 +183,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
         if(t.lease){
           leaseDisplay(thread,t.lease);
           manualEmail(thread,r.answers.email,'Your rental lease agreement','Congratulations! Your lease is ready. Please sign in to RentBoss1 and review and sign your lease in My Lease. https://rentboss1.com/tenant.html','Open individual lease email draft');
-          if(t.lease.tenant_signed_at&&!t.lease.landlord_signed_at)signControl(thread,'Countersign lease',async sig=>{await inbox(db,'countersign',{request_id:r.id,input:sig,consent:true});await showThread();},recordedLandlordName);
+          if(t.lease.tenant_signed_at&&!t.lease.landlord_signed_at)signControl(thread,'Countersign lease',async sig=>{await inbox(db,'countersign',{request_id:r.id,input:sig,consent:true});await showThread();});
         }
         threadDisplay(thread,t);
         if(folder!=='trash'){

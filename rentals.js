@@ -149,7 +149,7 @@ export async function tenantRequests(db) {
   if(!list.children.length) list.textContent='No submitted requests.';
   if(!checks.children.length) checks.textContent='No screening invitations.';
 }
-export async function landlordRequests(db,root,properties=[]){
+export async function landlordRequests(db,root,properties=[],openPortalLease=null){
   root.replaceChildren();
   try {
     const rows=await api(db,'inbox');
@@ -173,7 +173,7 @@ export async function landlordRequests(db,root,properties=[]){
       box.append(shared);
       const change=async(op,choice)=>{
         await api(db,op,{request_id:r.id,choice});
-        await landlordRequests(db,root,properties);
+        await landlordRequests(db,root,properties,openPortalLease);
       };
       if(r.declined) box.append(node('p','Screening invitation declined.'));
       else if(r.decision==='pending'){
@@ -185,8 +185,14 @@ export async function landlordRequests(db,root,properties=[]){
           await change('invite',url.value.trim());
         });
       }
+      if(openPortalLease&&['pending','approved'].includes(r.decision)){
+        action(box,'Approve Tenant – Sign Lease',async()=>{
+          if(r.decision==='pending'&&!confirm('Approve this tenant and open the lease for review? Nothing will be signed automatically.'))return;
+          await openPortalLease(r.id);
+        });
+      }
       for(const [label,value] of [['Approve','approved'],['Reject','rejected'],['Pending','pending']]){
-        if(value!==r.decision) action(box,label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
+        if(value!==r.decision) action(box,value==='approved'&&openPortalLease?'Approve only':label,async()=>{if(confirm(label+' this application?'))await change('decide',value);});
       }
       root.append(box);
     }
