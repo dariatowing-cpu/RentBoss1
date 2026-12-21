@@ -221,6 +221,7 @@ footer {
 
 <div class="menu">
 
+  <button onclick="showSection('cleanup')">Manage &amp; Delete Records</button>
   <button onclick="showSection('dashboard')">
     Dashboard
   </button>
@@ -259,6 +260,7 @@ footer {
 
 </div>
 
+<section id="cleanup" class="panel hidden"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section id="dashboard" class="panel">
 
 <h2>Welcome to RentBoss1</h2>
@@ -792,6 +794,7 @@ function completedLeaseText(lease){
 }
 function lock() {
   document.getElementById('sharedLeases').replaceChildren();
+  document.getElementById('recordCleanup').replaceChildren();
   resetLinkedActions();
   clearMessageHistory();
   portal.hidden = true;
@@ -822,6 +825,9 @@ document.getElementById('refreshShared').onclick=refreshShared;
       portal.style.display = '';
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
       if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
+      if(!document.getElementById('recordCleanup').childNodes.length){
+        import('./record-cleanup.js?v=1').then(m=>{if(check===version)m.mountRecordCleanup(client,document.getElementById('recordCleanup'),'tenant',async n=>{alert(n+' record(s) deleted. The dashboard will reload.');location.reload();});}).catch(e=>{document.getElementById('recordCleanup').textContent=e.message;});
+      }
       if (!loaded) {
         loaded=true;
         void refreshShared();
