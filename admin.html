@@ -55,6 +55,7 @@ dialog::backdrop {background:#103b4088}
 <section class="card">
 <h2>Administrator Dashboard</h2>
 <p id="account"></p>
+<button type="button" class="danger" id="clearMessages">Delete All Messages</button>
 <button id="refresh">Refresh Dashboard</button>
 </section>
 
@@ -182,33 +183,95 @@ dialog.onclose = () => {
 };
 el('cancel').onclick = () => dialog.close();
 
-function deleteButton(kind, row) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'danger';
-  button.textContent = 'Delete';
-  button.disabled = !row.id;
-  button.onclick = async () => {
-    const name = row.full_name || row.email || row.id;
-    if (!confirm('Permanently delete the ' + kind + ' profile for ' + name + '? Linked records may also be removed. This does not delete the sign-in account.')) return;
-    button.disabled = true;
-    try {
-      const {data,error} = await supabase.from(kind+'s').delete().eq('id',row.id).select('id').single();
-      if (error || data?.id !== row.id) {
-        alert(error?.code === '23503' ? 'Linked records prevent deletion.' : 'Deletion could not be verified. Refresh and check administrator permissions.');
-        return;
-      }
-      button.closest('tr')?.remove();
-      await refresh();
-    } catch {
-      alert('Refresh the dashboard to verify the profile status.');
-    } finally {
-      button.disabled = false;
-    }
-  };
-  return button;
-}
 
+let working=false;
+async function applyAction(kind,rows,op){
+  if(working || !rows.length)return;
+  const messages=kind==='messages';
+  if(messages ? prompt('Permanently erase all guest inquiries and applicant messages for everyone? Type DELETE ALL to confirm.')!=='DELETE ALL'
+    : !confirm(op+' '+rows.length+' '+kind+' profile(s)? '+rows.slice(0,4).map(r=>r.full_name||r.id).join(', ')+(rows.length>4?'…':'')+
+      (op==='Delete'?' This permanently removes Supabase logins, profiles and linked records.':'')))return;
+  working=true;
+  let done=0;
+  try{
+    if(!await checkAdmin())return;
+    if(messages){
+      const {data,error}=await supabase.rpc('rb_clear_messages');
+      if(error)throw error;
+      alert(data+' message records deleted.');
+      return;
+    }
+    for(const row of rows){
+      if(op==='Archive'||op==='Restore'){
+        const q=supabase.from('rb_admin_archive');
+        const result=await (op==='Archive'?q.upsert({kind,profile_id:row.id}):q.delete().eq('kind',kind).eq('profile_id',row.id)).select('profile_id').single();
+        if(result.error)throw result.error;
+      }else if(op==='Delete'){
+        const {error}=await supabase.rpc('rb_delete_account',{p_kind:kind,p_id:row.id});
+        if(error)throw error;
+      }else{
+        const decision=op==='Approve'?'approved':'rejected';
+        const {error,data}=kind==='tenant'?await supabase.rpc('rb_review_tenant',{target:row.id,decision}):
+          await supabase.from('landlords').update({status:decision}).eq('id',row.id).select('status').single();
+        if(error)throw error;
+        if((kind==='tenant'?data:data.status)!==decision)throw Error('Status not verified.');
+      }
+      done++;
+    }
+    alert(op+' completed for '+done+' profile(s).');
+  }catch(e){alert((messages?'Message cleanup failed. ':done+' of '+rows.length+' completed. ')+e.message)}
+  finally{working=false;await refresh()}
+}
+el('clearMessages').onclick=()=>applyAction('messages',[{}],'Delete');
+async function controls(kind,body){
+  const table=body.closest('table');
+  const bar=document.createElement('div');
+  el(kind+'Bulk')?.remove();
+  bar.id=kind+'Bulk';
+  table.before(bar);
+  const {data,error}=await supabase.from('rb_admin_archive').select('profile_id').eq('kind',kind);
+  const archived=new Set((data||[]).map(a=>String(a.profile_id)));
+  const items=[];
+  const all=document.createElement('input');
+  all.type='checkbox';
+  const label=document.createElement('label');
+  label.append(all,' Check All ');
+  bar.append(label);
+  const count=document.createElement('span');
+  bar.append(count);
+  const buttons=[];
+  function sync(){
+    const n=items.filter(i=>i.box.checked).length;
+    all.checked=n>0&&n===items.length;
+    all.indeterminate=n>0&&n<items.length;
+    count.textContent=n+' selected ';
+    buttons.forEach(b=>b.disabled=!n);
+  }
+  all.onchange=()=>{items.forEach(i=>i.box.checked=all.checked);sync()};
+  function make(op,get){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=op;
+    b.className=op==='Delete'||op==='Reject'?'danger':'secondary';
+    b.onclick=()=>applyAction(kind,get(),op);
+    return b;
+  }
+  for(const op of ['Approve','Archive','Restore','Reject','Delete']){
+    const b=make(op,()=>items.filter(i=>i.box.checked).map(i=>i.row));
+    buttons.push(b);bar.append(b);
+  }
+  if(error)bar.append('Archive needs database setup.');
+  sync();
+  return (tr,row,actions)=>{
+    if(!row.id)return;
+    const box=document.createElement('input');box.type='checkbox';
+    box.setAttribute('aria-label','Select '+(row.full_name||row.id));
+    box.onchange=sync;
+    items.push({box,row});
+    const saved=archived.has(String(row.id));
+    tr.firstChild.prepend(box,saved?' Archived · ':' ');
+    actions.append(make(saved?'Restore':'Archive',()=>[row]),make('Delete',()=>[row]));
+  };
+}
 function editButton(kind, row, direct) {
   const button = document.createElement('button');
   button.textContent = 'Edit';
@@ -306,6 +369,7 @@ async function loadTenants() {
     : direct ? 'Showing available tenant records only. Registration details require database setup.'
     : data.length ? '' : 'No registered tenants.';
   if(data?.some(row=>!row.status)) el('tenantNote').textContent='Run the rental setup SQL in Supabase, then refresh to enable approval controls.';
+  const addTenant=await controls('tenant',body);
   for (const row of data || []) {
     const tr = document.createElement('tr');
     const action = cell('');
@@ -331,8 +395,9 @@ async function loadTenants() {
         action.append(button);
       }
     }
-    action.append(editButton('tenant',row,direct),deleteButton('tenant',row));
+    action.append(editButton('tenant',row,direct));
     tr.append(cell(row.full_name || row.id),cell(row.email || '—'),cell(row.status || 'Setup required'),action);
+    addTenant(tr,row,action);
     body.append(tr);
   }
   return !error;
@@ -341,6 +406,7 @@ async function loadTenants() {
 async function loadLandlords() {
   const tbody = el('landlords');
   tbody.replaceChildren();
+  const addLandlord=await controls('landlord',tbody);
 
   const {data,error,direct} = await profiles('landlord');
   el('landlordNote').textContent = direct ? 'Showing available fields only. Full registration details require database setup.' : '';
@@ -392,8 +458,9 @@ async function loadLandlords() {
       };
       actions.append(button);
     }
-    actions.append(editButton('landlord',landlord,direct),deleteButton('landlord',landlord));
+    actions.append(editButton('landlord',landlord,direct));
     tr.append(actions);
+    addLandlord(tr,landlord,actions);
     tbody.append(tr);
   }
   return true;
