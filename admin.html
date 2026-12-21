@@ -167,21 +167,35 @@ function showLogin() {
   }
 }
 
+let adminEpoch = 0, adminId;
+function leaveAdmin() {
+  ++adminEpoch;
+  document.body.hidden = true;
+  location.replace('login.html?role=admin');
+}
 async function checkAdmin() {
+  const epoch = adminEpoch;
   const { data: auth, error } = await supabase.auth.getUser();
 
+  if (epoch !== adminEpoch) return false;
+  if (error?.name === 'AuthSessionMissingError' || (!error && !auth?.user)) {
+    leaveAdmin();
+    return false;
+  }
   if (error || !auth?.user) {
     showLogin();
     message('Please sign in as administrator.');
     return false;
   }
 
+  adminId = auth.user.id;
   const { data, error: roleError } = await supabase
     .from('admin_users')
     .select('user_id')
     .eq('user_id', auth.user.id)
     .maybeSingle();
 
+  if (epoch !== adminEpoch) return false;
   if (roleError || !data) {
     showLogin();
     const { error: logoutError } = await supabase.auth.signOut({ scope: 'local' });
@@ -195,6 +209,7 @@ async function checkAdmin() {
 
   protectedAdminIds=new Set([String(auth.user.id)]);
   const admins=await supabase.from('admin_users').select('user_id');
+  if (epoch !== adminEpoch) return false;
   for(const a of admins.data||[])protectedAdminIds.add(String(a.user_id));
   el('login').hidden = true;
   el('dashboard').hidden = false;
@@ -596,6 +611,12 @@ el('refresh').onclick = refresh;
 try {
   const { db } = await import('./config.js');
   supabase = await db();
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' ||
+        (event === 'SIGNED_IN' && adminId && session?.user?.id !== adminId)) leaveAdmin();
+  });
+  window.addEventListener('pagehide', () => { ++adminEpoch; document.body.hidden = true; });
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   el('signIn').disabled = false;
   await refresh();
 } catch (error) {

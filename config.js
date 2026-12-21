@@ -1,8 +1,8 @@
-
-const SUPABASE_URL =
+const authPreview = location.origin === 'http://localhost:4173';
+const SUPABASE_URL = authPreview ? 'https://gimlgchekznoszmrxabk.supabase.co' :
   'https://vuhavhknmgyiyqfakfyj.supabase.co';
 
-const SUPABASE_PUBLISHABLE_KEY =
+const SUPABASE_PUBLISHABLE_KEY = authPreview ? 'sb_publishable_EUOBUJTXg-GKrqHDBnepkw_bvQIrTGK' :
   'sb_publishable_cRaWAwV8Eaajv5ffWCt8Xg_Kb-U_aZ3';
 
 let clientPromise = null;

@@ -802,10 +802,23 @@ document.getElementById('refreshShared').onclick=refreshShared;
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyButton.addEventListener('click', () => void loadMessageHistory(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
-  let version = 0, loaded = false;
+  let version = 0, loaded = false, tenantId;
+  function leaveTenant() {
+    ++version;
+    lock();
+    const lease = /^#lease-([a-f0-9-]{36})$/i.exec(location.hash);
+    const suffix = lease ? '&lease='+lease[1] : location.hash==='#leases' ? '&view=leases' : '';
+    location.replace('login.html?role=tenant'+suffix);
+  }
   async function verify() {
     const check = ++version;
     try {
+      const {data:identity,error:authError} = await client.auth.getUser();
+      if (check !== version) return;
+      if (authError?.name === 'AuthSessionMissingError' || (!authError && !identity?.user)) return leaveTenant();
+      if (authError) return lock();
+      if (tenantId && tenantId !== identity.user.id) return leaveTenant();
+      tenantId = identity.user.id;
       const {data,error} = await client.rpc('rb_tenant_status');
       if (check !== version) return;
       if (error || data !== 'approved') return lock();
@@ -846,14 +859,14 @@ document.getElementById('refreshShared').onclick=refreshShared;
           // Keep the existing portal functional if the new database migration has not been installed.
         });
       }
-    } catch { lock(); }
+    } catch { if (check === version) lock(); }
   }
-  client.auth.onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') { ++version; lock(); location.replace('login.html?role=tenant'); }
+  client.auth.onAuthStateChange((event,session) => {
+    if (event === 'SIGNED_OUT' || (event === 'SIGNED_IN' && tenantId && session?.user?.id !== tenantId)) return leaveTenant();
     if (event === 'SIGNED_IN') setTimeout(verify,0);
   });
   window.addEventListener('pagehide',()=>{ ++version; lock(); });
-  window.addEventListener('pageshow',event=>{if(event.persisted) verify();});
+  window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});
   window.addEventListener('focus',verify);
   await verify();
 } catch { lock(); }
