@@ -77,12 +77,12 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="dashboard" hidden>
 <section class="card">
 <h2>Welcome, <span id="landlordName">Landlord</span></h2>
-<nav class="dashboard-tabs" aria-label="Dashboard sections"><a id="tab-propertySection" href="#propertySection">My Properties</a><a id="tab-applicationSection" href="#applicationSection">Tenant Applications</a><a id="tab-messageSection" href="#messageSection">Messages</a><a id="tab-leaseSection" href="#leaseSection">Leases</a><a id="tab-screeningSection" href="#screeningSection">Background Checks</a><a id="tab-paymentSection" href="#paymentSection">Rent Payments</a><a id="tab-subscriptionSection" href="#subscriptionSection">Subscription</a></nav>
+<nav class="dashboard-tabs" aria-label="Dashboard sections"><a id="tab-propertySection" href="#propertySection">My Properties</a><a id="tab-applicationSection" href="#applicationSection">Tenant Applications</a><a id="tab-messageSection" href="#messageSection">Messages</a><a id="tab-leaseSection" href="#leaseSection">Leases</a><a id="tab-screeningSection" href="#screeningSection">Background Checks</a><a id="tab-paymentSection" href="#paymentSection">Rent Payments</a><a id="tab-subscriptionSection" href="#subscriptionSection">Subscription</a><a id="tab-cleanupSection" href="#cleanupSection">Manage &amp; Delete Records</a></nav>
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
 </section>
 
 <section class="card" id="propertySection">
-<h2>My Properties</h2>
+<h2>My Properties</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <h3 id="propertyFormHeading">Add Property</h3>
 <form id="propertyForm">
 <input type="hidden" id="propertyId">
@@ -138,7 +138,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="applicationSection">
-<h2>Tenant Applications</h2>
+<h2>Tenant Applications</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Full applications submitted for your properties. Review the property reference, applicant information and decision status.</p>
 <h3>Rental applications</h3><div id="applications"></div>
 <h3>Portal requests</h3><div id="inbox"></div>
@@ -146,7 +146,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="messageSection" hidden>
-<h2>Messages</h2>
+<h2>Messages</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <h3>Property interest messages</h3>
 <p>Visitors can send these messages without completing a rental application. Guest emails are not verified.</p>
 <div id="guestInquiries">Loading messages...</div>
@@ -154,7 +154,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="applicationMessages"></div>
 </section>
 <section class="card" id="leaseSection">
-<h2>Leases</h2>
+<h2>Leases</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <h3>Electronic lease</h3><p>Approve an application to start. Review the prefilled details and complete the terms before signing.</p>
 
 
@@ -219,13 +219,13 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="screeningSection">
-<h2>Background Checks</h2>
+<h2>Background Checks</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Use an authorized screening provider. Obtain applicant consent through the provider. RentBoss1 saves invitation links; it does not perform a background check or charge a screening fee.</p>
 <div id="screeningList"></div>
 </section>
 
 <section class="card" id="paymentSection">
-<h2>Rent Payment Instructions</h2>
+<h2>Rent Payment Instructions</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Save instructions only. RentBoss1 does not collect or verify payments yet.</p>
 <form id="paymentForm">
 <label>Property<select id="paymentProperty" required></select></label>
@@ -236,6 +236,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </form>
 <div id="paymentList"></div>
 </section>
+<section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
 <h2>My Subscription</h2>
 <p>Subscription checkout will be enabled after the billing provider is connected.</p>
@@ -344,8 +345,8 @@ async function save(table,record,id=null,extra={}){
   return saved.id;
 }
 async function remove(table,id){
-  const removed=await result(supabase.from(table).delete().eq('id',id).eq('landlord_id',userId).select('id').single());
-  if(!removed?.id)throw new Error('Record was not removed.');
+  const {deleteRecords}=await import('./record-cleanup.js?v=1');
+  await deleteRecords(supabase,'landlord',table,[String(id)]);
 }
 function money(v){
   if(v===undefined||v===null||v==='')return '';
@@ -1578,7 +1579,7 @@ function propertyReference(id){
 function propertyContext(p,id){
   return p?propertyAddress(p)+' · Property #'+propertyReference(p.id):'Property #'+propertyReference(id);
 }
-const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection'];
+const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection','cleanupSection'];
 function showDashboardTab(id,scroll=true){
   if(id==='messagesSection')id='messageSection';
   if(!dashboardTabs.includes(id))id='propertySection';
@@ -1655,6 +1656,10 @@ async function initialize(){
     $('landlordName').textContent=landlordName;
     authorized=true;$('dashboard').hidden=false;
     await refresh();
+    try {
+      const {mountRecordCleanup}=await import('./record-cleanup.js?v=1');
+      if(check===authCheckVersion)mountRecordCleanup(supabase,$('recordCleanup'),'landlord',()=>refresh());
+    }catch(e){$('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
   }catch(e){
     if(check===authCheckVersion)lock('Unable to verify your account. Reload this page or sign in again. '+(e.message||''));
   }
