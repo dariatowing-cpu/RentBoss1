@@ -56,21 +56,54 @@ export function mountLeaseChecklist(host, {texts, required = [], active = () => 
       for (const label of missingLeaseFields(field.value)) {
         count++;
         mark(field);
-        const row = document.createElement('label');
-        row.textContent = label.charAt(0).toUpperCase() + label.slice(1);
-        const input = document.createElement('input');
+        const row = document.createElement('div');
+        const disclosure = /disclosures|list what applies/i.test(label);
+        const shortStay = /^\s*SHORT-STAY AGREEMENT/i.test(field.value);
+        const title = document.createElement('strong');
+        title.textContent = disclosure ? 'Required lease disclosures and additional documents' :
+          label.charAt(0).toUpperCase() + label.slice(1);
+        row.append(title);
+        const input = document.createElement(disclosure ? 'textarea' : 'input');
         input.placeholder = 'Enter the agreed information';
         input.maxLength = 2000;
-        if (/disclosures|list what applies/i.test(label)) {
-          input.placeholder = 'List applicable documents or explain if none apply after review';
+        input.setAttribute('aria-label', title.textContent);
+        if (disclosure) {
+          const help = document.createElement('p');
+          help.style.fontWeight = 'normal';
+          help.textContent = 'Enter the actual names of the notices, attachments and any additional agreed terms. Complete the applicable notices and give the tenant copies before signing. Do not enter just “None” or leave this blank.';
+          row.append(help);
+          const examples = document.createElement('ul');
+          examples.style.fontWeight = 'normal';
+          const items = shortStay ?
+            ['Applicable safety or legally required notices, house rules and any agreed addendum.'] :
+            ['Flood history and risk notice — required for New York residential leases; check the actual property’s FEMA flood status and known flood history.',
+             'Sprinkler system notice — required for New York residential leases; state whether a working, maintained system exists and, if so, its last maintenance and inspection date.',
+             'Good Cause Eviction Law notice — review whether the property is covered or exempt and complete the required notice.',
+             'Lead-based paint disclosure — required for most pre-1978 housing, subject to exemptions.',
+             'Any other required local notices, lease riders or agreed addendums.'];
+          for (const item of items) {
+            const li = document.createElement('li');
+            li.textContent = item;
+            examples.append(li);
+          }
+          row.append(examples);
+          const note = document.createElement('p');
+          note.style.fontWeight = 'normal';
+          note.textContent = (shortStay ? 'Example (only if true): House rules and applicable safety notices provided.' : 'Example (only if true): Completed flood risk notice, sprinkler notice and Good Cause Eviction Law notice included; applicable lead disclosure supplied; parking addendum attached.') + ' Listing a document here does not attach it, deliver it or replace its required wording.';
+          row.append(note);
+          input.rows = 4;
+          input.placeholder = 'List the documents and any additional terms that actually apply…';
         }
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = 'Apply to lease';
         button.onclick = () => {
           const answer = input.value.trim();
-          if (!answer || missingLeaseFields(answer).length) {
-            input.setCustomValidity('Enter the actual agreed information.');
+          if (!answer || missingLeaseFields(answer).length ||
+              (disclosure && /^(?:none|n\/?a|not applicable|no|nothing)[.!\s]*$/i.test(answer))) {
+            input.setCustomValidity(disclosure ?
+              'List the actual documents, or explain after review why no additional documents apply. Required notices must still be provided.' :
+              'Enter the actual agreed information.');
             input.reportValidity();
             return;
           }
@@ -81,7 +114,7 @@ export function mountLeaseChecklist(host, {texts, required = [], active = () => 
         };
         input.oninput = () => input.setCustomValidity('');
         input.onkeydown = event => {
-          if (event.key === 'Enter') { event.preventDefault(); button.click(); }
+          if (event.key === 'Enter' && !disclosure) { event.preventDefault(); button.click(); }
         };
         row.append(input, button);
         rows.append(row);
