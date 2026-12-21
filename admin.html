@@ -79,6 +79,7 @@ dialog::backdrop {background:#103b4088}
 <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
+<section class="card"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card">
 <h2>Tenant Applications</h2>
 <div id="applications"></div><p id="sentCount"></p>
@@ -129,6 +130,7 @@ function showLogin() {
   el('logout').hidden = true;
   el('account').textContent = '';
   el('landlords').replaceChildren();
+  el('recordCleanup').replaceChildren();
   for (const id of ['applications','screenings','subscriptions']) {
     el(id).textContent = '';
   }
@@ -490,6 +492,9 @@ async function refresh() {
   try {
     if (!await checkAdmin()) return;
     message('Loading dashboard...');
+    if(!el('recordCleanup').childNodes.length){
+      try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=1');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
+    }
 
     const results = await Promise.all([
       loadLandlords(),
