@@ -400,7 +400,7 @@ Once both parties have signed, choose Print / Save PDF.
 
 <h2>Rent Payments</h2>
 
-<p>Outstanding balance: Not available</p>
+<div id="tenantRent"></div>
 
 <form id="paymentForm">
 
@@ -818,6 +818,8 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
+  if(location.hash==='#payments')showSection('payments');
+  import('./rent.js').then(m=>m.mountRent(client,'tenant',document.getElementById('tenantRent'))).catch(()=>{});
 const refreshShared=()=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 

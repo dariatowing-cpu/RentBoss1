@@ -246,14 +246,14 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="paymentSection">
 <style>#rentLedger table{width:100%;border-collapse:collapse;font-size:clamp(12px,3vw,16px)}#rentLedger td,#rentLedger th{padding:8px 4px;text-align:right;border-bottom:1px solid #ceddd7}#rentLedger tr>:first-child{text-align:left}#rentLedger th{background:#124e40;color:white}#rentLedger>div{overflow:auto}#rentLedger form[hidden]{display:none}#rentLedger a{display:inline-block;padding:10px;background:#ffda61;color:#134335;font-weight:bold;border-radius:8px}</style>
-<h2>Monthly rent</h2><p>Manual records for this browser only. Clearing site data erases them. Download a copy regularly. Totals include only saved months. A dash means no entry.</p>
+<div id="scheduledRent"></div><h2>Monthly rent · browser only</h2><p>Manual records for this browser only. Clearing site data erases them. Download a copy regularly. Totals include only saved months. A dash means no entry.</p>
 <div id="rentLedger"></div>
 <h2>Rent Payment Instructions</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Save instructions only. RentBoss1 does not collect or verify payments yet.</p>
 <form id="paymentForm">
 <label>Property<select id="paymentProperty" required></select></label>
-<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="other">Other</option></select></label>
-<label>Public Payment Instructions<textarea id="paymentInstructions" rows="3" required placeholder="Example: Send Zelle to your business email"></textarea></label>
+<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="other">PayPal / Other</option></select></label>
+<label>Public Payment Instructions<textarea id="paymentInstructions" rows="3" required placeholder="PayPal, Venmo, Zelle, Stripe or ACH instructions. Never include API keys or bank numbers."></textarea></label>
 <small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information.</small>
 <button type="submit">Save Instructions</button>
 </form>
@@ -1937,6 +1937,11 @@ async function loadPayments(){
   for(const p of rows){
     const box=node('div',undefined,'item');
     box.append(node('h3',p.method),node('p',propertyLabel(p.property_id)),node('p',p.instructions));
+    const message='Rent payment instructions for '+propertyLabel(p.property_id)+' ('+p.method+'): '+p.instructions;
+    const mail=node('a','Email instructions'),sms=node('a','Text instructions');
+    mail.href='mailto:?subject=Rent%20payment%20instructions&body='+encodeURIComponent(message);
+    sms.href='sms:'+(/iPhone|iPad|iPod/.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(message);
+    box.append(mail,' · ',sms,node('p','Enter the tenant’s contact and verify the instructions before sending.'));
     box.append(action('Delete',async()=>{
       if(!confirm('Delete these payment instructions?'))return;
       await remove('payment_settings',p.id);await loadPayments();notify('Instructions deleted.');
@@ -2005,7 +2010,7 @@ async function refresh(){
   const results=await Promise.all([
     runSection('inbox',loadInbox),runSection('guestInquiries',()=>{const owner=userId;return landlordGuestInbox(supabase,$('guestInquiries'),owner,properties,()=>authorized&&userId===owner);}),runSection('sentMessageDeleteControls',()=>{const owner=userId;return mountSentMessageDeletion(supabase,$('sentMessageDeleteControls'),{canAct:()=>authorized&&userId===owner,refresh:async count=>{await loadApplicantMessages();notify('Permanently deleted '+count+' message(s).');}});}),runSection('applicationMessages',loadApplicantMessages),runSection('leases',loadLeases),
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
-    runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments)
+    runSection('scheduledRent',async()=>{const owner=userId;const {mountRent}=await import('./rent.js');if(authorized&&owner===userId){const host=node('div');$('scheduledRent').replaceChildren(host);await mountRent(supabase,'landlord',host)}}),runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments)
   ]);
   const ok=propertyOk&&applicationOk&&results.every(Boolean);
   notify(ok?'Dashboard loaded.':'Some dashboard sections could not load. See the section for details.',!ok);
@@ -2017,7 +2022,7 @@ function lock(message){
   authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
-  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','scheduledRent'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{
