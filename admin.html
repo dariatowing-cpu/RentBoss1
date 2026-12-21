@@ -182,6 +182,33 @@ dialog.onclose = () => {
 };
 el('cancel').onclick = () => dialog.close();
 
+function deleteButton(kind, row) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'danger';
+  button.textContent = 'Delete';
+  button.disabled = !row.id;
+  button.onclick = async () => {
+    const name = row.full_name || row.email || row.id;
+    if (!confirm('Permanently delete the ' + kind + ' profile for ' + name + '? Linked records may also be removed. This does not delete the sign-in account.')) return;
+    button.disabled = true;
+    try {
+      const {data,error} = await supabase.from(kind+'s').delete().eq('id',row.id).select('id').single();
+      if (error || data?.id !== row.id) {
+        alert(error?.code === '23503' ? 'Linked records prevent deletion.' : 'Deletion could not be verified. Refresh and check administrator permissions.');
+        return;
+      }
+      button.closest('tr')?.remove();
+      await refresh();
+    } catch {
+      alert('Refresh the dashboard to verify the profile status.');
+    } finally {
+      button.disabled = false;
+    }
+  };
+  return button;
+}
+
 function editButton(kind, row, direct) {
   const button = document.createElement('button');
   button.textContent = 'Edit';
@@ -304,7 +331,7 @@ async function loadTenants() {
         action.append(button);
       }
     }
-    action.append(editButton('tenant',row,direct));
+    action.append(editButton('tenant',row,direct),deleteButton('tenant',row));
     tr.append(cell(row.full_name || row.id),cell(row.email || '—'),cell(row.status || 'Setup required'),action);
     body.append(tr);
   }
@@ -365,7 +392,7 @@ async function loadLandlords() {
       };
       actions.append(button);
     }
-    actions.append(editButton('landlord',landlord,direct));
+    actions.append(editButton('landlord',landlord,direct),deleteButton('landlord',landlord));
     tr.append(actions);
     tbody.append(tr);
   }
