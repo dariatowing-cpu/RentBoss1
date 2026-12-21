@@ -25,6 +25,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 small,.muted{color:#526578}
 .notice{padding:12px;background:#eaf5f3;border-radius:8px;margin:12px 0;overflow-wrap:anywhere}
 .error{color:#a21a2c;background:#fff1f2}
+#leaseForm [aria-invalid=true], textarea[aria-invalid=true], input[aria-invalid=true]{outline:2px solid #b32635;outline-offset:2px}
 .details{display:grid;grid-template-columns:minmax(100px,155px) 1fr;gap:6px 12px}
 .details dt{font-weight:bold}
 .details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -265,11 +266,13 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
 import { db } from './config.js';
+import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=1';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
+let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
 let amenitiesReady = false;
 const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
 const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jacuzzi","hot_plate"];
@@ -865,7 +868,6 @@ function standardApplicationLease(type){
     'Mandatory law controls if a term conflicts with it.'
   ].join('\n\n');
 }
-const hasStarterBlanks=text=>/\[Complete:[^\]\n]*\]/i.test(String(text||''));
 function applicationSignaturePanel(application,property,readDraft,goToSend){
   const ownerId=userId;
   const area=node('section',undefined,'item');
@@ -960,24 +962,27 @@ function applicationLeasePanel(a,p){
     send.focus({preventScroll:true});
   }), wrapper=node('div');
   const useStarter=node('button','Restore standard lease');useStarter.type='button';
-  let loadedStarter=standardApplicationLease(kind.value||'monthly');
+  const starterFor=type=>fillLeasePlaceholders(standardApplicationLease(type),{'contacts and addresses':landlordNoticeContact,'contact details':landlordNoticeContact,...landlordNoticeValues});
+  let loadedStarter=starterFor(kind.value||'monthly');
   terms.value=loadedStarter;
   useStarter.onclick=()=>{
     if(!authorized||sent)return;
     if(terms.value.trim()&&terms.value!==loadedStarter&&!confirm('Replace the current text with the editable standard draft?'))return;
-    loadedStarter=standardApplicationLease(kind.value);terms.value=loadedStarter;
+    loadedStarter=starterFor(kind.value);terms.value=loadedStarter;consent.checked=false;updatePanelChecklist();
     note.textContent='Standard draft restored. Finish the marked fields and add required attachments before sending.';
   };
   let draftId=null,sent=false,busy=false;
   kind.onchange=()=>{
     const replaceStarter=terms.value===loadedStarter;
-    loadedStarter=standardApplicationLease(kind.value);
+    loadedStarter=starterFor(kind.value);
     if(replaceStarter)terms.value=loadedStarter;
+    consent.checked=false;
     end.required=kind.value!=='monthly';
     endField.firstChild.nodeValue=end.required?'End date (required)':'End date (optional for month-to-month)';
     amountLabel.firstChild.nodeValue=kind.value==='short'?'Total stay charge ($)':'Monthly rent ($)';
     amount.value=kind.value==='short'?'':p.monthly_rent??'';
     if(!replaceStarter&&terms.value.trim())note.textContent='Your edited text was kept. Check that it matches the new lease type.';
+    updatePanelChecklist();
   };
   file.onchange=async()=>{
     const selected=file.files?.[0];
@@ -989,14 +994,14 @@ function applicationLeasePanel(a,p){
       if(!authorized||sent)return;
       if(!imported||imported.length>80000)throw new Error('The lease text is empty or too long.');
       if(terms.value.trim()&&!confirm('Replace the current lease text with this file?'))return;
-      terms.value=imported;note.textContent='Lease text imported. Review it before sending.';
+      terms.value=imported;consent.checked=false;updatePanelChecklist();note.textContent='Lease text imported. Review it before sending.';
     }catch(e){note.textContent=e.message;}
     finally{file.value='';}
   };
   saveTemplate.onclick=()=>{
     try{
       if(!authorized||sent)return;
-      const text=terms.value.trim();
+      const text=terms.value.trim().split(landlordNoticeContact||'\u0000').join('[Complete: contacts and addresses]');
       if(!text)throw new Error('Paste or import reviewed template text first.');
       if(!confirm('Save this '+labels[kind.value]+' template on this device? Use generic terms only, without a real tenant’s personal information.'))return;
       localStorage.setItem(templateKey(),text);
@@ -1009,7 +1014,7 @@ function applicationLeasePanel(a,p){
       const text=localStorage.getItem(templateKey());
       if(!text)throw new Error('No template saved on this device for this state and lease type.');
       if(terms.value.trim()&&!confirm('Replace the current lease text with the saved template?'))return;
-      terms.value=text;note.textContent='Saved template loaded. Review it before sending.';
+      terms.value=fillLeasePlaceholders(text,{'contacts and addresses':landlordNoticeContact,'contact details':landlordNoticeContact,...landlordNoticeValues});consent.checked=false;updatePanelChecklist();note.textContent='Saved template loaded. Review it before sending.';
     }catch(e){note.textContent=e.message||'This browser could not load the template.';}
   };
   const preview=node('details'), previewText=node('div',undefined,'lease-text');
@@ -1051,6 +1056,8 @@ function applicationLeasePanel(a,p){
     reference,labelField('Editable lease terms',terms),useStarter,importOptions,
     loadTemplate,saveTemplate,node('p','Reusable templates are saved in this browser. Save generic text only, without personal details.'),
     preview,saveDraft,signatureBox,note,signing.open);
+  const updatePanelChecklist=mountLeaseChecklist(terms.parentElement,{texts:[terms],required:[{field:move,label:'move-in date'},{field:end,label:'end date',needed:()=>kind.value!=='monthly',valid:()=>!!end.value&&end.value>move.value},{field:amount,label:'rent or stay charge',valid:()=>Number(amount.value)>0}],active:()=>!sent});
+  for(const field of [kind,move,end,amount,terms])field.addEventListener('input',()=>{consent.checked=false;});
   if(!approved)note.textContent='You can prepare the text now. To save or sign, approve the application and confirm it is linked to the tenant’s account.';
   else note.textContent='If this applicant already has a saved agreement, use Review & Sign Lease to load its existing text before editing.';
   panel.onsubmit=async e=>{
@@ -1103,6 +1110,7 @@ function updateLinkedSignatureControls(){
   $('saveLinkedLease').disabled=!authorized||(!!a&&!ready);
   $('approveLinkedApplication').hidden=!(authorized&&linked&&a.status==='pending');
   $('checkLinkedApplication').hidden=!(authorized&&a);
+  updateLeaseChecklist();
   $('linkedSignatureStatus').textContent=ready?'Approved and linked. Complete the lease, review your name, check the consent box and sign.':!a?'Select an approved, linked rental application to sign.':!linked?'The tenant account or property link is missing. Check the application before signing.':a.status==='pending'?'Review the application, then use Approve application & open lease above.':'Application status: '+a.status+'. Approval is required before signing.';
 }
 async function checkSelectedLinkedApplication(approve=false){
@@ -1142,25 +1150,38 @@ function refreshApplicationSelect(){
   $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());updateLinkedSignatureControls();
 }
 let landlordContact="";
+function hydrateLinkedLease(text,a,p,start,rent){
+  return fillLeasePlaceholders(text,{
+    'landlord legal name':landlordName==='Landlord'?'':landlordName,
+    'tenant legal name':a?.applicant_name,
+    'property address':p?.address?propertyAddress(p):'',
+    'move-in date':start,
+    'monthly rent':Number(rent)>0&&Number.isFinite(Number(rent))?money(Number(rent)):'',
+    'contacts and addresses':landlordNoticeContact,
+    'contact details':landlordNoticeContact,
+    ...landlordNoticeValues
+  });
+}
 function generateLinkedLease(a,p,start=value('leaseStart'),rent=Number(value('leaseRent'))){
-  return [
+  return hydrateLinkedLease([
     'RENTAL AGREEMENT DETAILS','Lease type: Month-to-month',
     'Landlord: '+(landlordName&&landlordName!=='Landlord'?landlordName:'[Complete: landlord legal name]'),
     ...(landlordContact?['Landlord email: '+landlordContact]:[]),
     'Tenant: '+(a.applicant_name||'[Complete: tenant legal name]'),
     'Tenant email: '+(a.applicant_email||'Not provided'),
     'Tenant phone: '+(a.applicant_phone||'Not provided'),
-    'Property: '+propertyAddress(p),
+    'Property: '+(p?.address?propertyAddress(p):'[Complete: property address]'),
     'Move-in date: '+(start||'[Complete: move-in date]'),
     'Monthly rent: '+(rent>0&&Number.isFinite(rent)?money(rent):'[Complete: monthly rent]'),
-    '', 'LEASE TERMS',standardApplicationLease('monthly').replace('equal to one month’s rent',rent>0&&Number.isFinite(rent)?'of '+money(rent)+' (one month’s rent)':'equal to one month’s rent')
-  ].join('\n');
+    '', 'LEASE TERMS',standardApplicationLease('monthly')
+  ].join('\n'),a,p,start,rent);
 }
 function restoreLinkedLease(a){
   const p=propertyById(a?.property_id);
   if(!a||!p)throw new Error('Choose a rental application with an available property.');
   generatedLeaseText=generateLinkedLease(a,p);
   $('leaseContent').value=generatedLeaseText;
+  $('linkedSignatureConsent').checked=false;updateLeaseChecklist();
 }
 function chooseApplication(a){
   $('linkedSignatureConsent').checked=false;
@@ -1226,6 +1247,21 @@ $('restoreLeaseStarter').onclick=()=>{
   if(value('leaseContent')&&$('leaseContent').value!==generatedLeaseText&&!confirm('Replace the current agreement with the editable standard draft?'))return;
   restoreLinkedLease(a);
 };
+updateLeaseChecklist=mountLeaseChecklist($('leaseContent').parentElement,{
+  texts:[$('leaseContent'),$('leaseTerms')],
+  required:[
+    {field:$('leaseTenant'),label:'tenant legal name'},
+    {field:$('leaseProperty'),label:'property'},
+    {field:$('leaseState'),label:'property state'},
+    {field:$('leaseStart'),label:'move-in date'},
+    {field:$('leaseRent'),label:'monthly rent',needed:()=>!value('leaseContent').includes('Lease type: Short stay (Airbnb-style)'),valid:()=>Number(value('leaseRent'))>0},
+    {field:$('leaseContent'),label:'lease agreement'}
+  ],active:()=>!!selectedLeaseApplication()
+});
+for(const id of ['leaseStart','leaseRent','leaseContent','leaseTerms','leaseTenant','leaseProperty','leaseState']){
+  $(id).addEventListener('input',()=>{$('linkedSignatureConsent').checked=false;updateLeaseChecklist();});
+  $(id).addEventListener('change',()=>{$('linkedSignatureConsent').checked=false;updateLeaseChecklist();});
+}
 // Never infer account identity from an email or applicant name; use the stored UID.
 const applicationLeaseJobs=new Map();
 async function getApplicationLease(a){
@@ -1442,7 +1478,9 @@ function validateLandlordSignature(name,consent,content,terms){
     const named=lines.slice(1,5).find(line=>line.startsWith('Landlord: '));
     if(!named||!matchesSigningName(named.slice('Landlord: '.length),landlordName))throw Error('The landlord name in this draft differs from your profile. Edit the landlord name in the unsigned agreement, review the full lease and try again.');
   }
-  if(!String(content||'').trim()||hasStarterBlanks(content)||hasStarterBlanks(terms))throw Error('Complete the entire lease, including all [Complete: …] fields, before signing.');
+  const missing=missingLeaseFields(content,terms);
+  if(missing.length)throw Error('Complete before signing: '+missing.join('; ')+'.');
+  if(!String(content||'').trim())throw Error('Enter the complete agreement before signing.');
   return signature;
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
@@ -1475,7 +1513,8 @@ $('leaseForm').onsubmit=async e=>{
     if(sign&&!a)throw Error('Choose an approved, linked rental application.');
     const content=value('leaseContent'),terms=value('leaseTerms'),start=value('leaseStart'),rent=value('leaseRent');
     if(!content)throw Error('Enter the complete lease agreement.');
-    if(a&&!id&&(!start||!Number.isFinite(Number(rent))||Number(rent)<=0))throw Error('Enter the move-in date and monthly rent.');
+    if(a&&(!id||sign)&&!start)throw Error('Enter the move-in date.');
+    if(a&&(!id||sign)&&!content.includes('Lease type: Short stay (Airbnb-style)')&&(!Number.isFinite(Number(rent))||Number(rent)<=0))throw Error('Enter the monthly rent.');
     if(a&&generatedLeaseText){
       const lines=content.split('\n');
       const expected=generateLinkedLease(a,propertyById(propId)).split('\n').filter(l=>l.startsWith('Move-in date: ')||l.startsWith('Monthly rent: '));
@@ -1571,13 +1610,21 @@ function signatureForm(box,lease,ny,onSigned=null){
   box.append(form);
 }
 function fillLeaseEditor(l){
+      if(l.status!=='draft'||l.landlord_signed_at||l.tenant_signed_at)throw Error('Signed or sent agreements cannot be edited.');
       clearLease();$('leaseId').value=l.id;setExisting('leaseApplication',l.application_id);
       $('leaseApplication').dataset.previous=l.application_id||'';$('leaseTenant').readOnly=!!l.application_id;
       $('leaseApplicationStatus').textContent=describeLeaseApplication(applications.find(a=>a.id===l.application_id));
-      $('leaseStart').value=l.lease_start||'';$('leaseRent').value=l.monthly_rent??'';
-      setExisting('leaseProperty',l.property_id);$('leaseTenant').value=l.tenant_name||'';
-      setExisting('leaseState',l.state);$('leaseContent').value=l.lease_content||l.custom_terms||'';
-      $('leaseTerms').value=l.custom_terms||'';
+      const a=applications.find(a=>a.id===l.application_id),p=propertyById(l.property_id);
+      const original=String(l.lease_content||l.custom_terms||'');
+      const short=original.includes('Lease type: Short stay (Airbnb-style)');
+      $('leaseStart').value=l.lease_start||(!short&&a?.move_in_date?String(a.move_in_date).slice(0,10):'');
+      $('leaseRent').value=l.monthly_rent??(!short&&a?p?.monthly_rent??'':'');
+      setExisting('leaseProperty',l.property_id);$('leaseTenant').value=a?.applicant_name||l.tenant_name||'';
+      setExisting('leaseState',p?.state||l.state);
+      const start=value('leaseStart'),rent=Number(value('leaseRent'));
+      $('leaseContent').value=a&&p?hydrateLinkedLease(original||generateLinkedLease(a,p,start,rent),a,p,start,rent):original;
+      $('leaseTerms').value=a&&p?hydrateLinkedLease(l.custom_terms||'',a,p,start,rent):l.custom_terms||'';
+      if(a&&p&&$('leaseContent').value.startsWith('RENTAL AGREEMENT DETAILS\nLease type: Month-to-month\n'))generatedLeaseText=generateLinkedLease(a,p,start,rent);
       updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
 }
 function renderLease(root,l,ny){
@@ -1597,26 +1644,10 @@ function renderLease(root,l,ny){
     box.append(action('Edit draft',()=>{
       fillLeaseEditor(l);
     }));
-    if(approved&&String(l.lease_content||'').trim()){
-      const form=node('form'),input=node('input'),consent=node('input'),submit=node('button','Sign & Send to Tenant');
-      input.required=true;input.minLength=3;input.maxLength=200;fillSigningName(input);
-      consent.type='checkbox';consent.required=true;
-      const nameLabel=node('label','Landlord full legal name');nameLabel.append(input);
-      const consentLabel=node('label');consentLabel.append(consent,document.createTextNode(' I reviewed the complete agreement and consent to sign electronically.'));
-      const feedback=node('p','','error');feedback.setAttribute('role','alert');
-      submit.type='submit';form.append(node('h4','Landlord signature'),node('p',signatureNameHint(landlordName),'muted'),nameLabel,consentLabel,submit,feedback);
-      form.onsubmit=async e=>{
-        e.preventDefault();if(!authorized)return;submit.disabled=true;
-        try{
-          if(hasStarterBlanks(l.lease_content)||hasStarterBlanks(l.custom_terms))throw Error('Complete all lease placeholders first.');
-          const signature=validateLandlordSignature(input.value,consent.checked,String(l.lease_content||''),String(l.custom_terms||''));
-          if(!confirm('Apply your electronic signature? The agreement will be locked and sent to the tenant account.'))return;
-          const delivery=await signVerifiedLinkedDraft(l.id,application,String(l.lease_content||''),String(l.custom_terms||''),signature,consent.checked);
-          notify(delivery);await loadLeases();
-        }catch(err){feedback.textContent=err.message||'Signing failed.';notify(feedback.textContent,true);}
-        finally{submit.disabled=false;}
-      };
-      paper.open=true;box.append(form);
+    if(approved){
+      const missing=missingLeaseFields(l.lease_content,l.custom_terms);
+      if(missing.length)box.append(node('p','Complete before signing: '+missing.join('; '),'error'));
+      box.append(action('Review & Sign Lease',()=>fillLeaseEditor(l)));
     }else box.append(node('p','An approved linked application and completed lease are required before signing.','muted'));
   }
   if(l.status==='landlord_signed'){
@@ -1737,7 +1768,7 @@ $('refresh').onclick=async()=>{
 function lock(message){
   authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
-  landlordContact="";
+  landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
   for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
@@ -1826,6 +1857,9 @@ async function initialize(){
     if(!profile||profile.status!=='approved'){lock('Your landlord account must be approved first.');return;}
     landlordName=profile.full_name?.trim()||'Landlord';
     landlordContact=verified.user.email||'';
+    const meta=verified.user.user_metadata||{};
+    landlordNoticeContact=leaseNoticeContact({email:landlordContact,phone:meta.phone,address:meta.address});
+    landlordNoticeValues={'landlord mailing address':meta.address,'landlord email or phone':landlordContact||meta.phone};
     $('landlordName').textContent=landlordName;
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
     await refresh();
