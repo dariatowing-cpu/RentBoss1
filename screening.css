@@ -1,0 +1,29 @@
+.rt-panel {margin:1rem 0 1.6rem; color:#173a3c; overflow-wrap:anywhere}
+.rt-panel .rt-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.rt-panel h3,.rt-panel p {margin:8px 0}
+.rt-panel .rt-badge {border-radius:20px;background:#d6f1e7;padding:5px 12px;font-weight:bold;font-size:.88rem;color:#075d55}
+.rt-panel .rt-card {border:1px solid #b7d9d3;border-radius:12px;background:#f6fbfa;padding:clamp(12px,2.5vw,22px)}
+.rt-panel .rt-service {font-weight:bold}
+.rt-panel .rt-note, .rt-panel small {color:#426163;font-weight:400}
+.rt-panel fieldset {border:1px solid #b7d9d3;border-radius:10px;min-width:0;margin:16px 0 0;background:white}
+.rt-panel legend {font-weight:bold;color:#103b40}
+.rt-panel .rt-choice {display:flex;gap:10px;align-items:flex-start;font-weight:500;cursor:pointer;line-height:1.45}
+.rt-panel .rt-choice input {width:19px;height:19px;flex-shrink:0;margin:2px 0;accent-color:#08796b}
+.rt-panel .rt-choice:has(:disabled) {cursor:default;color:#627175}
+.rt-panel .rt-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 1rem}
+.rt-panel label {min-width:0;display:block}
+.rt-panel .rt-test {background:#ffefca;color:#644300;border-radius:6px;padding:10px}
+.rt-panel .rt-notice {white-space:pre-wrap;background:white;border-radius:8px;padding:16px}
+.rt-panel .rt-message {font-weight:bold;color:#15595d}
+.rt-panel button {max-width:100%}
+@media print {.rt-panel {display:none!important}}
+.rt-panel .rt-paused{background:#fff0cb;color:#784608}
+.rt-panel .rt-hold .rt-row strong{font-size:1.12rem}
+.rt-panel .rt-rate strong{font-size:1.75rem;color:#075d55}
+.rt-panel .rt-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 0}
+.rt-panel .rt-links button,.rt-panel .rt-links a.button{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:bold;line-height:1.35;text-align:center;border-radius:8px;margin:0;padding:11px 15px;min-height:46px}
+.rt-panel .rt-links a.button{background:white;color:#075d55;border:1px solid #90c0b9}
+.rt-panel .rt-links a.button:hover{background:#def2ed}
+.rt-panel .rt-hold{margin-top:10px}
+.rt-panel .rt-hold .rt-note{max-width:76ch}
+@media(max-width:540px){.rt-panel .rt-links>*{width:100%}}

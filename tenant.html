@@ -6,6 +6,7 @@
 <title>RentBoss1 | Tenant Portal</title>
 
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="screening.css">
 
 <style>
 * { box-sizing: border-box; }
@@ -344,7 +345,9 @@ information, excluding the private section.
 
 <section id="screening" class="panel hidden">
 
-<h2>Background check invitations</h2>
+<h2>Background checks</h2>
+<div class="rt-panel" id="rtScreening"></div>
+<h3>External screening invitations</h3>
 
 <p>
 Verify the property and provider before continuing.
@@ -485,6 +488,7 @@ function showSection(id) {
   });
 
   document.getElementById(id).classList.remove("hidden");
+  document.dispatchEvent(new CustomEvent("rb-section",{detail:id}));
   if(id==="leases")document.getElementById("refreshLinkedLeases").click();
 }
 
@@ -509,6 +513,20 @@ Object.entries(forms).forEach(([id, feature]) => {
 </script>
 
 <script type="module">
+let closeScreening;
+async function openScreening(client) {
+  const panel = document.getElementById('rtScreening');
+  closeScreening?.();
+  const marker = document.createElement('div');
+  panel.replaceChildren(marker);
+  closeScreening = () => panel.replaceChildren();
+  try {
+    const {mountScreening} = await import('./screening.js?v=rt1');
+    if (panel.contains(marker)) closeScreening = mountScreening(client,marker,'tenant');
+  } catch {
+    marker.textContent = 'Red Trends screening is temporarily unavailable.';
+  }
+}
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -781,6 +799,7 @@ const tenantDeletionSections=[
   ['historyMessageDelete','messages','Delete my sent messages','sent messages']
 ];
 function lock() {
+  closeScreening?.();
   document.getElementById('rentDestinations').replaceChildren();
   for(const [id] of tenantDeletionSections)document.getElementById(id).replaceChildren();
   document.getElementById('sharedLeases').replaceChildren();
@@ -790,11 +809,19 @@ function lock() {
   portal.hidden = true;
   portal.style.display = 'none';
   access.hidden = false;
-  access.textContent = 'Tenant approval required. Sign in from the home page.';
+  access.textContent = 'An approved tenant account is required. ';
+  const signin = document.createElement('a');
+  signin.textContent = 'Sign in as a tenant';
+  signin.href = 'login.html?role=tenant' + (location.hash==='#screening'?'&view=screening':'');
+  access.append(signin);
 }
 try {
   const {db} = await import('./config.js');
   const client = await db();
+  document.addEventListener('rb-section', e => {
+    if (historyAllowed && e.detail === 'screening') void openScreening(client);
+    else closeScreening?.();
+  });
 const refreshShared=()=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 
@@ -818,6 +845,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
         document.getElementById('rentDestinations').replaceChildren(host);
         import('./payment-portals-v2.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
         if(location.hash==='#payments')showSection('payments');
+        if(location.hash==='#screening')showSection('screening');
       }
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
       if(!loaded&&(location.hash==='#leases'||/^#lease-[0-9a-f-]{36}$/i.test(location.hash)))showSection('leases');
@@ -848,7 +876,12 @@ document.getElementById('refreshShared').onclick=refreshShared;
       }
     } catch { lock(); }
   }
-  client.auth.onAuthStateChange(event => {
+  let screeningUser;
+  client.auth.onAuthStateChange((event, session) => {
+    if (session?.user && screeningUser && session.user.id !== screeningUser) {
+      ++version; lock(); location.reload(); return;
+    }
+    if (session?.user) screeningUser=session.user.id;
     if (event === 'SIGNED_OUT') { ++version; lock(); location.replace('login.html?role=tenant'); }
     if (event === 'SIGNED_IN') setTimeout(verify,0);
   });

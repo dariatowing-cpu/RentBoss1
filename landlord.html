@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RentBoss1 | Landlord Dashboard</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="screening.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
@@ -239,8 +240,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="screeningSection">
-<h2>Background Checks</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
-<p>Use an authorized screening provider. Obtain applicant consent through the provider. RentBoss1 saves invitation links; it does not perform a background check or charge a screening fee.</p>
+<h2>Background Checks</h2>
+<div id="rtScreening" class="rt-panel"></div>
+<h3>External invitations</h3>
+<a href="#cleanupSection">Manage saved invitations</a>
+<p>These links are separate from Red Trends orders. Use only one screening method per application.</p>
 <div id="screeningDeleteControls"></div><div id="screeningList"></div>
 </section>
 
@@ -262,13 +266,29 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
 <h2>My Subscription</h2>
-<p>Subscription checkout will be enabled after the billing provider is connected.</p>
-<button type="button" disabled>Subscription Billing Coming Soon</button>
+<h3>RentBoss1 Landlord Membership</h3>
+<p>$50 per month plus applicable tax. This subscription renews monthly until canceled. Background checks are separate.</p>
+<p>If you already subscribe, check your Stripe receipt before starting another subscription.</p>
+<a id="rbMembership" class="button" rel="noreferrer">Subscribe for $50/month on Stripe</a>
 </section>
 </div>
 </main>
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
+let closeScreening;
+async function openScreening(client,ref) {
+  const panel = document.getElementById('rtScreening');
+  closeScreening?.();
+  const marker = document.createElement('div');
+  panel.replaceChildren(marker);
+  closeScreening = () => panel.replaceChildren();
+  try {
+    const {mountScreening} = await import('./screening.js?v=rt1');
+    if (panel.contains(marker)) closeScreening = mountScreening(client,marker,'landlord',ref);
+  } catch {
+    marker.textContent = 'Red Trends screening is temporarily unavailable.';
+  }
+}
 import { db } from './config.js';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
@@ -1460,7 +1480,9 @@ async function loadApplications(){
       finally{submit.disabled=false;}
     };
     const screening=node('details'), leaseAction=node('details'), row=node('div',undefined,'rb-actions');
-    screening.append(node('summary','Background check invitation'),node('p','Paste an invitation created by your screening provider. The provider handles consent and the check.'),form);
+    screening.append(node('summary','Background check invitation'),
+      action('Open Red Trends screening',()=>screenApplication(a.id)),
+      node('p','For a different provider only, paste your external invitation below. Do not send both.'),form);
     leaseAction.append(node('summary','Prepare lease for this application'),applicationLeasePanel(a,p));
     const toggle=(section,other)=>{const open=!section.open;other.open=false;section.open=open;if(open)section.scrollIntoView({behavior:'smooth',block:'nearest'});};
     row.append(action('Send Background Check',()=>toggle(screening,leaseAction)));
@@ -1975,17 +1997,17 @@ async function loadInbox(){
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=application-actions2');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=screening1');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
     );
-    await landlordInbox(supabase,$('inbox'),{properties,drafts:await refreshDrafts(),refreshDrafts,openPortalLease:openPortalApplicationLease,openSharedDraft:async ref=>{
+    await landlordInbox(supabase,$('inbox'),{properties,drafts:await refreshDrafts(),refreshDrafts,openScreening:screenApplication,openPortalLease:openPortalApplicationLease,openSharedDraft:async ref=>{
       showDashboardTab('leaseSection',true);$('olderDrafts').open=true;await refreshShared(ref);
     }});
   } catch {
-    const {landlordRequests}=await import('./rentals.js?v=application-actions2');
-    await landlordRequests(supabase,$('inbox'),properties,openPortalApplicationLease);
+    const {landlordRequests}=await import('./rentals.js?v=screening1');
+    await landlordRequests(supabase,$('inbox'),properties,openPortalApplicationLease,screenApplication);
   }
 }
 $('refreshApplications').onclick=async()=>{
@@ -2024,6 +2046,8 @@ $('refresh').onclick=async()=>{
   $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
 };
 function lock(message){
+  closeScreening?.();
+  $('rbMembership').removeAttribute('href');
   authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
@@ -2042,8 +2066,15 @@ function propertyContext(p,id){
   return p?propertyAddress(p)+' · Property #'+propertyReference(p.id):'Property #'+propertyReference(id);
 }
 const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection','cleanupSection'];
-function showDashboardTab(id,scroll=true){
+function screenApplication(ref){
+  if(!authorized)return;
+  history.replaceState(null,'','#screeningSection');
+  showDashboardTab('screeningSection',true,String(ref));
+}
+function showDashboardTab(id,scroll=true,ref){
   if(id==='messagesSection')id='messageSection';
+  if (authorized && id === 'screeningSection') void openScreening(supabase,ref);
+  else closeScreening?.();
   if(!dashboardTabs.includes(id))id='propertySection';
   for(const tab of dashboardTabs){
     const section=$(tab);if(section)section.hidden=tab!==id;
@@ -2061,7 +2092,7 @@ showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js?v=application-actions2');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=screening1');
     await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',openPortalLease:openPortalApplicationLease,refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';
@@ -2070,7 +2101,8 @@ async function loadApplicantMessages(){
 
 function redirectToLandlordLogin(){
   lock('Please sign in to continue.');
-  location.replace('login.html?role=landlord');
+  const view=location.hash==='#screeningSection'?'&view=screening':location.hash==='#subscriptionSection'?'&view=subscription':'';
+  location.replace('login.html?role=landlord'+view);
 }
 function isMissingAuthSession(error){
   return error?.name==='AuthSessionMissingError' ||
@@ -2120,6 +2152,10 @@ async function initialize(){
     landlordNoticeValues={'landlord mailing address':meta.address,'landlord email or phone':landlordContact||meta.phone};
     $('landlordName').textContent=landlordName;
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
+    if (!$('screeningSection').hidden) void openScreening(supabase);
+    const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
+    signup.searchParams.set('client_reference_id',userId);
+    $('rbMembership').href=signup.href;
     await refresh();
     try {
       const {mountRecordCleanup}=await import('./record-cleanup.js?v=delete-all2');
@@ -2132,6 +2168,7 @@ async function initialize(){
 // A restored browser-history page must not display data from an old session.
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
+  closeScreening?.();
   $('dashboard').hidden=true;
   authorized=false;
 });

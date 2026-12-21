@@ -47,7 +47,7 @@ function templateValue(v,phone){
   return '';
 }
 
-export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,openPortalLease=null}={}){
+export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,openScreening=null,openPortalLease=null}={}){
   // Don't replace the old inbox until the new API is available.
   let meta=await inbox(db,'list'),rows=await requests(db,'inbox'),folder='inbox',mode=initialMode==='messages'?'messages':'applications',selected=new Set(),busy=false;
   root.replaceChildren();
@@ -156,6 +156,8 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
         sign.disabled=!r.meta.lease_status&&(!approved||!openPortalLease);
         if(sign.disabled)sign.title=approved?'Open Tenant Applications to sign the lease.':'Approve the tenant before signing the lease.';
         decisions.append(sign);
+        if(openScreening&&!r.declined&&!r.invited_at&&['approved','pending'].includes(r.decision))
+          decisions.append(btn('Red Trends screening',()=>openScreening(r.id),'secondary'));
         if(r.decision!=='pending')decisions.append(decision('Set Pending','pending','secondary'));
         item.append(decisions,feedback);
       }
@@ -190,7 +192,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
           if(r.declined)actions.append(el('p','Screening invitation declined.'));
           else if(r.decision==='pending'){
             const url=el('input');url.type='url';url.placeholder='https://…';url.setAttribute('aria-label','Screening provider invitation URL');
-            actions.append(el('p','Create an invitation with an authorized screening provider, then paste its link.'),url,btn(r.invited_at?'Replace screening invitation':'Send background check invitation',()=>rowAction(()=>requests(db,'invite',{request_id:r.id,choice:url.value.trim()}),'Screening invitation posted to the tenant portal.')));
+            actions.append(el('p','For a different provider only, paste an external invitation. Do not send a second screening.'),url,btn(r.invited_at?'Replace screening invitation':'Send background check invitation',()=>rowAction(()=>requests(db,'invite',{request_id:r.id,choice:url.value.trim()}),'Screening invitation posted to the tenant portal.')));
           }
           if(r.decision==='approved'&&!t.lease){
             const available=(await refreshDrafts()).filter(d=>d.property_id===r.property_code&&d.status==='draft');

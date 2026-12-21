@@ -151,7 +151,7 @@ export async function tenantRequests(db) {
   if(!list.children.length) list.textContent='No submitted requests.';
   if(!checks.children.length) checks.textContent='No screening invitations.';
 }
-export async function landlordRequests(db,root,properties=[],openPortalLease=null){
+export async function landlordRequests(db,root,properties=[],openPortalLease=null,openScreening=null){
   root.replaceChildren();
   try {
     const rows=await api(db,'inbox');
@@ -187,6 +187,8 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
       const sign=action(decisions,'Sign Lease',async()=>{if(approved&&openPortalLease)await openPortalLease(r.id);});
       sign.className='lease-action';sign.disabled=!approved||!openPortalLease;
       if(sign.disabled)sign.title=approved?'Open Tenant Applications to sign the lease.':'Approve the tenant before signing the lease.';
+      if(openScreening&&!r.declined&&!r.invited_at&&['approved','pending'].includes(r.decision))
+        action(decisions,'Red Trends screening',()=>openScreening(r.id));
       box.append(decisions,detail);
       if(r.declined) detail.append(node('p','Screening invitation declined.'));
       else if(r.decision==='pending'){

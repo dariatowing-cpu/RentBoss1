@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>RentBoss1 · Screening walk-through</title>
+<link rel="stylesheet" href="screening.css">
+<style>
+
+body{margin:0;background:#f2f7f7;color:#173a3c;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+main{margin:0 auto;max-width:940px;padding:16px clamp(14px,4vw,36px)}
+header{background:#103b40;color:white}
+header main,.tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header main strong{font-size:1.38rem;letter-spacing:-.04em}
+header small{color:#b8ece1;font-weight:700}
+h1{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.04em;margin:14px 0 10px}
+p{margin:6px 0}
+button{background:#08796b;color:white;padding:10px 14px;border-radius:9px;font:inherit;cursor:pointer;border:0;margin:5px 3px}
+button:hover{filter:brightness(0.9)}
+.secondary, .tools button{background:#e1eeed;color:#0c5248}
+.tools [aria-pressed=true]{color:white;background:#103b40}
+input,select{border:1px solid #afc6c6;font:inherit;background:white;border-radius:8px;color:inherit;display:block;width:100%;padding:10px;margin-top:6px}
+label{font-weight:600;margin:10px 0}
+#panel{background:white;padding:clamp(12px,3vw,26px);border:1px solid #d4e1e1;border-radius:16px;margin:14px 0}
+#hint{border-left:4px solid #147568;padding:10px 12px;background:#dfefeb;margin:16px 0 4px}
+#hint strong{display:block}
+#panel .rt-test{display:none}
+#scenario{width:auto;max-width:100%;margin:4px 0}
+#footer{font-size:.9rem;color:#546c6b}
+</style>
+</head>
+<body>
+<header><main><strong>RentBoss1</strong><small>SAMPLE SCREENING &nbsp; / &nbsp; NO REAL CHARGES</small></main></header>
+<main>
+<h1>Try a tenant screening</h1>
+<p>Use the sample details. No information goes to Stripe or Red Trends. No payment is made. Choose a scenario to restart.</p>
+<div class="tools"><select id="scenario" aria-label="Example scenario"><option value="NY">New York · landlord pays</option><option value="other">Example with both payer options</option></select><button id="reset">Start over</button></div>
+<div id="hint" role="status"><strong id="step"></strong><span id="tip"></span></div>
+<div class="tools"><div><button id="landlord">Landlord</button><button id="tenant">Tenant</button></div><button id="next">Switch roles</button></div>
+<div class="rt-panel" id="panel"></div>
+<p id="footer">This example uses simulated responses. Actual checks, required fields, and fees depend on the approved package and rental location.</p>
+</main>
+<script type="module">
+import { mountScreening } from './screening.js?v=rt1';
+const $=id=>document.getElementById(id);
+let role='landlord',phase='new',payer='landlord',close;
+const suggested=()=>({new:'landlord',invited:'tenant',accepted:payer,checkout:payer,paid:'tenant',processing:'landlord',completed:'landlord'})[phase];
+const guidance={
+ new:['1 of 6 · Choose the payer','As landlord, confirm the sample request and select Request tenant consent.'],
+ invited:['2 of 6 · Review the request','Switch to Tenant. Read the sample disclosure, then accept or decline.'],
+ accepted:['3 of 6 · Simulate checkout','Use the selected payer’s view and press the payment button. This demo never opens Stripe.'],
+ checkout:['4 of 6 · Confirm payment','Press Verify payment to simulate a successful Stripe response.'],
+ paid:['5 of 6 · Authorize the check','Use the Tenant view to confirm submission with the sample name.'],
+ processing:['6 of 6 · Check progress','Select Check provider status to simulate completion.'],
+ completed:['Screening complete','Switch to Landlord to view report status. No rental decision was made.'],
+ declined:['Request declined','No payment or order was created. Select Start over to try again.']
+};
+function refresh(){
+ const target=suggested();
+ $('step').textContent=guidance[phase][0];$('tip').textContent=guidance[phase][1];
+ $('next').hidden=!target||role===target;
+ $('next').textContent=target==='tenant'?'Switch to Tenant →':'Switch to Landlord →';
+ for(const id of ['landlord','tenant'])$(id).setAttribute('aria-pressed',String(role===id));
+}
+const mock={functions:{async invoke(_, {body:b}){
+ const ny=$('scenario').value==='NY';
+ if(b.action==='list'){
+   refresh();
+   return {data:{label:'Example screening package',mode:'staging',fields:['name'],disclosure:'Sample disclosure only. This demonstration uses fictional information and does not run a background check.',
+     entries:phase==='new'&&role==='tenant'?[]:[{ref:'demo',terms:'demo',person:role==='tenant'?'Avery Sample':'Alex Example',
+       property:ny?'10 Sample Lane, Example, NY':'22 Example Road, Sample City',state:ny?'NY':'',allowTenant:!ny,phase,
+       payer,checkoutOwner:payer===role,canVerify:phase==='checkout',paid:['paid','processing','completed'].includes(phase)}]}};
+ }
+ if(b.action==='invite')payer=b.payer;
+ if(b.action==='report')return {data:{report:{count:1,service:'Sample report',status:'Completed'}}};
+ phase=({invite:'invited',consent:'accepted',decline:'declined',checkout:'checkout',verify:'paid',submit:'processing',refresh:'completed'})[b.action]||phase;
+ return {data:{}};
+}}};
+new MutationObserver(()=>{
+ for(const [key,value] of Object.entries({phone:'5555550115',zip:'11795',firstname:'Alex',lastname:'Example'})){
+   const field=$('panel').querySelector('input[name="'+key+'"]');
+   if(field){field.value=value;field.readOnly=true}
+ }
+}).observe($('panel'),{childList:true,subtree:true});
+function show(id){close?.();role=id;refresh();close=mountScreening(mock,$('panel'),role)}
+$('scenario').onchange=$('reset').onclick=()=>{phase='new';payer='landlord';show('landlord')};
+$('next').onclick=()=>show(suggested());
+for(const id of ['landlord','tenant'])$(id).onclick=()=>show(id);
+show('landlord');
+</script></body></html>

@@ -293,7 +293,9 @@ $('loginForm').addEventListener('submit', async event => {
 
       }
 
-      window.location.replace('landlord.html');
+      const view = new URLSearchParams(location.search).get('view');
+      window.location.replace('landlord.html' + (view === 'screening' ? '#screeningSection' :
+        view === 'subscription' ? '#subscriptionSection' : ''));
       return;
 
     }
@@ -314,7 +316,7 @@ $('loginForm').addEventListener('submit', async event => {
         const params=new URLSearchParams(location.search);
         const leaseId=params.get('lease');
         const valid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leaseId||'');
-        window.location.replace('tenant.html'+(valid?'#lease-'+leaseId:params.get('view')==='leases'?'#leases':''));
+        window.location.replace('tenant.html'+(valid?'#lease-'+leaseId:params.get('view')==='leases'?'#leases':params.get('view')==='screening'?'#screening':''));
       }
       return;
 
