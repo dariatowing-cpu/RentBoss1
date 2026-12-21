@@ -249,11 +249,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <h2>Monthly rent</h2><p>Manual records for this browser only. Clearing site data erases them. Download a copy regularly. Totals include only saved months. A dash means no entry.</p>
 <div id="rentLedger"></div>
 <h2>Rent Payment Instructions</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
-<p>Save instructions only. RentBoss1 does not collect or verify payments yet.</p>
+<p>Select a property and payment method. Verify the recipient before sharing. Payments are processed externally. Record receipts manually.</p>
 <form id="paymentForm">
 <label>Property<select id="paymentProperty" required></select></label>
-<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="other">Other</option></select></label>
-<label>Public Payment Instructions<textarea id="paymentInstructions" rows="3" required placeholder="Example: Send Zelle to your business email"></textarea></label>
+<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="paypal">PayPal</option><option value="other">Other</option></select></label>
+<div id="providerFields"></div><label>Public payment instructions<textarea id="paymentInstructions" rows="3" placeholder="Optional note for the tenant"></textarea></label>
 <small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information.</small>
 <button type="submit">Save Instructions</button>
 </form>
@@ -1926,8 +1926,10 @@ function rentLedger(){
   render();
 }
 
+import * as paymentPortals from './payment-portals-v1.js';
+paymentPortals.setup();
 bindForm('paymentForm',async()=>{
-  await save('payment_settings',{property_id:value('paymentProperty'),method:value('paymentMethod'),instructions:value('paymentInstructions')});
+  await save('payment_settings',{property_id:value('paymentProperty'),...paymentPortals.record()});
   $('paymentForm').reset();await loadPayments();notify('Payment instructions saved.');
 });
 async function loadPayments(){
@@ -1936,7 +1938,8 @@ async function loadPayments(){
   const deletion=inlineDeletion(supabase,$('paymentDeleteControls'),'payment_settings',{label:'payment instructions',canAct:()=>authorized&&userId===owner,refresh:async()=>refresh()});
   for(const p of rows){
     const box=node('div',undefined,'item');
-    box.append(node('h3',p.method),node('p',propertyLabel(p.property_id)),node('p',p.instructions));
+    box.append(node('strong',propertyLabel(p.property_id)));
+    if(!paymentPortals.display(box,p,true))box.append(node('h3',p.method),node('p',p.instructions));
     box.append(action('Delete',async()=>{
       if(!confirm('Delete these payment instructions?'))return;
       await remove('payment_settings',p.id);await loadPayments();notify('Instructions deleted.');
