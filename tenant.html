@@ -400,31 +400,7 @@ Once both parties have signed, choose Print / Save PDF.
 
 <h2>Rent Payments</h2>
 
-<p>Outstanding balance: Not available</p>
-
-<form id="paymentForm">
-
-<label>Payment amount ($)</label>
-<input type="number" min="0.01" step="0.01" required>
-
-<label>Payment method</label>
-
-<select required>
-  <option value="">Select payment method</option>
-  <option>Credit or Debit Card</option>
-  <option>ACH Bank Transfer</option>
-  <option>Zelle</option>
-  <option>Venmo</option>
-  <option>PayPal</option>
-  <option>Cash</option>
-  <option>Check</option>
-</select>
-
-<button type="submit">Continue to Payment</button>
-
-</form>
-
-<p>Available payment methods will depend on your landlord's settings.</p>
+<div id="rentDestinations">Loading payment options…</div>
 
 </section>
 
@@ -518,7 +494,7 @@ function unavailable(feature) {
 
 const forms = {
 
-  paymentForm: "Rent payment",
+
   maintenanceForm: "Maintenance request",
   messageForm: "Messaging"
 };
@@ -805,6 +781,7 @@ const tenantDeletionSections=[
   ['historyMessageDelete','messages','Delete my sent messages','sent messages']
 ];
 function lock() {
+  document.getElementById('rentDestinations').replaceChildren();
   for(const [id] of tenantDeletionSections)document.getElementById(id).replaceChildren();
   document.getElementById('sharedLeases').replaceChildren();
   document.getElementById('recordCleanup').replaceChildren();
@@ -836,6 +813,12 @@ document.getElementById('refreshShared').onclick=refreshShared;
       access.hidden = true;
       portal.hidden = false;
       portal.style.display = '';
+      if(!loaded){
+        const host=document.createElement('div');
+        document.getElementById('rentDestinations').replaceChildren(host);
+        import('./payment-portals-v1.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
+        if(location.hash==='#payments')showSection('payments');
+      }
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
       if(!loaded&&(location.hash==='#leases'||/^#lease-[0-9a-f-]{36}$/i.test(location.hash)))showSection('leases');
       else if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
