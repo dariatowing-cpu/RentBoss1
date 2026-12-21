@@ -310,7 +310,12 @@ $('loginForm').addEventListener('submit', async event => {
       const propertyId=new URLSearchParams(location.search).get('property');
       if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(propertyId||'')) {
         window.location.replace('property.html?id='+encodeURIComponent(propertyId)+'#application');
-      } else window.location.replace('tenant.html');
+      } else {
+        const params=new URLSearchParams(location.search);
+        const leaseId=params.get('lease');
+        const valid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leaseId||'');
+        window.location.replace('tenant.html'+(valid?'#lease-'+leaseId:params.get('view')==='leases'?'#leases':''));
+      }
       return;
 
     }
