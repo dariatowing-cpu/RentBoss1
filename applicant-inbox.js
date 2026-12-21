@@ -1,3 +1,4 @@
+import { deleteRecords } from './record-cleanup.js?v=inline-delete1';
 import { renderFields } from './rentals.js';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
@@ -59,9 +60,11 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
   const folderSelect=el('select');folderSelect.setAttribute('aria-label','Application folder');
   [['Inbox','inbox'],['Archive','archive'],['Trash','trash']].forEach(x=>folderSelect.add(option(...x)));
   folderSelect.onchange=()=>{folder=folderSelect.value;selected.clear();render();};
-  const all=el('input');all.type='checkbox';const selectAll=el('label',null,'rb-check');selectAll.append(all,document.createTextNode(' Select all visible applicants'));
+  const all=el('input');all.type='checkbox';const selectAll=el('label',null,'rb-check');selectAll.append(all,document.createTextNode(' Check All visible applicants'));
   all.onchange=()=>{selected=new Set(all.checked?visible().map(r=>r.id):[]);render();};
-  toolbar.append(folderSelect,selectAll,count);root.append(toolbar,composer,list);
+  const clear=btn('Uncheck All',()=>{selected.clear();render();},'secondary');
+  const permanent=btn('Delete Selected',()=>permanentlyDelete(),'danger');
+  toolbar.append(folderSelect,selectAll,clear,permanent,count);root.append(toolbar,composer,list);
   const quick=el('select');quick.setAttribute('aria-label','Quick messages');
   [['Quick messages',''],['Please call me','call'],['Application declined','reject'],['Credit-related denial (individual notice)','credit'],['Application approved','approve'],['Schedule viewing','view'],['Background check invitation','screen'],['Custom message','custom']].forEach(x=>quick.add(option(...x)));
   composer.append(quick);
@@ -88,9 +91,17 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
     const visibleRows=visible();all.checked=visibleRows.length>0&&visibleRows.every(r=>selected.has(r.id));
     all.indeterminate=selected.size>0&&!all.checked;
     for(const b of controls)b.disabled=busy||selected.size===0||(folder==='trash'&&b!==restore);
+    permanent.hidden=mode!=='applications';permanent.disabled=busy||selected.size===0;
+    clear.disabled=busy||selected.size===0;all.disabled=busy||!visibleRows.length;
   }
   async function load(){meta=await inbox(db,'list');rows=await requests(db,'inbox');const ids=new Set(visible().map(r=>r.id));selected=new Set([...selected].filter(id=>ids.has(id)));render();}
   async function run(fn){if(busy)return;busy=true;badges();note.textContent='';try{await fn();}catch(e){note.textContent=e.message;}finally{busy=false;badges();}}
+  async function permanentlyDelete(){
+    if(busy||mode!=='applications')return;
+    const ids=visible().filter(r=>selected.has(r.id)).map(r=>String(r.id));if(!ids.length)return;
+    if(!confirm('Permanently delete '+ids.length+' selected portal application(s)? This affects both parties and cannot be undone. Linked or protected applications will not be deleted.'))return;
+    await run(async()=>{const n=await deleteRecords(db,'landlord','portal_requests',ids);selected.clear();rows=rows.filter(r=>!ids.includes(String(r.id)));render();try{await load();}catch(e){note.textContent='Permanently deleted '+n+' application(s). Refresh to update the list.';return;}note.textContent='Permanently deleted '+n+' application(s).';});
+  }
   async function bulk(op,value){
     const chosen=visible().filter(r=>selected.has(r.id));if(!chosen.length)return;
     if(op==='message'&&(!body.value.trim()||body.value.includes('[enter your phone number]'))){note.textContent='Complete the message before sending.';return;}

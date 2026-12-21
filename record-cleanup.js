@@ -108,3 +108,118 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   sync();
   // Do not load sensitive record summaries until the user requests the category.
 }
+
+
+// In-place deletion controls. Reuse exactly the same server-side eligibility and
+// verified deletion receipt as the separate cleanup manager.
+export async function cleanupCandidates(client,view,kind){
+  const rows=[],seen=new Set();
+  for(;;){
+    const {data,error}=await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_offset:rows.length});
+    if(error)throw cleanupError(error);
+    if(!Array.isArray(data))throw Error('Invalid record list');
+    for(const row of data){
+      if(typeof row.record_id!=='string'||seen.has(row.record_id))throw Error('Record list changed; refresh again.');
+      seen.add(row.record_id);rows.push(row);
+    }
+    if(data.length<100)return rows;
+  }
+}
+export function inlineDeletion(client,root,kind,{refresh=async()=>{},canAct=()=>true,label='records'}={}){
+  root.replaceChildren();
+  const bar=el('div');bar.className='rb-toolbar';
+  const all=el('input');all.type='checkbox';
+  const checkLabel=el('label');checkLabel.className='rb-check';checkLabel.append(all,'Check All');
+  const clear=el('button','Uncheck All');clear.className='secondary';clear.type='button';
+  const remove=el('button','Delete Selected');remove.className='danger';remove.type='button';
+  const count=el('span');count.setAttribute('aria-live','polite');
+  const status=el('p');status.setAttribute('role','status');
+  bar.append(checkLabel,clear,remove,count);root.append(bar,status);
+  let items=new Map(),eligible=null,busy=false,version=0;
+  function selected(){return [...items].filter(([id,row])=>eligible?.has(id)&&row.box.checked).map(([id])=>id);}
+  function sync(){
+    const available=[...items.keys()].filter(id=>eligible?.has(id)),ids=selected(),locked=busy||!canAct();
+    all.checked=available.length>0&&ids.length===available.length;
+    all.indeterminate=ids.length>0&&!all.checked;
+    all.disabled=locked||!available.length;clear.disabled=locked||!ids.length;remove.disabled=locked||!ids.length;
+    count.textContent=ids.length+' selected of '+available.length+' eligible';
+    for(const [id,row] of items){
+      const ok=eligible?.has(id);
+      if(!ok)row.box.checked=false;
+      row.box.disabled=locked||!ok;
+      row.hint.textContent=eligible===null?' (checking eligibility)':ok?'':' (protected or linked)';
+    }
+  }
+  function setAll(on){for(const [id,row] of items)row.box.checked=on&&eligible?.has(id)===true;sync();}
+  all.onchange=()=>setAll(all.checked);clear.onclick=()=>setAll(false);
+  remove.onclick=async()=>{
+    const ids=selected();
+    if(busy||!canAct()||!ids.length||!root.isConnected)return;
+    if(!confirm('Permanently delete '+ids.length+' selected '+label+' from RentBoss1? This cannot be undone. Protected records will not be deleted.'))return;
+    busy=true;sync();status.textContent='Deleting selected '+label+'…';
+    try{
+      const deleted=await deleteRecords(client,'landlord',kind,ids);
+      for(const id of ids){
+        const item=items.get(id);
+        if(item){item.box.checked=false;item.card.remove();}
+        items.delete(id);eligible?.delete(id);
+      }
+      status.textContent='Permanently deleted '+deleted+' '+label+'.';
+      try{await refresh(deleted);}catch(e){status.textContent+=' Refresh the dashboard to update other sections.';}
+    }catch(e){status.textContent='Deletion not confirmed: '+(e.message||e);}
+    finally{busy=false;sync();}
+  };
+  function attach(card,id,description='Select for deletion'){
+    id=String(id);
+    if(items.has(id))throw Error('Duplicate record ID; refresh the list.');
+    const wrap=el('label');wrap.className='rb-check rb-delete-check';
+    const box=el('input');box.type='checkbox';box.onchange=sync;
+    const hint=el('small');wrap.append(box,el('span',description),hint);
+    card.prepend(wrap);items.set(id,{card,box,hint});sync();
+  }
+  function reset(){items.clear();eligible=null;version++;sync();}
+  async function loadEligibility(rows=null){
+    const token=++version;eligible=null;status.textContent='Checking which '+label+' can be deleted…';sync();
+    try{
+      const candidates=rows??await cleanupCandidates(client,'landlord',kind);
+      if(token!==version||!root.isConnected)return;
+      eligible=new Set(candidates.map(r=>r.record_id));
+      status.textContent='';
+    }catch(e){
+      if(token!==version)return;
+      status.textContent='Deletion unavailable: '+(e.message||e);
+    }finally{if(token===version)sync();}
+  }
+  sync();
+  return {attach,reset,loadEligibility,sync,isBusy:()=>busy};
+}
+
+// The thread API has no message identifiers; use server-provided exact IDs,
+// not a guess based on body text, to present deletable sent messages here.
+export async function mountSentMessageDeletion(client,root,options={}){
+  root.replaceChildren();
+  const heading=el('h3','Sent application messages');
+  const info=el('p','Select your sent messages below. Received and system messages cannot be permanently deleted by a landlord.');
+  const toolbar=el('div'),list=el('div'),reload=el('button','Refresh sent messages');reload.className='secondary';reload.type='button';
+  root.append(heading,info,toolbar,reload,list);
+  const controls=inlineDeletion(client,toolbar,'messages',{...options,label:'messages',refresh:async n=>{
+    if(!list.children.length)list.textContent='No deletable sent messages.';
+    await options.refresh?.(n);
+  }});
+  async function load(){
+    if(controls.isBusy())return;
+    reload.disabled=true;controls.reset();list.textContent='Loading sent messages…';
+    try{
+      const rows=await cleanupCandidates(client,'landlord','messages');
+      list.replaceChildren();
+      for(const row of rows){
+        const card=el('div',row.label||row.record_id);card.className='item';
+        list.append(card);controls.attach(card,row.record_id,'Select message');
+      }
+      if(!rows.length)list.textContent='No deletable sent messages.';
+      await controls.loadEligibility(rows);
+    }catch(e){list.textContent='Could not load deletable sent messages: '+(e.message||e);}
+    finally{reload.disabled=false;}
+  }
+  reload.onclick=load;await load();
+}

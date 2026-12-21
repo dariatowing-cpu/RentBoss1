@@ -1,3 +1,4 @@
+import { inlineDeletion } from './record-cleanup.js?v=inline-delete1';
 // No account or rental application is required for a guest inquiry.
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node;};
 export function propertyCode(id){return String(id||'').replace(/\D/g,'').slice(-4).padStart(4,'0');}
@@ -32,15 +33,16 @@ export function setupGuestForm(client,p){
     finally{button.disabled=false;}
   });
 }
-export async function landlordGuestInbox(client,root,ownerId,properties=[]){
+export async function landlordGuestInbox(client,root,ownerId,properties=[],canAct=()=>root.isConnected){
   root.replaceChildren();
   const filters=el('div',null,'grid'),label=el('label','Property'),select=el('select');
   select.append(new Option('All properties',''));
   const status=el('p');status.setAttribute('role','status');
   const results=el('div'), refresh=el('button','Refresh messages','secondary'),more=el('button','Load more','secondary');
   refresh.type=more.type='button';more.hidden=true;label.append(select);filters.append(label);
-  root.append(filters,refresh,status,results,more);
+  const deletionRoot=el('div');root.append(filters,deletionRoot,refresh,status,results,more);
   let page=0,busy=false;
+  const deletion=inlineDeletion(client,deletionRoot,'guest_messages',{label:'guest messages',canAct:()=>!busy&&canAct(),refresh:async n=>{await load(true,true);status.textContent='Permanently deleted '+n+' guest message(s). '+status.textContent;}});
   const known=new Map();
   for(const p of properties){known.set(p.id,true);select.append(new Option(p.property_name+' #'+propertyCode(p.id),p.id));}
   function card(row){
@@ -57,10 +59,10 @@ export async function landlordGuestInbox(client,root,ownerId,properties=[]){
     }
     return c;
   }
-  async function load(reset){
-    if(busy)return;
-    busy=true;refresh.disabled=more.disabled=select.disabled=true;status.textContent='Loading messages...';
-    if(reset){page=0;results.replaceChildren();}
+  async function load(reset,fromDeletion=false){
+    if(busy||(!fromDeletion&&deletion.isBusy()))return;
+    busy=true;deletion.sync();refresh.disabled=more.disabled=select.disabled=true;status.textContent='Loading messages...';
+    if(reset){page=0;results.replaceChildren();deletion.reset();}
     try{
       let query=client.from('rb_guest_inquiries').select('id,property_id,property_name,property_address,property_description,monthly_rent,guest_name,guest_email,message,created_at').eq('landlord_id',ownerId).order('created_at',{ascending:false}).order('id',{ascending:false});
       if(select.value)query=query.eq('property_id',select.value);
@@ -69,13 +71,14 @@ export async function landlordGuestInbox(client,root,ownerId,properties=[]){
       if(error)throw error;
       for(const row of data||[]){
         if(!known.has(row.property_id)){known.set(row.property_id,true);select.append(new Option(row.property_name+' #'+propertyCode(row.property_id),row.property_id));}
-        results.append(card(row));
+        const messageCard=card(row);results.append(messageCard);deletion.attach(messageCard,row.id,'Select message');
       }
       page++;
       status.textContent=results.children.length?results.children.length+' message(s) shown.':'No property inquiries yet.';
       more.hidden=(data||[]).length<pageSize;
+      await deletion.loadEligibility();
     }catch(e){status.textContent=['PGRST205','42P01','42501'].includes(e.code)?'Guest messaging is not installed yet. Ask the administrator to run the guest-inquiries SQL.':'Could not load messages. Please try again.';more.hidden=true;}
-    finally{busy=false;refresh.disabled=more.disabled=select.disabled=false;}
+    finally{busy=false;refresh.disabled=more.disabled=select.disabled=false;deletion.sync();}
   }
   refresh.onclick=()=>load(true);select.onchange=()=>load(true);more.onclick=()=>load(false);
   await load(true);

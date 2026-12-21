@@ -41,6 +41,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 .rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
  .property-amenities{border:1px solid #dce5eb;border-radius:12px;margin:16px 0;padding:16px;min-width:0}.property-amenities legend{font-weight:bold;padding:0 8px}.amenity-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px}.amenity-options label{margin:0;padding:9px 4px}.amenity-options input{width:19px;height:19px;flex-shrink:0;accent-color:#08796b}
+.rb-delete-check input[type=checkbox],.rb-toolbar input[type=checkbox]{width:21px;height:21px;flex-shrink:0;accent-color:#08796b}.rb-delete-check{flex-wrap:wrap}.rb-delete-check small{font-size:.85em}
 .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
 .property-upload-form h3{margin-top:0}
 .photo-picker-label{font-weight:bold;color:#075d55}
@@ -149,7 +150,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="applicationSection">
-<h2>Tenant Applications</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
+<h2>Tenant Applications</h2>
+<div id="applicationDeleteControls"></div>
 <p>Full applications submitted for your properties. Review the property reference, applicant information and decision status.</p>
 <h3>Rental applications</h3><div id="applications"></div>
 <h3>Portal requests</h3><div id="inbox"></div>
@@ -157,10 +159,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="messageSection" hidden>
-<h2>Messages</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
+<h2>Messages</h2>
 <h3>Property interest messages</h3>
 <p>Visitors can send these messages without completing a rental application. Guest emails are not verified.</p>
 <div id="guestInquiries">Loading messages...</div>
+<div id="sentMessageDeleteControls"></div>
 <h3>Application conversations</h3>
 <div id="applicationMessages"></div>
 </section>
@@ -258,7 +261,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
 import { db } from './config.js';
-import { landlordGuestInbox } from './guest-inquiries.js';
+import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
+import { inlineDeletion, mountSentMessageDeletion } from './record-cleanup.js?v=inline-delete1';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
@@ -1281,6 +1285,8 @@ async function loadApplications(){
   applications=await query('applications');
   const root=$('applications');root.replaceChildren();
   refreshApplicationSelect();
+  const owner=userId;
+  const deletion=inlineDeletion(supabase,$('applicationDeleteControls'),'applications',{label:'applications',canAct:()=>authorized&&userId===owner,refresh:async count=>{await refresh();notify('Permanently deleted '+count+' application(s).');}});
   for(const a of applications){
     const box=node('div',undefined,'item');
     const p=propertyById(a.property_id);
@@ -1348,8 +1354,10 @@ async function loadApplications(){
     else if(a.status!=='approved')row.append(action('Preview lease template',()=>toggle(leaseAction,screening)));
     box.append(row,screening,leaseAction);
     root.append(box);
+    deletion.attach(box,a.id,'Select application');
   }
   if(!applications.length)root.textContent='No rental applications yet.';
+  await deletion.loadEligibility();
 }
 function safeHttps(raw){
   let url;try{url=new URL(String(raw||'').trim());}catch{throw new Error('Enter a valid HTTPS provider link.');}
@@ -1629,7 +1637,7 @@ async function loadInbox(){
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=application-lease1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=inline-delete1');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
@@ -1658,7 +1666,7 @@ async function refresh(){
   const propertyOk=await runSection('properties',loadProperties);
   const applicationOk=await runSection('applications',loadApplications);
   const results=await Promise.all([
-    runSection('inbox',loadInbox),runSection('guestInquiries',()=>landlordGuestInbox(supabase,$('guestInquiries'),userId,properties)),runSection('applicationMessages',loadApplicantMessages),runSection('leases',loadLeases),
+    runSection('inbox',loadInbox),runSection('guestInquiries',()=>{const owner=userId;return landlordGuestInbox(supabase,$('guestInquiries'),owner,properties,()=>authorized&&userId===owner);}),runSection('sentMessageDeleteControls',()=>{const owner=userId;return mountSentMessageDeletion(supabase,$('sentMessageDeleteControls'),{canAct:()=>authorized&&userId===owner,refresh:async count=>{await loadApplicantMessages();notify('Permanently deleted '+count+' message(s).');}});}),runSection('applicationMessages',loadApplicantMessages),runSection('leases',loadLeases),
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
     runSection('paymentList',loadPayments)
   ]);
@@ -1672,7 +1680,7 @@ function lock(message){
   authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";
-  for(const id of ['sharedLeases','properties','applications','inbox','guestInquiries','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{
@@ -1706,7 +1714,7 @@ showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=inline-delete1');
     await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';
