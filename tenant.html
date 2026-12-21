@@ -291,6 +291,7 @@ footer {
 <section id="application" class="panel hidden">
 
 <h2>Rental Application</h2>
+<div id="tenantPortalDelete"></div><div id="tenantApplicationDelete"></div>
 
 <form id="applicationForm">
 
@@ -359,7 +360,7 @@ Opening a link does not authorize a check.
   Refresh invitations
 </button>
 
-<div id="linkedScreening" aria-live="polite"></div>
+<div id="tenantScreeningDelete"></div><div id="linkedScreening" aria-live="polite"></div>
 
 </section>
 
@@ -373,7 +374,7 @@ Once both parties have signed, choose Print / Save PDF.
 </p>
 
 <button type="button" id="refreshLinkedLeases">Refresh agreements</button>
-<div id="linkedLeases" aria-live="polite"></div>
+<div id="tenantLeaseDelete"></div><div id="linkedLeases" aria-live="polite"></div>
 <div id="rbLeases"></div>
 <details id="olderDrafts"><summary>Other unsigned drafts for reference</summary>
 <p>Use the electronic agreement above for signatures.</p>
@@ -469,7 +470,7 @@ Once both parties have signed, choose Print / Save PDF.
 
 <section id="messages" class="panel hidden">
 
-<h2>Contact Your Landlord</h2>
+<h2>Contact Your Landlord</h2><div id="tenantMessageDelete"></div>
 
 <div id="rbMessages"><form id="messageForm">
 
@@ -491,7 +492,7 @@ Once both parties have signed, choose Print / Save PDF.
   <p>View messages sent and received in RentBoss1, organized by the property you applied for.</p>
   <button type="button" id="historyRefresh">Refresh history</button>
   <p id="historyStatus" role="status"></p>
-  <div id="rbMessageHistory"></div>
+  <div id="historyMessageDelete"></div><div id="rbMessageHistory"></div>
 </section>
 
 </main>
@@ -532,6 +533,7 @@ Object.entries(forms).forEach(([id, feature]) => {
 </script>
 
 <script type="module">
+import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
 const historyRoot = document.getElementById('rbMessageHistory');
@@ -703,6 +705,7 @@ async function loadLinkedActions(client){
             if(!lease.application_id||!String(lease.lease_content||'').trim())continue;
             count++;
             const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';
+             protectedDeleteMark(entry,'Issued or signed agreement — protected from deletion');
             const statuses={sent:'Ready for tenant signature',signed:'Waiting for landlord signature',completed:'Signed by both parties'};
             linkedLine(entry,'h3',propertyLabel(lease.property_id));
             linkedLine(entry,'p',statuses[lease.status]||'Agreement available');
@@ -792,7 +795,16 @@ function completedLeaseText(lease){
     }
   }
 }
+const tenantDeletionSections=[
+  ['tenantPortalDelete','portal_requests','Portal applications and private drafts','portal applications'],
+  ['tenantApplicationDelete','applications','Rental applications','rental applications'],
+  ['tenantScreeningDelete','screening_requests','Pending screening requests','screening requests'],
+  ['tenantLeaseDelete','lease_drafts','Unsigned lease drafts','lease drafts'],
+  ['tenantMessageDelete','messages','My sent messages','sent messages'],
+  ['historyMessageDelete','messages','Delete my sent messages','sent messages']
+];
 function lock() {
+  for(const [id] of tenantDeletionSections)document.getElementById(id).replaceChildren();
   document.getElementById('sharedLeases').replaceChildren();
   document.getElementById('recordCleanup').replaceChildren();
   resetLinkedActions();
@@ -805,7 +817,7 @@ function lock() {
 try {
   const {db} = await import('./config.js');
   const client = await db();
-const refreshShared=()=>import('./shared-leases.js?v=month10').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=()=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
@@ -826,7 +838,16 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
       if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
       if(!document.getElementById('recordCleanup').childNodes.length){
-        import('./record-cleanup.js?v=2').then(m=>{if(check===version)m.mountRecordCleanup(client,document.getElementById('recordCleanup'),'tenant',async n=>{alert(n+' record(s) deleted. The dashboard will reload.');location.reload();});}).catch(e=>{document.getElementById('recordCleanup').textContent=e.message;});
+        import('./record-cleanup.js?v=delete-all2').then(m=>{if(check===version)m.mountRecordCleanup(client,document.getElementById('recordCleanup'),'tenant',async n=>{alert(n+' record(s) deleted. The dashboard will reload.');location.reload();});}).catch(e=>{document.getElementById('recordCleanup').textContent=e.message;});
+      }
+      for(const [id,kind,title,label] of tenantDeletionSections){
+        const root=document.getElementById(id);
+        if(!root.childNodes.length){
+          void mountCategoryDeletion(client,root,kind,{view:'tenant',title,label,canAct:()=>historyAllowed&&!portal.hidden,refresh:async n=>{
+            alert(n+' '+label+' permanently deleted. The dashboard will reload.');
+            location.reload();
+          }}).catch(e=>{if(historyAllowed)root.textContent='Deletion controls unavailable: '+e.message;});
+        }
       }
       if (!loaded) {
         loaded=true;
@@ -836,7 +857,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
           access.hidden=false;
           access.textContent=e.message;
         });
-        import('./applicant-inbox.js').then(m=>m.tenantInbox(client,document.getElementById('rbMessages'),document.getElementById('rbLeases'))).catch(()=>{
+        import('./applicant-inbox.js?v=delete-all2').then(m=>m.tenantInbox(client,document.getElementById('rbMessages'),document.getElementById('rbLeases'))).catch(()=>{
           // Keep the existing portal functional if the new database migration has not been installed.
         });
       }

@@ -142,7 +142,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <h3>Saved Properties</h3>
 <div class="property-selection-bar" aria-label="Property deletion controls">
   <label><input id="checkAllProperties" type="checkbox" disabled> Check All Properties</label>
-  <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected</button>
+  <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected Forever</button>
   <span id="propertySelectionCount" aria-live="polite">0 selected</span>
   <p id="propertyDeleteStatus" class="muted" role="status" aria-live="polite">Loading properties…</p>
 </div>
@@ -206,7 +206,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </fieldset>
 </form>
 <h3>Saved drafts and sent agreements</h3>
-<div id="leases"></div>
+<div id="leaseDeleteControls"></div><div id="leases"></div>
 
 <h3>Previously issued New York agreements</h3><div id="nyLeases"></div>
 <details id="olderDrafts"><summary>Other unsigned drafts for reference</summary>
@@ -235,7 +235,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <section class="card" id="screeningSection">
 <h2>Background Checks</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Use an authorized screening provider. Obtain applicant consent through the provider. RentBoss1 saves invitation links; it does not perform a background check or charge a screening fee.</p>
-<div id="screeningList"></div>
+<div id="screeningDeleteControls"></div><div id="screeningList"></div>
 </section>
 
 <section class="card" id="paymentSection">
@@ -248,7 +248,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information.</small>
 <button type="submit">Save Instructions</button>
 </form>
-<div id="paymentList"></div>
+<div id="paymentDeleteControls"></div><div id="paymentList"></div>
 </section>
 <section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
@@ -262,7 +262,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <script type="module">
 import { db } from './config.js';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
-import { inlineDeletion, mountSentMessageDeletion } from './record-cleanup.js?v=inline-delete1';
+import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
@@ -360,7 +360,7 @@ async function save(table,record,id=null,extra={}){
   return saved.id;
 }
 async function remove(table,id){
-  const {deleteRecords}=await import('./record-cleanup.js?v=2');
+  const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');
   await deleteRecords(supabase,'landlord',table,[String(id)]);
 }
 function money(v){
@@ -624,7 +624,7 @@ async function deleteSavedProperties(ids){
   propertyDeleting=true;syncPropertySelection();status.textContent='Deleting selected properties…';
   let deleted=0;
   try{
-    const {deleteRecords}=await import('./record-cleanup.js?v=2');
+    const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');
     deleted=await deleteRecords(supabase,'landlord','properties',ids);
     if(!authorized)return;
     const deletedIds=new Set(ids);
@@ -1366,6 +1366,8 @@ function safeHttps(raw){
 }
 async function loadScreening(){
   const rows=await query('screening_requests');const root=$('screeningList');root.replaceChildren();
+  const owner=userId;
+  const deletion=inlineDeletion(supabase,$('screeningDeleteControls'),'screening_requests',{label:'screening requests',canAct:()=>authorized&&userId===owner,refresh:async()=>refresh()});
   for(const r of rows){
     const box=node('div',undefined,'item');const a=applications.find(x=>x.id===r.application_id);
     box.append(node('h3',a?.applicant_name||'Screening invitation'));
@@ -1376,9 +1378,10 @@ async function loadScreening(){
       const mail=emailLink(a?.applicant_email,'RentBoss1 screening invitation','Hello '+(a?.applicant_name||'')+',\n\nPlease review the screening provider’s disclosures, fees, consent form, and invitation here:\n'+url.href+'\n\nOpening this link does not authorize a check.');
       if(mail)box.append(mail);
     }catch{box.append(node('p','Invitation link is unavailable.'));}
-    root.append(box);
+    root.append(box);deletion.attach(box,r.id,'Select screening request');
   }
   if(!rows.length)root.textContent='No saved screening invitations.';
+  await deletion.loadEligibility();
 }
 function clearLease(){
   $('leaseForm').reset();$('linkedSignatureError').textContent='';$('leaseId').value='';$('leaseApplication').value='';
@@ -1564,7 +1567,8 @@ function renderLease(root,l,ny){
   box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
   if(ny){
     if(l.status==='tenant_signed'){paper.open=true;signatureForm(box,l,true);}
-    root.append(box);return;
+    protectedDeleteMark(box,'Issued agreement — protected from deletion');
+    root.append(box);return box;
   }
   if(l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
     box.append(action('Edit draft',()=>{
@@ -1605,12 +1609,15 @@ function renderLease(root,l,ny){
   if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
   const mail=emailLink(l.tenant_email,'RentBoss1 lease update','Hello '+(l.tenant_name||'')+',\n\nYour lease status is '+l.status+'. Please sign in to RentBoss1 to review it.');
   if(mail&&l.status!=='draft')box.append(node('p'),mail);
-  root.append(box);
+  root.append(box);return box;
 }
 async function loadLeases(){
   const rows=await query('lease_drafts'),root=$('leases');root.replaceChildren();
-  for(const lease of rows)renderLease(root,lease,false);
+  const owner=userId;
+  const deletion=inlineDeletion(supabase,$('leaseDeleteControls'),'lease_drafts',{label:'lease drafts',canAct:()=>authorized&&userId===owner,refresh:async n=>{if(value('leaseId')&&!$('linked-lease-'+value('leaseId')))clearLease();await refresh();notify(n+' lease draft(s) permanently deleted.');}});
+  for(const lease of rows)deletion.attach(renderLease(root,lease,false),lease.id,'Select lease');
   if(!rows.length)root.textContent='No lease drafts yet.';
+  await deletion.loadEligibility();
 }
 async function loadNyLeases(){
   const rows=await query('lease_agreements'),root=$('nyLeases');root.replaceChildren();
@@ -1623,21 +1630,24 @@ bindForm('paymentForm',async()=>{
 });
 async function loadPayments(){
   const rows=await query('payment_settings'),root=$('paymentList');root.replaceChildren();
+  const owner=userId;
+  const deletion=inlineDeletion(supabase,$('paymentDeleteControls'),'payment_settings',{label:'payment instructions',canAct:()=>authorized&&userId===owner,refresh:async()=>refresh()});
   for(const p of rows){
     const box=node('div',undefined,'item');
     box.append(node('h3',p.method),node('p',propertyLabel(p.property_id)),node('p',p.instructions));
     box.append(action('Delete',async()=>{
       if(!confirm('Delete these payment instructions?'))return;
       await remove('payment_settings',p.id);await loadPayments();notify('Instructions deleted.');
-    },true));root.append(box);
+    },true));root.append(box);deletion.attach(box,p.id,'Select payment instructions');
   }
   if(!rows.length)root.textContent='No payment instructions saved.';
+  await deletion.loadEligibility();
 }
 async function loadInbox(){
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=inline-delete1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=delete-all2');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
@@ -1658,7 +1668,7 @@ async function runSection(id,work){
     return false;
   }
 }
-const refreshShared=(ref=null)=>import('./shared-leases.js?v=application-lease1').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=(ref=null)=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;
@@ -1714,7 +1724,7 @@ showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js?v=inline-delete1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=delete-all2');
     await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';
@@ -1772,7 +1782,7 @@ async function initialize(){
     authorized=true;$('dashboard').hidden=false;
     await refresh();
     try {
-      const {mountRecordCleanup}=await import('./record-cleanup.js?v=2');
+      const {mountRecordCleanup}=await import('./record-cleanup.js?v=delete-all2');
       if(check===authCheckVersion)mountRecordCleanup(supabase,$('recordCleanup'),'landlord',()=>refresh());
     }catch(e){$('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
   }catch(e){

@@ -28,6 +28,7 @@ dialog {width:min(94vw,510px);border:none;border-radius:14px;color:#172b40;paddi
 dialog::backdrop {background:#103b4088}
 #details {overflow-wrap:anywhere;font-size:14px;background:#f5f8fc;padding:1px 14px;border-radius:8px}
 #feedback {color:#b32635}
+.rb-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}.rb-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rb-delete-check{font-weight:bold}.item{padding:12px;margin:8px 0;border:1px solid #dce5eb;border-radius:9px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -83,18 +84,23 @@ dialog::backdrop {background:#103b4088}
 <section class="card">
 <h2>Tenant Applications</h2>
 <div id="applications"></div><p id="sentCount"></p>
+<div id="adminApplicationsDelete"></div><div id="adminPortalDelete"></div>
 </section>
 
 <section class="card">
 <h2>Background Checks</h2>
-<div id="screenings"></div><p id="inviteCount"></p>
+<div id="screenings"></div><p id="inviteCount"></p><div id="adminScreeningDelete"></div>
 <p>Screening requires an authorized provider and appropriate consent.</p>
 </section>
 
+<section class="card"><h2>Messages</h2><div id="adminMessagesDelete"></div><div id="adminGuestDelete"></div></section>
+<section class="card"><h2>Properties</h2><div id="adminPropertiesDelete"></div></section>
+<section class="card"><h2>Leases</h2><p>Issued or signed agreements and their signature records are protected.</p><div id="adminLeasesDelete"></div><div id="adminSharedDelete"></div></section>
+<section class="card"><h2>Payment instructions</h2><div id="adminPaymentDelete"></div><p>Payment history is retained.</p></section>
 <section class="card">
 <h2>Landlord Subscriptions</h2>
 <div id="subscriptions"></div>
-<p>Billing requires payment provider integration.</p>
+<p>Billing requires payment provider integration. Subscription records are removed with eligible landlord accounts; standalone deletion is not enabled for billing records.</p>
 </section>
 </div>
 </main>
@@ -109,8 +115,31 @@ dialog::backdrop {background:#103b4088}
 </form></dialog>
 
 <script type="module">
+import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
 const el = id => document.getElementById(id);
 let supabase;
+let protectedAdminIds=new Set();
+const adminDeletionSections=[
+  ['adminApplicationsDelete','applications','Rental applications','applications'],
+  ['adminPortalDelete','portal_requests','Portal applications','portal applications'],
+  ['adminScreeningDelete','screening_requests','Pending screening requests','screening requests'],
+  ['adminMessagesDelete','messages','Application messages','messages'],
+  ['adminGuestDelete','guest_messages','Guest inquiry messages','guest messages'],
+  ['adminPropertiesDelete','properties','Saved properties','properties'],
+  ['adminLeasesDelete','lease_drafts','Unsigned electronic lease drafts','lease drafts'],
+  ['adminSharedDelete','shared_drafts','Unsigned shared drafts','shared drafts'],
+  ['adminPaymentDelete','payment_settings','Saved payment instructions','payment instructions']
+];
+async function loadAdminDeletionPanels(){
+  await Promise.all(adminDeletionSections.map(async ([id,kind,title,label])=>{
+    const root=el(id);
+    try{
+      await mountCategoryDeletion(supabase,root,kind,{view:'admin',title,label,canAct:()=>!el('dashboard').hidden,refresh:async n=>{
+        await refresh();message(n+' '+label+' permanently deleted from Supabase.');
+      }});
+    }catch(e){root.textContent='Deletion unavailable: '+e.message;}
+  }));
+}
 
 function message(text) {
   el('message').textContent = text;
@@ -123,6 +152,8 @@ function cell(text) {
 }
 
 function showLogin() {
+  protectedAdminIds.clear();
+  for(const [id] of adminDeletionSections)el(id).replaceChildren();
   dialog.close();
   el('tenants').replaceChildren();
   el('dashboard').hidden = true;
@@ -162,6 +193,9 @@ async function checkAdmin() {
     return false;
   }
 
+  protectedAdminIds=new Set([String(auth.user.id)]);
+  const admins=await supabase.from('admin_users').select('user_id');
+  for(const a of admins.data||[])protectedAdminIds.add(String(a.user_id));
   el('login').hidden = true;
   el('dashboard').hidden = false;
   el('logout').hidden = false;
@@ -210,6 +244,7 @@ async function applyAction(kind,rows,op){
   try{
     const ids=[...new Set(rows.map(r=>r.id).filter(Boolean))];
     if(!messages && ids.length!==rows.length)throw Error('Invalid or duplicate account selection. Refresh and select again.');
+    if(!messages&&ids.some(id=>protectedAdminIds.has(String(id))))throw Error('Administrator accounts are protected.');
     const names=rows.slice(0,4).map(r=>r.full_name||r.id).join(', ')+(rows.length>4?'…':'');
     const warning=kind==='landlord'
       ?' This permanently removes selected logins, owned properties, applications, messages and other linked records. Other tenant accounts and protected leases are not deleted. Accounts with linked tenancies or protected leases must be archived instead.'
@@ -290,6 +325,8 @@ async function controls(kind,body){
     buttons.forEach(b=>b.disabled=!n||b.dataset.unavailable==='true');
   }
   all.onchange=()=>{items.forEach(i=>i.box.checked=all.checked);sync()};
+  const clear=document.createElement('button');clear.type='button';clear.textContent='Uncheck All';clear.className='secondary';
+  clear.onclick=()=>{items.forEach(i=>i.box.checked=false);sync();};bar.append(clear);buttons.push(clear);
   function make(op,get){
     const b=document.createElement('button');
     b.type='button';b.textContent=op;
@@ -299,6 +336,7 @@ async function controls(kind,body){
   }
   for(const op of ['Approve','Pending','Archive','Restore','Reject','Delete']){
     const b=make(op,()=>items.filter(i=>i.box.checked).map(i=>i.row));
+    if(op==='Delete')b.textContent='Delete Selected Forever';
     if(error && ['Archive','Restore'].includes(op))b.dataset.unavailable='true';
     buttons.push(b);bar.append(b);
   }
@@ -314,7 +352,7 @@ async function controls(kind,body){
     tr.firstChild.prepend(box,saved?' Archived · ':' ');
     const archiveButton=make(saved?'Restore':'Archive',()=>[row]);
     archiveButton.disabled=!!error;
-    actions.append(archiveButton,make('Delete',()=>[row]));
+    const del=make('Delete',()=>[row]);del.textContent='Delete Forever';actions.append(archiveButton,del);
     sync();
   };
 }
@@ -417,6 +455,7 @@ async function loadTenants() {
   if(data?.some(row=>!row.status)) el('tenantNote').textContent='Some tenant statuses are unavailable. Approval actions require the installed tenant review RPC.';
   const addTenant=await controls('tenant',body);
   for (const row of data || []) {
+    if(protectedAdminIds.has(String(row.id)))continue;
     const tr = document.createElement('tr');
     const action = cell('');
     for (const [decision,label] of Object.entries({approved:'Approve',rejected:'Reject',pending:'Pending'})) {
@@ -453,6 +492,7 @@ async function loadLandlords() {
   }
 
   for (const landlord of data) {
+    if(protectedAdminIds.has(String(landlord.id)))continue;
     const tr = document.createElement('tr');
     tr.append(cell(landlord.full_name || landlord.id), cell(landlord.status));
     const actions = cell('');
@@ -493,7 +533,7 @@ async function refresh() {
     if (!await checkAdmin()) return;
     message('Loading dashboard...');
     if(!el('recordCleanup').childNodes.length){
-      try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=2');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
+      try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=delete-all2');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
     }
 
     const results = await Promise.all([
@@ -501,7 +541,8 @@ async function refresh() {
       loadTenants(),
       loadSummary('applications','applications'),
       loadSummary('screening_requests','screenings'),
-      loadSummary('subscriptions','subscriptions')
+      loadSummary('subscriptions','subscriptions'),
+      loadAdminDeletionPanels().then(()=>true)
     ]);
 
     const totals=await supabase.rpc('rb_requests_api',{op:'counts'});

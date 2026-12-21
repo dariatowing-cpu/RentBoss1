@@ -125,13 +125,13 @@ export async function cleanupCandidates(client,view,kind){
     if(data.length<100)return rows;
   }
 }
-export function inlineDeletion(client,root,kind,{refresh=async()=>{},canAct=()=>true,label='records'}={}){
+export function inlineDeletion(client,root,kind,{view='landlord',refresh=async()=>{},canAct=()=>true,label='records'}={}){
   root.replaceChildren();
   const bar=el('div');bar.className='rb-toolbar';
   const all=el('input');all.type='checkbox';
   const checkLabel=el('label');checkLabel.className='rb-check';checkLabel.append(all,'Check All');
   const clear=el('button','Uncheck All');clear.className='secondary';clear.type='button';
-  const remove=el('button','Delete Selected');remove.className='danger';remove.type='button';
+  const remove=el('button','Delete Selected Forever');remove.className='danger';remove.type='button';
   const count=el('span');count.setAttribute('aria-live','polite');
   const status=el('p');status.setAttribute('role','status');
   bar.append(checkLabel,clear,remove,count);root.append(bar,status);
@@ -158,7 +158,7 @@ export function inlineDeletion(client,root,kind,{refresh=async()=>{},canAct=()=>
     if(!confirm('Permanently delete '+ids.length+' selected '+label+' from RentBoss1? This cannot be undone. Protected records will not be deleted.'))return;
     busy=true;sync();status.textContent='Deleting selected '+label+'…';
     try{
-      const deleted=await deleteRecords(client,'landlord',kind,ids);
+      const deleted=await deleteRecords(client,view,kind,ids);
       for(const id of ids){
         const item=items.get(id);
         if(item){item.box.checked=false;item.card.remove();}
@@ -181,12 +181,13 @@ export function inlineDeletion(client,root,kind,{refresh=async()=>{},canAct=()=>
   async function loadEligibility(rows=null){
     const token=++version;eligible=null;status.textContent='Checking which '+label+' can be deleted…';sync();
     try{
-      const candidates=rows??await cleanupCandidates(client,'landlord',kind);
+      const candidates=rows??await cleanupCandidates(client,view,kind);
       if(token!==version||!root.isConnected)return;
       eligible=new Set(candidates.map(r=>r.record_id));
-      status.textContent='';
+      status.textContent=[...items.keys()].some(id=>!eligible.has(id))?'Check All selects eligible records only. Linked or protected records remain safe.':'';
     }catch(e){
       if(token!==version)return;
+      eligible=new Set();
       status.textContent='Deletion unavailable: '+(e.message||e);
     }finally{if(token===version)sync();}
   }
@@ -199,7 +200,7 @@ export function inlineDeletion(client,root,kind,{refresh=async()=>{},canAct=()=>
 export async function mountSentMessageDeletion(client,root,options={}){
   root.replaceChildren();
   const heading=el('h3','Sent application messages');
-  const info=el('p','Select your sent messages below. Received and system messages cannot be permanently deleted by a landlord.');
+  const info=el('p','Select your sent messages below. Received and system messages are protected from deletion by either participant.');
   const toolbar=el('div'),list=el('div'),reload=el('button','Refresh sent messages');reload.className='secondary';reload.type='button';
   root.append(heading,info,toolbar,reload,list);
   const controls=inlineDeletion(client,toolbar,'messages',{...options,label:'messages',refresh:async n=>{
@@ -210,7 +211,7 @@ export async function mountSentMessageDeletion(client,root,options={}){
     if(controls.isBusy())return;
     reload.disabled=true;controls.reset();list.textContent='Loading sent messages…';
     try{
-      const rows=await cleanupCandidates(client,'landlord','messages');
+      const rows=await cleanupCandidates(client,options.view||'landlord','messages');
       list.replaceChildren();
       for(const row of rows){
         const card=el('div',row.label||row.record_id);card.className='item';
@@ -222,4 +223,43 @@ export async function mountSentMessageDeletion(client,root,options={}){
     finally{reload.disabled=false;}
   }
   reload.onclick=load;await load();
+}
+
+// Where a list supplies no stable row identifier, show the exact server-provided
+// candidates directly within its dashboard section instead of guessing IDs.
+export async function mountCategoryDeletion(client,root,kind,{view='landlord',title,label='records',canAct=()=>true,refresh=async()=>{}}={}){
+  root.replaceChildren();
+  const head=el('h3',title||'Delete '+label),toolbar=el('div'),list=el('div');
+  const reload=el('button','Refresh '+label);reload.type='button';reload.className='secondary';
+  const info=el('p','Check All selects every eligible record below. Permanently deleted records cannot be restored.');
+  root.append(head,info,toolbar,reload,list);
+  const controls=inlineDeletion(client,toolbar,kind,{view,label,canAct,refresh:async n=>{
+    if(!list.children.length)list.textContent='No eligible '+label+' remain.';
+    await refresh(n);
+  }});
+  let loading=false;
+  async function load(){
+    if(loading||controls.isBusy()||!canAct())return;
+    loading=true;reload.disabled=true;controls.reset();list.textContent='Loading '+label+'…';
+    try{
+      const rows=await cleanupCandidates(client,view,kind);
+      if(!root.contains(toolbar)||!canAct())return;
+      list.replaceChildren();
+      for(const row of rows){
+        const card=el('article',row.label||row.record_id);card.className='item rb-history-card';
+        list.append(card);controls.attach(card,row.record_id,'Select for permanent deletion');
+      }
+      if(!rows.length)list.textContent='No eligible '+label+'. Linked or protected records are excluded.';
+      await controls.loadEligibility(rows);
+    }catch(e){list.textContent='Could not load '+label+': '+(e.message||e);}
+    finally{loading=false;reload.disabled=false;}
+  }
+  reload.onclick=load;
+  await load();
+  return {load};
+}
+export function protectedDeleteMark(card,reason='Protected record — cannot be permanently deleted'){
+  const label=el('label');label.className='rb-check rb-delete-check';
+  const checkbox=el('input');checkbox.type='checkbox';checkbox.disabled=true;
+  label.append(checkbox,el('span',reason));card.prepend(label);
 }

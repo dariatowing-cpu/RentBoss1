@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {inlineDeletion,cleanupCandidates,mountSentMessageDeletion} from '../record-cleanup.js';
+import {inlineDeletion,cleanupCandidates,mountSentMessageDeletion,mountCategoryDeletion} from '../record-cleanup.js';
 class Element{
   constructor(tag){this.tagName=tag;this.children=[];this.checked=false;this.disabled=false;this.textContent='';this.isConnected=true;}
   setAttribute(){}
+  contains(child){return this===child||this.children.some(x=>typeof x==='object'&&x.contains(child));}
   append(...children){for(const child of children){this.children.push(child);if(typeof child==='object')child.parent=this;}}
   prepend(child){this.children.unshift(child);child.parent=this;}
   replaceChildren(){this.children=[];}
@@ -32,3 +33,14 @@ const rows=await cleanupCandidates(client,'landlord','messages');assert.deepEqua
 const sent=new Element('div');await mountSentMessageDeletion(client,sent);
 assert.equal(sent.children[0].textContent,'Sent application messages');assert.equal(sent.children[4].children.length,1);
 console.log('PASS: inline selection, protected records, check all, uncheck all, cancellation, failed deletion, verified receipt, message list');
+
+for(const view of ['tenant','admin']){
+  const panel=new Element('div');
+  response={data:{deleted_ids:['a'],deleted_count:1}};
+  await mountCategoryDeletion(client,panel,'lease_drafts',{view,title:'Lease drafts',label:'leases'});
+  const toolbar=panel.children[2],bar=toolbar.children[0];
+  const selectAll=bar.children[0].children[0],deleteBtn=bar.children[2];
+  selectAll.checked=true;selectAll.onchange();await deleteBtn.onclick();
+  assert.deepEqual(calls.at(-1),{p_view:view,p_kind:'lease_drafts',p_ids:['a']});
+}
+console.log('PASS: tenant and administrator category deletion use the correct server role and exact IDs');

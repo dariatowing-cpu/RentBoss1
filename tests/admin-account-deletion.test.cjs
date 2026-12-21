@@ -5,7 +5,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../admin.html'
 const code=source.slice(source.indexOf('let working=false;'),source.indexOf("el('clearMessages').onclick"));
 const calls=[], messages=[];
 let response, allow=true, admin=true;
-const sandbox={message:x=>messages.push(x),reviewAction:async(t,op)=>op?allow:false,checkAdmin:async()=>admin,refresh:async()=>{},supabase:{rpc:async(name,args)=>{calls.push([name,args]);return response}},prompt:()=>allow?'DELETE ALL':'',Error,console};
+const sandbox={protectedAdminIds:new Set(['admin-id']),message:x=>messages.push(x),reviewAction:async(t,op)=>op?allow:false,checkAdmin:async()=>admin,refresh:async()=>{},supabase:{rpc:async(name,args)=>{calls.push([name,args]);return response}},prompt:()=>allow?'DELETE ALL':'',Error,console};
 vm.createContext(sandbox);vm.runInContext(code,sandbox);
 (async()=>{
   response={data:{deleted_ids:['a'],deleted_count:1}};await sandbox.applyAction('tenant',[{id:'a'}],'Delete');
@@ -21,5 +21,6 @@ vm.createContext(sandbox);vm.runInContext(code,sandbox);
   response={data:'pending'};await sandbox.applyAction('tenant',[{id:'a'}],'Pending');assert.equal(calls.at(-1)[1].decision,'pending');
   response={data:'rejected'};await sandbox.applyAction('tenant',[{id:'a'}],'Reject');assert.equal(calls.at(-1)[1].decision,'rejected');
   response={data:3};await sandbox.applyAction('messages',[{}],'Delete');assert.equal(calls.at(-1)[0],'rb_clear_messages_v2');
-  console.log('PASS: ten simulated admin deletion, confirmation, authorization, and status cases');
+  const before=calls.length;await sandbox.applyAction('landlord',[{id:'admin-id'}],'Delete');assert.equal(calls.length,before);assert.match(messages.at(-1),/Administrator accounts are protected/);
+  console.log('PASS: simulated admin deletion, confirmation, authorization, and status cases');
 })().catch(e=>{console.error(e);process.exitCode=1});

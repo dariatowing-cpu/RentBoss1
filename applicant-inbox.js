@@ -1,4 +1,4 @@
-import { deleteRecords } from './record-cleanup.js?v=inline-delete1';
+import { deleteRecords } from './record-cleanup.js?v=delete-all2';
 import { renderFields } from './rentals.js';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
@@ -63,7 +63,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
   const all=el('input');all.type='checkbox';const selectAll=el('label',null,'rb-check');selectAll.append(all,document.createTextNode(' Check All visible applicants'));
   all.onchange=()=>{selected=new Set(all.checked?visible().map(r=>r.id):[]);render();};
   const clear=btn('Uncheck All',()=>{selected.clear();render();},'secondary');
-  const permanent=btn('Delete Selected',()=>permanentlyDelete(),'danger');
+  const permanent=btn('Delete Selected Forever',()=>permanentlyDelete(),'danger');
   toolbar.append(folderSelect,selectAll,clear,permanent,count);root.append(toolbar,composer,list);
   const quick=el('select');quick.setAttribute('aria-label','Quick messages');
   [['Quick messages',''],['Please call me','call'],['Application declined','reject'],['Credit-related denial (individual notice)','credit'],['Application approved','approve'],['Schedule viewing','view'],['Background check invitation','screen'],['Custom message','custom']].forEach(x=>quick.add(option(...x)));

@@ -1,4 +1,4 @@
-import { inlineDeletion } from './record-cleanup.js?v=inline-delete1';
+import { inlineDeletion } from './record-cleanup.js?v=delete-all2';
 // No account or rental application is required for a guest inquiry.
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node;};
 export function propertyCode(id){return String(id||'').replace(/\D/g,'').slice(-4).padStart(4,'0');}

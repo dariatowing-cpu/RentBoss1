@@ -1,3 +1,4 @@
+import { inlineDeletion } from './record-cleanup.js?v=delete-all2';
 import {layout,responsibility,utilityChoice} from './lease-fields.js?v=month10';
 import {complete,makeLease} from './lease-pdf.js?v=month10';
 function add(parent,tag,text,cls){
@@ -160,12 +161,16 @@ export async function loadShared(client,role,ref=null){
     if(!root.contains(frame))return;
     if(ref)rows=rows.filter(row=>row.ref===ref);
     frame.replaceChildren(notice);
+    const toolbar=add(frame,'div');
+    const deletion=inlineDeletion(client,toolbar,'shared_drafts',{view:role,label:'shared lease drafts',canAct:()=>root.contains(frame),refresh:async n=>{await loadShared(client,role,ref);const status=root.querySelector('[role=status]');if(status)status.textContent=n+' shared lease draft(s) permanently deleted.';}});
     notice.textContent=saved?'Updated draft shared in both dashboards.':rows.length?'New York • Unsigned drafts for review. Check dates and amounts before signing a separate agreement.':'No shared New York drafts yet.';
     const count=document.getElementById('sharedCount');
     if(count)count.textContent=rows.length+' shared lease draft'+(rows.length===1?'':'s');
     for(const row of rows){
       const f=row.fields;
-      const box=add(frame,'details',null,'rb-document');
+      const card=add(frame,'article',null,'item rb-history-card');
+      const box=add(card,'details',null,'rb-document');
+      deletion.attach(card,row.ref,'Select shared lease draft');
       if(ref===row.ref)box.open=true;
       const rent=complete(f)[7];
       add(box,'summary',[row.label||f[32],f[18]||f[19],rent?'$'+rent+' / month':'Rent pending','Revision '+row.revision].join(' · '));
@@ -197,6 +202,7 @@ export async function loadShared(client,role,ref=null){
         render(await fetchRows({draft_ref:row.ref,expected_revision:row.revision,new_fields:pack(fields)}),true);
       });
     }
+    void deletion.loadEligibility();
   }
   try{
     const rows=await fetchRows(ref?{draft_ref:ref}:{});
