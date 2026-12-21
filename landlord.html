@@ -266,6 +266,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
 import { db } from './config.js';
+import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=1';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
@@ -1694,15 +1695,52 @@ function renderLease(root,l,ny){
     protectedDeleteMark(box,'Issued agreement — protected from deletion');
     root.append(box);return box;
   }
-  if(l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at){
-    box.append(action('Edit draft',()=>{
-      fillLeaseEditor(l);
-    }));
-    if(approved){
-      const missing=missingLeaseFields(l.lease_content,l.custom_terms);
-      if(missing.length)box.append(node('p','Complete before signing: '+missing.join('; '),'error'));
-      box.append(action('Review & Sign Lease',()=>fillLeaseEditor(l)));
-    }else box.append(node('p','An approved linked application and completed lease are required before signing.','muted'));
+  if(l.status==='draft'&&!l.tenant_signed_at&&!l.landlord_signed_at&&!l.tenant_signature&&!l.landlord_signature){
+    const property=propertyById(l.property_id);
+    const content=String(l.lease_content||''),terms=String(l.custom_terms||'');
+    const short=content.includes('Lease type: Short stay (Airbnb-style)');
+    const missing=missingLeaseFields(content,terms);
+    const start=l.lease_start||'';
+    const rent=Number(l.monthly_rent);
+    const complete=approved&&property?.address&&property.state&&application.applicant_name&&
+      start&&(short||rent>0)&&!!content.trim()&&!missing.length&&landlordName!=='Landlord'&&
+      matchesSigningName(landlordName,landlordName)&&
+      autofillLinkedHeader(content,application,property,start,rent)===content;
+    const sameLink=application&&application.property_id===l.property_id&&
+      (!l.tenant_id||application.tenant_id===l.tenant_id)&&!!application.tenant_id;
+    const reason=!application?'No linked rental application. Open the approved application in Tenant Applications; do not sign this unlinked draft.':
+      !sameLink?'The tenant or property link is incomplete or conflicting. Review the application before signing.':
+      application.status==='pending'?'Approve this application before signing.':
+      application.status!=='approved'?'The application is not approved. Review it in Tenant Applications.':
+      !l.tenant_id?'Open the editor to restore the verified account link.':
+      missing.length?'Complete before signing: '+missing.join('; '):
+      'Open the editor to review the prefilled names, property and required rental details.';
+    if(!sameLink)box.append(action('Edit draft',()=>fillLeaseEditor(l)));
+    if(complete)paper.open=true;
+    mountDraftSignature(box,{
+      landlordName,ready:!!complete,reason,
+      openEditor:async()=>{
+        if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&value('leaseId')!==l.id&&
+          !confirm('Open this lease and replace the current unsaved editor?'))return;
+        if(!sameLink){showDashboardTab('applicationSection');return;}
+        if(application.status==='pending'){
+          fillLeaseEditor(l);
+          await checkSelectedLinkedApplication(true);
+          if(applications.find(a=>a.id===application.id)?.status==='approved')await openApplicationLease(application);
+          return;
+        }
+        if(application.status!=='approved'){showDashboardTab('applicationSection');return;}
+        await openApplicationLease(application);
+        $('linkedSignature').scrollIntoView({behavior:'smooth',block:'center'});
+      },
+      sign:async(name,consent)=>{
+        if(!authorized||l.landlord_id!==userId)throw Error('Session changed. Sign in again.');
+        const existing=await findLinkedDraft(application.id);
+        if(existing?.id!==l.id)throw Error('The linked draft changed. Refresh and review the lease.');
+        return signVerifiedLinkedDraft(l.id,application,content,terms,name,consent);
+      },
+      afterSign:async message=>{await loadLeases();notify(message);}
+    });
   }
   if(l.status==='landlord_signed'){
     box.append(node('p','Landlord signed. Ready to send to tenant.','notice'));
