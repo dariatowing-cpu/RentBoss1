@@ -266,6 +266,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <article id="printArea" aria-label="Lease document"></article>
 <script type="module">
 import { db } from './config.js';
+import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=1';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
@@ -359,6 +360,7 @@ async function save(table,record,id=null,extra={}){
   if(id){
     request=supabase.from(table).update(record).eq('id',id).eq('landlord_id',userId);
     for(const [key,val] of Object.entries(extra)) request=request.eq(key,val);
+    if(table==='lease_drafts')request=request.eq('status','draft').is('landlord_signed_at',null).is('tenant_signed_at',null);
   }else{
     request=supabase.from(table).insert({...record,landlord_id:userId});
   }
@@ -1105,7 +1107,7 @@ function updateLinkedSignatureControls(){
   $('linkedSignatureExpected').textContent=signatureNameHint(landlordName);
   const a=selectedLeaseApplication(),linked=!!a?.tenant_id&&!!propertyById(a.property_id)&&a.property_id===value('leaseProperty');
   const ready=authorized&&linked&&a.status==='approved';
-  $('signLinkedLease').disabled=!ready;
+  $('signLinkedLease').disabled=!ready||!matchesSigningName(landlordName,landlordName)||landlordName==='Landlord';
   $('linkedSignatureName').disabled=$('linkedSignatureConsent').disabled=!ready;
   $('saveLinkedLease').disabled=!authorized||(!!a&&!ready);
   $('approveLinkedApplication').hidden=!(authorized&&linked&&a.status==='pending');
@@ -1150,6 +1152,13 @@ function refreshApplicationSelect(){
   $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());updateLinkedSignatureControls();
 }
 let landlordContact="";
+function autofillLinkedHeader(text,a,p,start,rent){
+  return prefillUnsignedLease(hydrateLinkedLease(text,a,p,start,rent),{
+    landlord:landlordName,tenant:a.applicant_name,property:p.address?propertyAddress(p):'',
+    start,rent:Number.isFinite(Number(rent))&&Number(rent)>0?money(Number(rent)):'',
+    email:a.applicant_email,phone:a.applicant_phone,landlordEmail:landlordContact
+  });
+}
 function hydrateLinkedLease(text,a,p,start,rent){
   return fillLeasePlaceholders(text,{
     'landlord legal name':landlordName==='Landlord'?'':landlordName,
@@ -1238,6 +1247,11 @@ for(const id of ['leaseStart','leaseRent'])$(id).addEventListener('input',()=>{
     const index=lines.indexOf(previousLine);
     if(index!==-1&&newLine){lines[index]=newLine;$('leaseContent').value=lines.join('\n');generatedLeaseText=next;return;}
   }
+  const current=$('leaseContent').value;
+  if(current.startsWith('RENTAL AGREEMENT DETAILS\n')&&current.split('\n').includes('LEASE TERMS')){
+    $('leaseContent').value=autofillLinkedHeader(current,a,p,value('leaseStart'),value('leaseRent'));
+    $('linkedSignatureConsent').checked=false;updateLeaseChecklist();return;
+  }
   $('leaseApplicationStatus').textContent=describeLeaseApplication(a)+' Dates or rent changed: update the corresponding information in your edited agreement before signing.';
 });
 $('restoreLeaseStarter').onclick=()=>{
@@ -1250,6 +1264,7 @@ $('restoreLeaseStarter').onclick=()=>{
 updateLeaseChecklist=mountLeaseChecklist($('leaseContent').parentElement,{
   texts:[$('leaseContent'),$('leaseTerms')],
   required:[
+    {field:$('linkedSignatureName'),label:'landlord legal name'},
     {field:$('leaseTenant'),label:'tenant legal name'},
     {field:$('leaseProperty'),label:'property'},
     {field:$('leaseState'),label:'property state'},
@@ -1475,8 +1490,9 @@ function validateLandlordSignature(name,consent,content,terms){
   if(landlordName==='Landlord'||!matchesSigningName(signature,landlordName))throw Error(signatureNameHint(landlordName));
   const lines=String(content||'').split(/\r?\n/);
   if(lines[0]==='RENTAL AGREEMENT DETAILS'){
-    const named=lines.slice(1,5).find(line=>line.startsWith('Landlord: '));
-    if(!named||!matchesSigningName(named.slice('Landlord: '.length),landlordName))throw Error('The landlord name in this draft differs from your profile. Edit the landlord name in the unsigned agreement, review the full lease and try again.');
+    const boundary=lines.indexOf('LEASE TERMS');
+    const named=lines.slice(1,boundary>0?boundary:5).find(line=>line.startsWith('Landlord: '));
+    if(!named||!matchesSigningName(named.slice('Landlord: '.length),landlordName))throw Error('The landlord name in this draft differs from your profile. Reopen the unsigned draft to refresh the recorded landlord name, then review the full lease.');
   }
   const missing=missingLeaseFields(content,terms);
   if(missing.length)throw Error('Complete before signing: '+missing.join('; ')+'.');
@@ -1537,7 +1553,7 @@ $('leaseForm').onsubmit=async e=>{
       signed=true;clearLease();await loadLeases();
       document.getElementById('linked-lease-'+savedId)?.scrollIntoView({behavior:'smooth',block:'start'});
       notify(delivery);
-    }else{await loadLeases();notify('Draft saved. Enter your signature below the lease when ready.');}
+    }else{await loadLeases();notify('Draft saved. Review your prefilled name and check electronic signature consent when ready.');}
   }catch(err){const message=signed?'Signature recorded. Refresh to view the signed lease.':(savedId?'Draft saved, but signing or refresh failed: ':'')+(err.message||'Unable to save lease.');if(sign)$('linkedSignatureError').textContent=message;notify(message,true);}
   finally{linkedLeaseBusy=false;for(const [el,wasDisabled] of controls)el.disabled=wasDisabled;updateLinkedSignatureControls();}
 };
@@ -1622,7 +1638,7 @@ function fillLeaseEditor(l){
       setExisting('leaseProperty',l.property_id);$('leaseTenant').value=a?.applicant_name||l.tenant_name||'';
       setExisting('leaseState',p?.state||l.state);
       const start=value('leaseStart'),rent=Number(value('leaseRent'));
-      $('leaseContent').value=a&&p?hydrateLinkedLease(original||generateLinkedLease(a,p,start,rent),a,p,start,rent):original;
+      $('leaseContent').value=a&&p?autofillLinkedHeader(original||generateLinkedLease(a,p,start,rent),a,p,start,rent):original;
       $('leaseTerms').value=a&&p?hydrateLinkedLease(l.custom_terms||'',a,p,start,rent):l.custom_terms||'';
       if(a&&p&&$('leaseContent').value.startsWith('RENTAL AGREEMENT DETAILS\nLease type: Month-to-month\n'))generatedLeaseText=generateLinkedLease(a,p,start,rent);
       updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
