@@ -255,7 +255,7 @@ async function applyAction(kind,rows,op){
   }catch(e){
     const setup=['PGRST202','42883'].includes(e.code) && op==='Delete';
     const prefix=messages?'Message cleanup failed. ':op==='Delete'?'Deletion not confirmed. ':'Completed '+done+' of '+rows.length+'. ';
-    resultText=prefix+(setup?'Install the v2 account deletion SQL migration (202612200002_admin_account_deletion_v2.sql) in the RentBoss1 Supabase SQL Editor, then refresh.':(e.message||String(e))+(e.details?' Details: '+e.details:''));
+    resultText=prefix+(setup?'Install the v2 account deletion SQL migration (202612200002_admin_account_deletion_v2.sql) in the RentBoss1 Supabase SQL Editor, then refresh.':(e.message||String(e))+(e.details?' Details: '+e.details:'')+(e.hint?' Hint: '+e.hint:'')+(e.code?' Code: '+e.code:''));
   }finally{
     try {
       if(confirmed){await refresh();message(resultText||'Action not confirmed.');if(resultText)await reviewAction(resultText);}
@@ -493,7 +493,7 @@ async function refresh() {
     if (!await checkAdmin()) return;
     message('Loading dashboard...');
     if(!el('recordCleanup').childNodes.length){
-      try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=1');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
+      try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=2');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
     }
 
     const results = await Promise.all([

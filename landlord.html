@@ -345,7 +345,7 @@ async function save(table,record,id=null,extra={}){
   return saved.id;
 }
 async function remove(table,id){
-  const {deleteRecords}=await import('./record-cleanup.js?v=1');
+  const {deleteRecords}=await import('./record-cleanup.js?v=2');
   await deleteRecords(supabase,'landlord',table,[String(id)]);
 }
 function money(v){
@@ -1657,7 +1657,7 @@ async function initialize(){
     authorized=true;$('dashboard').hidden=false;
     await refresh();
     try {
-      const {mountRecordCleanup}=await import('./record-cleanup.js?v=1');
+      const {mountRecordCleanup}=await import('./record-cleanup.js?v=2');
       if(check===authCheckVersion)mountRecordCleanup(supabase,$('recordCleanup'),'landlord',()=>refresh());
     }catch(e){$('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
   }catch(e){

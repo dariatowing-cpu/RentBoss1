@@ -16,18 +16,22 @@ export function verifyCleanupReceipt(data,ids){
   return Array.isArray(received)&&received.length===ids.length&&Number(data.deleted_count)===ids.length&&
     new Set(received).size===ids.length&&ids.every(id=>received.includes(id));
 }
+export function cleanupError(error){
+  const message=error?.message||String(error||'Database error');
+  return Object.assign(new Error([message,error?.details,error?.hint,error?.code?'Code: '+error.code:null].filter(Boolean).join(' · ')),{code:error?.code});
+}
 export async function deleteRecords(client,view,kind,ids){
   const unique=[...new Set(ids.map(String))];
   if(!unique.length||unique.length!==ids.length)throw Error('Select distinct records first.');
   const {data,error}=await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_ids:unique});
-  if(error)throw Object.assign(new Error(error.message||'Database error'),{code:error.code});
+  if(error)throw cleanupError(error);
   if(!verifyCleanupReceipt(data,unique))throw Error('Supabase did not confirm the exact records deleted. Refresh first.');
   return unique.length;
 }
 export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   if(!root)return;
   root.replaceChildren();
-  const intro=el('p','Select a category, check individual records or Check All, then Delete Selected. Deleting a linked application or draft affects both parties. Signed and issued leases, payment history, accounts and records with unresolved dependencies are excluded.');
+  const intro=el('p','Select a category, check individual records or Check All, then Delete Selected. Deleting a linked application or draft affects both parties. Unsigned shared drafts created for an eligible application may be deleted with that application after the SQL update. Signed and issued leases, payment history, accounts and records with unresolved dependencies are excluded.');
   if(view==='landlord')intro.textContent+=' Only your properties and messages are available.';
   if(view==='tenant')intro.textContent+=' Landlord-owned properties are not available for deletion.';
   const picker=el('select');picker.setAttribute('aria-label','Record category');
@@ -65,7 +69,7 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
       const rows=[];
       for(;;){
         const {data,error}=await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_offset:rows.length});
-        if(error)throw error;
+        if(error)throw cleanupError(error);
         if(!Array.isArray(data))throw Error('Invalid record list');
         rows.push(...data);
         if(data.length<100)break;

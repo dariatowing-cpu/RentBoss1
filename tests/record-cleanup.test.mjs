@@ -9,4 +9,6 @@ assert.equal(verifyCleanupReceipt({deleted_ids:['x'],deleted_count:1},['a']),fal
 await assert.rejects(deleteRecords(fake,'tenant','lease_drafts',['a','a']),/distinct/);
 reply={error:{message:'Protected lease'}};await assert.rejects(deleteRecords(fake,'tenant','lease_drafts',['a']),/Protected lease/);
 reply={data:{deleted_ids:['x'],deleted_count:1}};await assert.rejects(deleteRecords(fake,'admin','messages',['a']),/exact records/);
+reply={error:{message:'Blocked',details:'constraint',hint:'Remove dependencies',code:'23503'}};
+await assert.rejects(deleteRecords(fake,'admin','properties',['a']),/Blocked.*constraint.*Remove dependencies.*23503/);
 console.log('PASS: bulk selection, ownership scope, error handling and exact receipt tests');
