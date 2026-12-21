@@ -245,6 +245,9 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 
 <section class="card" id="paymentSection">
+<style>#rentLedger table{width:100%;border-collapse:collapse;font-size:clamp(12px,3vw,16px)}#rentLedger td,#rentLedger th{padding:8px 4px;text-align:right;border-bottom:1px solid #ceddd7}#rentLedger tr>:first-child{text-align:left}#rentLedger th{background:#124e40;color:white}#rentLedger>div{overflow:auto}#rentLedger form[hidden]{display:none}#rentLedger a{display:inline-block;padding:10px;background:#ffda61;color:#134335;font-weight:bold;border-radius:8px}</style>
+<h2>Monthly rent</h2><p>Manual records for this browser only. Clearing site data erases them. Download a copy regularly. Totals include only saved months. A dash means no entry.</p>
+<div id="rentLedger"></div>
 <h2>Rent Payment Instructions</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
 <p>Save instructions only. RentBoss1 does not collect or verify payments yet.</p>
 <form id="paymentForm">
@@ -1816,6 +1819,113 @@ async function loadNyLeases(){
   for(const lease of rows)renderLease(root,lease,true);
   if(!rows.length)root.textContent='No New York electronic agreements yet.';
 }
+
+function rentLedger(){
+  const root=$('rentLedger'),owner=userId;
+  root.replaceChildren();
+  if(!authorized||!owner)return;
+  const now=new Date(),year=node('select'),month=node('select'),unit=node('select'),tenant=node('select');
+  const form=node('form'),due=node('input'),paid=node('input'),summary=node('div'),links=node('div'),status=node('p');
+  const labels='January February March April May June July August September October November December'.split(' ');
+  const field=(parent,title,input)=>{const label=node('label',title);label.append(input);parent.append(label)};
+  for(let y=now.getFullYear()+1;y>=2000;y--)year.add(new Option(y,y));
+  year.value=now.getFullYear();
+  labels.forEach((m,i)=>month.add(new Option(m,i)));
+  month.value=now.getMonth();
+  unit.add(new Option('All properties',''));
+  for(const p of properties)unit.add(new Option(propertyLabel(p.id)||p.property_name||p.id,p.id));
+  field(root,'Year',year);field(root,'Property',unit);
+  root.append(summary,form);
+  const download=node('button','Download year (.csv)');
+  download.type='button';root.append(download);
+  field(form,'Rent month',month);
+  for(const input of [due,paid])Object.assign(input,{type:'number',min:'0',max:'99999999',step:'0.01',required:true,inputMode:'decimal'});
+  field(form,'Rent due ($)',due);field(form,'Total received for this month ($)',paid);
+  status.role='status';
+  form.append(node('button','Save monthly totals'),status);
+  field(form,'Reminder recipient',tenant);
+  form.append(links);
+  const key=(id,i)=>['rb-rent-v1',owner,year.value,id,i].join(':');
+  const usd=c=>money(c/100);
+  let csv;
+  function render(){
+    summary.replaceChildren();links.replaceChildren();status.textContent='';
+    form.hidden=true;download.disabled=true;
+    const selected=propertyById(unit.value);
+    const units=selected?[selected]:properties;
+    const table=node('table'),total=[0,0,0];
+    csv=[];
+    function row(cells,heading=false){
+      const tr=node('tr');
+      for(const v of cells)tr.append(node(heading?'th':'td',v));
+      table.append(tr);csv.push(cells.map(v=>'"'+v+'"').join(','));
+    }
+    row(['Month','Rent due','Received','Balance'],true);
+    let entry;
+    try{
+      labels.forEach((label,i)=>{
+        const sums=[0,0,0];let count=0;
+        for(const p of units){
+          const raw=localStorage.getItem(key(p.id,i));
+          if(raw===null)continue;
+          const pair=JSON.parse(raw);
+          if(!Array.isArray(pair)||pair.length!==2||!pair.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error();
+          const [d,r]=pair;
+          if(selected&&i===Number(month.value))entry=pair;
+          count++;sums[0]+=d;sums[1]+=r;sums[2]+=Math.max(0,d-r);
+        }
+        sums.forEach((v,j)=>total[j]+=v);
+        row([label,...(count?sums.map(usd):['—','—','—'])]);
+      });
+    }catch{summary.textContent='Cannot read saved rent. Check browser storage before continuing.';return}
+    row(['Total',...total.map(usd)],true);
+    summary.append(node('h3','Total rent received · '+year.value+' · '+usd(total[1])),table);
+    download.disabled=false;
+    if(!selected){summary.append(node('p','Choose a property to record rent or prepare a reminder.'));return}
+    form.hidden=false;
+    due.value=entry?entry[0]/100:selected.monthly_rent??'';
+    paid.value=entry?entry[1]/100:'';
+    tenant.replaceChildren(new Option('Choose tenant',''));
+    const contacts=applications.filter(a=>a.property_id===selected.id&&a.status==='approved');
+    contacts.forEach(a=>tenant.add(new Option(a.applicant_name||a.applicant_email||'Approved applicant',a.id)));
+    tenant.add(new Option('Enter contact in mail or messages','manual'));
+    function reminder(){
+      links.replaceChildren();
+      if(!entry){links.textContent='Save this month’s totals before preparing a reminder.';return}
+      const balance=entry[0]-entry[1];
+      if(balance<=0){links.textContent='No balance due.';return}
+      if(!tenant.value)return;
+      const a=contacts.find(x=>x.id===tenant.value);
+      const period=labels[month.value]+' '+year.value;
+      const msg='Hello'+(a?.applicant_name?' '+a.applicant_name:'')+', please pay the remaining '+usd(balance)+' in rent for '+period+'. If you’ve already paid, please let me know. Thank you!';
+      const email=emailLink(a?.applicant_email,'Rent reminder for '+period,msg)||node('a');
+      if(!email.href)email.href='mailto:?subject='+encodeURIComponent('Rent reminder for '+period)+'&body='+encodeURIComponent(msg);
+      email.textContent='Email reminder';
+      const phone=String(a?.applicant_phone||'').replace(/[\s().-]/g,'');
+      const sms=node('a','Text reminder');
+      sms.href='sms:'+(/^\+?\d{7,15}$/.test(phone)?phone:'')+(/iPhone|iPad|iPod/.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(msg);
+      links.append(node('p',msg),email,' · ',sms,node('p','Verify or enter the recipient and review the message before sending.'));
+    }
+    tenant.onchange=reminder;reminder();
+  }
+  for(const el of [year,month,unit])el.onchange=render;
+  for(const el of [due,paid])el.oninput=()=>{links.textContent='Save changes to update reminders.';tenant.value='';tenant.onchange=null;status.textContent='Unsaved changes'};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!authorized||owner!==userId||!propertyById(unit.value))return;
+    try{localStorage.setItem(key(unit.value,month.value),JSON.stringify([due,paid].map(el=>Math.round(el.valueAsNumber*100))))}
+    catch{status.textContent='Save failed. Check browser storage.';return}
+    render();status.textContent='Saved on this browser.';
+  };
+  download.onclick=()=>{
+    const link=node('a');
+    link.download='Rent-'+year.value+'-'+(unit.value||'all')+'.csv';
+    link.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}));
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+  render();
+}
+
 bindForm('paymentForm',async()=>{
   await save('payment_settings',{property_id:value('paymentProperty'),method:value('paymentMethod'),instructions:value('paymentInstructions')});
   $('paymentForm').reset();await loadPayments();notify('Payment instructions saved.');
@@ -1895,7 +2005,7 @@ async function refresh(){
   const results=await Promise.all([
     runSection('inbox',loadInbox),runSection('guestInquiries',()=>{const owner=userId;return landlordGuestInbox(supabase,$('guestInquiries'),owner,properties,()=>authorized&&userId===owner);}),runSection('sentMessageDeleteControls',()=>{const owner=userId;return mountSentMessageDeletion(supabase,$('sentMessageDeleteControls'),{canAct:()=>authorized&&userId===owner,refresh:async count=>{await loadApplicantMessages();notify('Permanently deleted '+count+' message(s).');}});}),runSection('applicationMessages',loadApplicantMessages),runSection('leases',loadLeases),
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
-    runSection('paymentList',loadPayments)
+    runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments)
   ]);
   const ok=propertyOk&&applicationOk&&results.every(Boolean);
   notify(ok?'Dashboard loaded.':'Some dashboard sections could not load. See the section for details.',!ok);
@@ -1907,7 +2017,7 @@ function lock(message){
   authorized=false;propertyListVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
-  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{
