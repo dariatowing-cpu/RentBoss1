@@ -704,7 +704,7 @@ async function loadLinkedActions(client){
           for(const lease of result.data||[]){
             if(!lease.application_id||!String(lease.lease_content||'').trim())continue;
             count++;
-            const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';
+            const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';entry.id='lease-'+lease.id;
              protectedDeleteMark(entry,'Issued or signed agreement — protected from deletion');
             const statuses={sent:'Ready for tenant signature',signed:'Waiting for landlord signature',completed:'Signed by both parties'};
             linkedLine(entry,'h3',propertyLabel(lease.property_id));
@@ -753,6 +753,7 @@ function completedLeaseText(lease){
                 popup.document.body.append(pre);popup.focus();popup.print();
               };
             }
+            if(location.hash==='#lease-'+lease.id){agreement.open=true;requestAnimationFrame(()=>{if(current())entry.scrollIntoView({block:'start'});});}
             if(lease.status!=='sent')continue;
             agreement.open=true;
             const form=linkedLine(entry,'form','');
@@ -836,7 +837,8 @@ document.getElementById('refreshShared').onclick=refreshShared;
       portal.hidden = false;
       portal.style.display = '';
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
-      if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
+      if(!loaded&&(location.hash==='#leases'||/^#lease-[0-9a-f-]{36}$/i.test(location.hash)))showSection('leases');
+      else if (!linkedLeases.childNodes.length) void loadLinkedActions(client);
       if(!document.getElementById('recordCleanup').childNodes.length){
         import('./record-cleanup.js?v=delete-all2').then(m=>{if(check===version)m.mountRecordCleanup(client,document.getElementById('recordCleanup'),'tenant',async n=>{alert(n+' record(s) deleted. The dashboard will reload.');location.reload();});}).catch(e=>{document.getElementById('recordCleanup').textContent=e.message;});
       }
