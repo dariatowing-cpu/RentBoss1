@@ -249,10 +249,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <h2>Monthly rent</h2><p>Manual records for this browser only. Clearing site data erases them. Download a copy regularly. Totals include only saved months. A dash means no entry.</p>
 <div id="rentLedger"></div>
 <h2>Rent Payment Instructions</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
-<p>Select a property and payment method. Verify the recipient before sharing. Payments are processed externally. Record receipts manually.</p>
+<p><button type="button" id="setupMonthly">Set up monthly subscriptions</button><br>Select a property and payment method. Verify the recipient before sharing. Payments are processed externally. Record receipts manually.</p>
 <form id="paymentForm">
 <label>Property<select id="paymentProperty" required></select></label>
-<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="paypal">PayPal</option><option value="other">Other</option></select></label>
+<label>Payment Method<select id="paymentMethod"><option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="cash">Cash</option><option value="ach">Bank Transfer / ACH</option><option value="stripe">Stripe</option><option value="subscription">Subscribe · Monthly rent (Stripe)</option><option value="paypal">PayPal</option><option value="other">Other</option></select></label>
 <div id="providerFields"></div><label>Public payment instructions<textarea id="paymentInstructions" rows="3" placeholder="Optional note for the tenant"></textarea></label>
 <small>Do not enter bank account numbers, routing numbers, passwords, or other sensitive financial information.</small>
 <button type="submit">Save Instructions</button>
@@ -1926,10 +1926,17 @@ function rentLedger(){
   render();
 }
 
-import * as paymentPortals from './payment-portals-v1.js';
+import * as paymentPortals from './payment-portals-v2.js';
 paymentPortals.setup();
+$('setupMonthly').onclick=()=>{
+  const method=$('paymentMethod');
+  if(method.value!=='subscription'){method.value='subscription';method.dispatchEvent(new Event('change'))}
+  $('paymentProperty').focus();
+};
 bindForm('paymentForm',async()=>{
-  await save('payment_settings',{property_id:value('paymentProperty'),...paymentPortals.record()});
+  const item={property_id:value('paymentProperty'),...paymentPortals.record()};
+  if(value('paymentMethod')==='subscription'&&(await query('payment_settings')).some(r=>r.property_id===item.property_id&&r.method==='stripe'&&r.instructions?.startsWith('Stripe monthly rent\n')))throw Error('Remove the existing subscription link for this property before replacing it. Active subscriptions must be managed separately in Stripe.');
+  await save('payment_settings',item);
   $('paymentForm').reset();await loadPayments();notify('Payment instructions saved.');
 });
 async function loadPayments(){
