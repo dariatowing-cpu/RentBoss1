@@ -1,4 +1,4 @@
-export function leaseGmailDetails(lease,ny,application,propertyLabel=()=>'Rental property'){
+export function leaseGmailDetails(lease,ny,application,propertyLabel=()=>'Rental property',portalBase=globalThis.location?.href??'https://rentboss1.com/'){
   // Never include the full agreement, signatures or access credentials in a URL.
   const validEmail=value=>/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(value);
   const email=[lease.tenant_email,application?.property_id===lease.property_id&&application?.tenant_id===lease.tenant_id?application?.applicant_email:null]
@@ -7,7 +7,7 @@ export function leaseGmailDetails(lease,ny,application,propertyLabel=()=>'Rental
   const tenant=String(lease.tenant_name||'').trim()||'Tenant';
   const property=lease.property_address||propertyLabel(lease.property_id);
   const available=!ny&&['sent','signed','completed'].includes(lease.status);
-  const login=new URL('https://rentboss1.com/login.html');
+  const login=new URL('login.html',portalBase);
   login.searchParams.set('role','tenant');
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if(available&&uuid.test(lease.id))login.searchParams.set('lease',lease.id);

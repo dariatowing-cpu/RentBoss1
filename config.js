@@ -1,22 +1,33 @@
 
-const SUPABASE_URL =
-  'https://vuhavhknmgyiyqfakfyj.supabase.co';
-
-const SUPABASE_PUBLISHABLE_KEY =
-  'sb_publishable_cRaWAwV8Eaajv5ffWCt8Xg_Kb-U_aZ3';
+// MASTER-LEASE-STAGING ONLY. Fail closed rather than connecting a test UI
+// to RentBoss1's production database. Restore reviewed production config only
+// during an explicitly approved release, never while testing.
+function stagingConnection(){
+  const cfg=globalThis.RENTBOSS_STAGING_CONFIG;
+  if(!cfg?.url||!cfg?.publishableKey)throw Error('Isolated staging database configuration required.');
+  const url=new URL(cfg.url);
+  const isolated=url.origin==='https://upwdrdrwolubepdqywcy.supabase.co'
+    || (['localhost','127.0.0.1','[::1]'].includes(url.hostname)&&url.protocol==='http:');
+  if(!isolated||url.username||url.password||url.pathname!=='/'||url.search||url.hash)
+    throw Error('Refusing to connect staging to an unverified database.');
+  if(!/^sb_publishable_/.test(cfg.publishableKey))
+    throw Error('Use the staging publishable key, never a service role key.');
+  return cfg;
+}
 
 let clientPromise = null;
 
 export async function db() {
   if (!clientPromise) {
     clientPromise = (async () => {
+      const {url, publishableKey}=stagingConnection();
       const { createClient } = await import(
         'https://esm.sh/@supabase/supabase-js@2.120.0'
       );
 
       return createClient(
-        SUPABASE_URL,
-        SUPABASE_PUBLISHABLE_KEY,
+        url,
+        publishableKey,
         {
           auth: {
             persistSession: true,

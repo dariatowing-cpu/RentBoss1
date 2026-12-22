@@ -146,6 +146,33 @@ async function load() {
   return library;
 }
 
+// Use the same pinned, licensed font in browser previews and canonical server rendering.
+export const LEASE_FONT_SHA='64bb3098d12a880a1522063d2bd5efae8e3a806a96e130aae18627f375921ee7';
+let fontkitPromise;
+async function loadFontkit(){
+  if(!fontkitPromise)fontkitPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js';
+    script.integrity='sha384-2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn';
+    script.crossOrigin='anonymous';
+    script.onload=()=>resolve(window.fontkit);
+    script.onerror=()=>{fontkitPromise=null;reject(Error('Unicode PDF tools could not load. Retry before signing.'));};
+    document.head.append(script);
+  });
+  return fontkitPromise;
+}
+async function masterFont(pdf,runtime){
+  const kit=runtime?.fontkit??await loadFontkit();
+  const fontBytes=runtime?.fontBytes??await (async()=>{
+    const response=await fetch(new URL('./assets/lease-unicode.ttf',import.meta.url));
+    if(!response.ok)throw Error('Unicode lease font unavailable.');
+    return response.arrayBuffer();
+  })();
+  if(await fingerprint(fontBytes)!==LEASE_FONT_SHA)throw Error('Unicode lease font integrity check failed.');
+  pdf.registerFontkit(kit);
+  return pdf.embedFont(fontBytes,{subset:true});
+}
+
 function sum(...amounts) {
   const values=amounts.filter(v=>v!==undefined && v!=='');
   if(!values.length||values.some(v=>!/^\d+(\.\d{1,2})?$/.test(v))) return '';
@@ -185,7 +212,12 @@ async function render(packet,body,final,record=null,runtime=null) {
   if(await fingerprint(bytes)!==packet.template)throw Error('PDF template changed. Retrieve the original version before exporting.');
   pdf=await PDFDocument.load(bytes);
   }else pdf=await PDFDocument.create();
-  const font=await pdf.embedFont(StandardFonts.Helvetica);
+  const master=packet?.master===3;
+  const font=master?await masterFont(pdf,runtime):await pdf.embedFont(StandardFonts.Helvetica);
+  const glyphs=master?new Set(font.getCharacterSet()):null;
+  function checkGlyphs(t){
+    if(glyphs&&[...t].some(ch=>!glyphs.has(ch.codePointAt(0))))throw Error("Lease contains text outside the supported Unicode font. Contact support before signing.");
+  }
   if(packet){
   pdf.getForm().flatten({updateFieldAppearances:false});
   // pdf-lib leaves radio widget references after flattening this form-only page.
@@ -194,10 +226,12 @@ async function render(packet,body,final,record=null,runtime=null) {
   const pages=pdf.getPages(),more=[],ink=rgb(.06,.2,.27);
   const ctx=runtime?null:document.createElement('canvas').getContext('2d');
   function width(t,size){
+    checkGlyphs(t);
     try{return font.widthOfTextAtSize(t,size);}
     catch{if(!ctx)throw Error('Canonical PDF font cannot represent a character; contact support before signing.');ctx.font=size+'px Arial';return ctx.measureText(t).width;}
   }
   async function put(page,t,x,y,size){
+    checkGlyphs(t);
     try{font.encodeText(t);page.drawText(t,{font,size,x,y,color:ink});}
     catch{
       if(runtime)throw Error('Canonical PDF font cannot represent a character; contact support before signing.');
@@ -288,7 +322,7 @@ async function render(packet,body,final,record=null,runtime=null) {
     }
     top-=16;
   }
-  form.flatten();
+  form.flatten({updateFieldAppearances:false});
   pages[0].node.delete(PDFName.of("Annots"));
   }
   function newPage(){

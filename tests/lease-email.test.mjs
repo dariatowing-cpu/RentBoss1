@@ -6,5 +6,8 @@ test('Gmail compose only contains approved recipient and authenticated portal ro
  const result=leaseGmailDetails(lease,false,null);
  const url=new URL(result.url);assert.equal(url.hostname,'mail.google.com');assert.equal(url.searchParams.get('to'),'tenant@example.test');assert.match(url.searchParams.get('body'),/https:\/\/rentboss1\.com\/login\.html\?role=tenant&lease=/);
  assert(!url.href.includes('do+not+leak'));assert.equal(result.attach,false);
+ const staged=new URL(leaseGmailDetails(lease,false,null,undefined,'http://localhost:8080/staging/landlord.html').url);
+ assert.match(staged.searchParams.get('body'),/http:\/\/localhost:8080\/staging\/login.html/);
+ assert(!staged.href.includes('rentboss1.com'));
  assert.equal(leaseGmailDetails({...lease,tenant_email:'bad email'},false,null),null);
 });

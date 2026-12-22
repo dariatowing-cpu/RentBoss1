@@ -777,6 +777,7 @@ function completedLeaseText(lease){
                 if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
                 const master=lease.lease_content.includes('"master":3');
                 if(master&&!masterPreviewOpened)throw Error('Open the complete combined PDF before signing.');
+                if(master)await (await import('./combined-lease-v1.js?v=lease-unicode1')).buildLeasePDF(lease,lease.lease_content+'\n'+(lease.custom_terms||'')+'\n'+signature);
                 const {error}=master
                   ? await client.rpc('rb_sign_master_lease',{p_lease_id:lease.id,p_role:'tenant',p_signature:signature,p_consent:true,p_content:lease.lease_content,p_terms:lease.custom_terms||''})
                   : await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});

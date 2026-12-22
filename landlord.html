@@ -1621,6 +1621,7 @@ async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
   if(!authorized||userId!==owner||row.status!=='draft'||row.landlord_signed_at||row.tenant_signed_at||row.application_id!==a.id||row.property_id!==a.property_id||row.tenant_id!==a.tenant_id||String(row.lease_content||'')!==content||String(row.custom_terms||'')!==terms)throw Error('The saved agreement changed or is no longer an unsigned linked draft. Reopen it before signing.');
   if(readPacket(content,a.id)?.master){
+    await (await import('./combined-lease-v1.js?v=lease-unicode1')).buildLeasePDF(row,content+'\n'+terms+'\n'+signature);
     await rpc('rb_sign_master_lease',{p_lease_id:id,p_role:'landlord',p_signature:signature,p_consent:true,p_content:content,p_terms:terms});
   }else await rpc('rb_landlord_sign_first',{p_lease_id:id,p_signature:signature,p_consent:true});
   try{
