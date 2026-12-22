@@ -373,7 +373,7 @@ Opening a link does not authorize a check.
 
 <p>
 Review the agreement and sign.
-Once both parties have signed, choose Print / Save PDF.
+Once both parties have signed, choose Download signed PDF.
 </p>
 
 <button type="button" id="refreshLinkedLeases">Refresh agreements</button>
@@ -705,13 +705,26 @@ async function loadLinkedActions(client){
             linkedLine(entry,'p',statuses[lease.status]||'Agreement available');
             const agreement=linkedLine(entry,'details','');
             linkedLine(agreement,'summary','Read the complete agreement');
-            const paper=linkedLine(agreement,'div',lease.lease_content);paper.className='rb-pre rb-lease';
+            const paper=linkedLine(agreement,'div',lease.lease_content.replace(/^\[RentBoss1 NY PDF v1\] \{.*\}$/gm,'NY PDF attached. Open the PDF to review all terms.'));paper.className='rb-pre rb-lease';
             if(lease.custom_terms&&lease.custom_terms!==lease.lease_content){
               linkedLine(agreement,'h4','Additional terms');
               linkedLine(agreement,'div',lease.custom_terms).className='rb-pre rb-lease';
             }
             if(lease.tenant_signature)linkedLine(entry,'p','Tenant signature: '+lease.tenant_signature+' · '+linkedDate(lease.tenant_signed_at));
             if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
+            function pdfButton(title,text){
+              const b=linkedLine(entry,'button',title);b.type='button';
+              b.onclick=async()=>{
+                if(!current())return;
+                b.disabled=true;
+                try{await (await import('./combined-lease-v1.js')).exportLease(lease,text);}
+                catch(e){alert(e.message||'Unable to generate the lease PDF.');}
+                finally{b.disabled=false;}
+              };
+            }
+            if(lease.status!=='completed'&&lease.lease_content.includes('[RentBoss1 NY PDF v1]')){
+              pdfButton('Review combined PDF',[lease.lease_content,lease.custom_terms,lease.landlord_signature,lease.landlord_signed_at].filter(Boolean).join('\n\n'));
+            }
             if(lease.status==='completed'){
 function completedLeaseText(lease){
   return [
@@ -730,22 +743,7 @@ function completedLeaseText(lease){
 
 
 
-              const download=linkedLine(entry,'button','Download signed text');download.type='button';
-              download.onclick=()=>{
-                if(!current())return;
-                const href=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));
-                const a=document.createElement('a');a.href=href;a.download='RentBoss1-signed-lease-'+lease.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(href),60000);
-              };
-              const print=linkedLine(entry,'button','Print / Save PDF');print.type='button';
-              print.onclick=()=>{
-                if(!current())return;
-                const popup=window.open('','_blank','width=800,height=900');
-                if(!popup){alert('Allow pop-ups or download the signed agreement instead.');return;}
-                popup.opener=null;
-                popup.document.title='RentBoss1 Signed Lease';
-                const pre=popup.document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Arial,sans-serif';pre.textContent=documentText;
-                popup.document.body.append(pre);popup.focus();popup.print();
-              };
+              pdfButton('Download signed PDF',documentText);
             }
             if(location.hash==='#lease-'+lease.id){agreement.open=true;requestAnimationFrame(()=>{if(current())entry.scrollIntoView({block:'start'});});}
             if(lease.status!=='sent')continue;
@@ -768,6 +766,7 @@ function completedLeaseText(lease){
               if(!confirm(lease.landlord_signed_at?'Apply your electronic signature to complete this agreement?':'Apply your electronic signature and send this agreement back to the landlord?'))return;
               sign.disabled=true;
               try{
+                if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(lease.lease_content,lease.application_id);
                 const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
                 if(error)throw error;
                 if(current())await loadLinkedActions(client);
