@@ -697,8 +697,11 @@ async function loadLinkedActions(client){
           if(result.error)throw result.error;
           linkedLeases.replaceChildren();
           const selection=mountLeaseSelection(linkedLeases,current);
-          let count=0;
+          const managed=await (await import('./tenant-review.js')).reviews(linkedLeases,client,false,()=>loadLinkedActions(client),current);
+          if(!current())return;
+          let count=managed.size;
           for(const lease of result.data||[]){
+            if(managed.has(lease.id))continue;
             if(!lease.application_id||!String(lease.lease_content||'').trim())continue;
             count++;
             const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';entry.id='lease-'+lease.id;
