@@ -174,7 +174,7 @@ export function complete(f) {
 }
 
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
-async function render(packet,body,final) {
+async function render(packet,body,final,record=null) {
   const {fields={},legacy=false}=packet||{};
   const {PDFDocument,StandardFonts,rgb}=await load();
   let pdf;
@@ -226,6 +226,12 @@ async function render(packet,body,final) {
   // Rebuild page one as live form controls over the blank shaded backgrounds.
   if(packet){
   const values=complete(fields), form=pdf.getForm();
+  if(packet.master===3){
+    // Signature rectangles are sourced only from the persisted audit-bearing record.
+    for(const k of [104,105,107,108,110,111,114,115,117,118])delete values[k];
+    if(record?.landlord_signature&&record.landlord_signed_at){values[114]=record.landlord_signature;values[115]=record.landlord_signed_at.slice(0,10);}
+    if(record?.tenant_signature&&record.tenant_signed_at){values[104]=record.tenant_signature;values[105]=record.tenant_signed_at.slice(0,10);}
+  }
   for(let k=1;k<=16;k++){
     const [label,,x,y,r,b]=layout[k];
     const input=form.createTextField(label);
@@ -298,6 +304,11 @@ async function render(packet,body,final) {
     p.drawText(title+'  /  '+(packet?'NY revision '+packet.revision+'  /  ':'')+(i+1)+' of '+pdf.getPageCount(),{font,x:228,y:29,size:8,color:ink});
   }
   pdf.setTitle('RentBoss1 - '+title);
+  if(packet?.master===3&&final){
+    const date=new Date(record.tenant_signed_at);
+    if(!Number.isFinite(date.getTime()))throw Error('Invalid recorded signature time.');
+    pdf.setCreationDate(date);pdf.setModificationDate(date);
+  }
   return new Blob([await pdf.save()],{type:'application/pdf'});
 }
 async function fingerprint(bytes){
@@ -358,7 +369,7 @@ export async function buildLeasePDF(row,text){
       'Tenant signature: '+row.tenant_signature+' · '+row.tenant_signed_at].join('\n');
   }
   const {packet,body}=parse(text,row.application_id);
-  return render(packet,body,final);
+  return render(packet,body,final,row);
 }
 export async function exportLease(row,text,target=null,auto=true,canAct=()=>true){
   const blob=await buildLeasePDF(row,text);

@@ -1,0 +1,28 @@
+# 18-page NY master lease — staging candidate (not production-ready)
+
+The uploaded filled revision is an export from the existing blank `ny-lease.pdf`: 18 pages, same headings, clause language and field locations. The new packet pins the blank file SHA-256. The filled upload is intentionally not committed. Do not upload any tenant data or private signed PDF to this public repository.
+
+## Workflow
+- Open a linked, approved NY application. Draft packet is generated from application, property and landlord profile. The original 18 pages remain the master. Text and added terms append as continuation pages.
+- Edit draft details in the master panel; legal signer identities and linked property remain binding to the account/application. Rent and start date use the main editor. Missing notice and disclosure detail must be completed. The template is month-to-month and the workflow currently supports one authenticated signer per party.
+- Preview the whole combined document, save, consent and sign as landlord first. Tenant uses the same saved content and additional terms. Existing signing and audit triggers are reused; the new staging RPC checks exact reviewed content under a row lock. Completed export uses only saved fields and timestamps.
+- Gmail opens a draft linking to the authenticated tenant portal. To email an attachment manually, download the PDF and attach it in Gmail. No automatic email or public signed-PDF links.
+- No changes to payment, screening, tenant approval or existing signed records.
+
+## Release hold
+The connected project is `vuhavhknmgyiyqfakfyj` (matches config.js). No database development branch exists. This SQL is **not applied**. Do not run it on the connected project as a test. Use an isolated local/dedicated test database; no upgrade. The proposed RPC remains disabled by the private release flag by default. Verify database authorization, direct REST update rejection, row-lock concurrency, exact consent/signer audit, completed lease updates/deletes, both dashboards, and email links with synthetic accounts. Do not enable the flag until counsel approves the master and deployment is authorized. For identical byte-level delivery across devices, store a server-generated final PDF digest and immutable private file; tested deterministic exports on one runtime do not establish cross-device identity.
+
+## NY legal review (blocking)
+- §§1.8–1.9: one month total security deposit generally; remove unauthorized nonrefundable move-in fees and extra deposits.
+- §§2.1–2.2: late fee limited to lesser of $50 or 5% after five-day grace period; $100 returned-payment sample cannot be a flat default; review actual-cost rule and documentation.
+- §2.4: deposit deductions/return and interest administration need corrections; ensure 14-day requirement as applicable after vacating and allowable deductions.
+- §2.5: occupancy/guest restriction must respect roommate and family rights, fair housing and accommodations.
+- §§2.6–2.9: condition acceptance/entry/absence rules must preserve habitability, privacy, lawful notice and emergency limits.
+- §§3.15–3.20: abandonment, death, property disposal, legal fees and liability release require counsel review; no self-help eviction or waiver of landlord negligence or statutory rights.
+- Complete property-specific sprinkler, flood, good cause eviction coverage/exemption, lead, rent regulation, and any required local disclosures.
+- House rules and additional terms must be reviewed for discriminatory language and lawful accommodations. Sample clauses/values are not in the blank master.
+Sources: https://ag.ny.gov/publications/residential-tenants-rights-guide ; https://www.nysenate.gov/legislation/laws/RPP/238-A ; https://www.nysenate.gov/legislation/laws/GOB/5-328
+
+## Tests
+`node --test tests/master-lease.test.mjs tests/combined-lease-export.test.mjs`
+Local synthetic PDF rendering tested with pdf-lib: 19 pages including additive text/signatures, zero remaining widgets, identical final bytes across two renders on the tested runtime. The legacy lease-signing test fixture currently fails on its mock Apply control; investigate prior to release. E2E database/browser tests pending.
