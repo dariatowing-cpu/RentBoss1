@@ -1,0 +1,25 @@
+name: Tenant revisions
+on:
+  push:
+    branches: [tenant-lease-revisions-staging]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run rollback fixtures
+        env:
+          PGPASSWORD: fixture
+        run: |
+          set -eo pipefail
+          sed '/^begin;$/d; /^commit;$/d' supabase/tenant-review.sql > /tmp/install.sql
+          sed '/^-- INSTALL HERE/r /tmp/install.sql' tests/review-rollback.sql | psql -h localhost -U postgres -v ON_ERROR_STOP=1
