@@ -198,6 +198,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Monthly rent ($)<input id="leaseRent" type="number" min=".01" step=".01"></label>
 </div>
 <label>Full lease agreement (editable)<textarea id="leaseContent" rows="13" required placeholder="Select a rental application to generate a standard editable lease."></textarea></label>
+<button type="button" id="attachNY">Attach saved NY PDF &amp; preview combined lease</button>
+<p>Save the shared NY revision first. Attach it here before signing and check both parts for conflicting terms. After editing the PDF, attach it again.</p>
 <button type="button" class="secondary" id="restoreLeaseStarter">Restore standard lease</button>
 <label>Additional Terms and Conditions<textarea id="leaseTerms" rows="4" placeholder="Optional additional terms"></textarea></label>
 <button type="submit" id="saveLinkedLease">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
@@ -1576,6 +1578,7 @@ function validateLandlordSignature(name,consent,content,terms){
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const signature=validateLandlordSignature(name,consent,content,terms);
+  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(content,a.id);
   const owner=userId;
   await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
@@ -1615,6 +1618,7 @@ $('leaseForm').onsubmit=async e=>{
       validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
       if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will be sent to the tenant account.'))return;
     }
+    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(content,appId);
     const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
     if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;
       const existing=await findLinkedDraft(a.id);
@@ -1686,6 +1690,7 @@ function signatureForm(box,lease,ny,onSigned=null){
     e.preventDefault();if(!authorized)return;submit.disabled=true;
     try{
       if(!consent.checked)throw new Error('Electronic signature consent is required.');
+      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(lease.lease_content,lease.application_id);
       const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
       if((!ny&&expected==='Landlord')||!matchesSigningName(name,expected,ny?2:3))throw new Error(signatureNameHint(expected,ny));
       if(!confirm('Apply your electronic signature to this agreement?'))return;
@@ -1761,8 +1766,12 @@ function renderLease(root,l,ny){
   const application=applications.find(a=>a.id===l.application_id);
   const approved=application?.status==='approved'&&!!application.tenant_id&&application.tenant_id===l.tenant_id&&application.property_id===l.property_id;
   box.append(node('h3',l.tenant_name||'Lease'),node('p','Property: '+propertyLabel(l.property_id)),node('p','Status: '+(l.status||'unknown')));
-  paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny),'lease-text'));
-  box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
+  paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny).replace(/^\[RentBoss1 NY PDF v1\] \{.*\}$/gm,'NY PDF attached. Open the PDF to review all terms.'),'lease-text'));
+  if(!ny&&(l.status==='completed'||l.lease_content?.includes('[RentBoss1 NY PDF v1]'))){
+    box.append(paper,action(l.status==='completed'?'Download signed PDF':'Review combined PDF',async()=>{
+      await (await import('./combined-lease-v1.js')).exportLease(l,documentText(l,false));
+    }));
+  }else box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
   appendLeaseGmail(box,l,ny,application);
   if(ny){
     if(l.status==='tenant_signed'){paper.open=true;signatureForm(box,l,true);}
@@ -1977,6 +1986,14 @@ async function loadPayments(){
   if(!rows.length)root.textContent='No payment instructions saved.';
   await deletion.loadEligibility();
 }
+const pdfRefs=new Map();
+$('attachNY').onclick=async function(){
+  this.disabled=true;
+  try{
+    const id=value('leaseApplication');
+    await (await import('./combined-lease-v1.js')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
+  }catch(e){notify(e.message||'Unable to attach PDF.');}finally{this.disabled=false;}
+};
 async function openPortalApplicationLease(requestId){
   if(!authorized||!userId)return;
   if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&!confirm('Open this application and replace the current lease editor?'))return;
@@ -1990,6 +2007,7 @@ async function openPortalApplicationLease(requestId){
   await loadApplications();
   const a=applications.find(x=>x.id===data);
   if(!a)throw Error('Approval saved, but the linked application could not be loaded. Refresh and try again.');
+  pdfRefs.set(a.id,'rb_requests:'+requestId);
   await openApplicationLease(a);
   void loadInbox();
 }
