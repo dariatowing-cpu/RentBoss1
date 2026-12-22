@@ -40,7 +40,7 @@ assert.equal(terms.attributes['aria-invalid'],'true');
 assert.equal(rent.attributes['aria-invalid'],'true');
 rows.children[0].onclick();
 assert(rent.focused);
-const [answer,apply]=rows.children[1].children;
+const [answer,apply]=rows.children[1].children.slice(-2);
 apply.onclick();
 assert.equal(terms.value,hydrated);
 answer.value='Disclosures reviewed and provided separately.';

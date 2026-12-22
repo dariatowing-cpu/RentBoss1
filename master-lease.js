@@ -3,6 +3,17 @@
 import {layout} from './combined-lease-v1.js';
 export const MARKER='[RentBoss1 NY PDF v1] ';
 export const MASTER_SHA='b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7';
+// Proposed superseding rider: counsel review still required before release.
+export const NY_PROTECTIVE_RIDER = [
+ 'NEW YORK MANDATORY RIGHTS RIDER (staging draft, legal review required)',
+ 'This rider supersedes any inconsistent terms in the attached form and additional clauses. No provision waives a right or remedy that cannot lawfully be waived.',
+ 'Security deposits are subject to applicable statutory limits, handling and itemized return requirements. No unauthorized move-in or supplemental deposit fee is payable.',
+ 'No late charge is payable until five days after rent is due; any charge is limited to the lesser of $50 or five percent of monthly rent. Returned payment charges may be collected only as authorized by applicable law.',
+ 'Occupancy, guests and accommodations are subject to statutory family, roommate, disability and fair housing rights. No discriminatory restriction is permitted.',
+ 'The landlord retains all legal repair, habitability and safety duties. Entry requires lawful notice and a legitimate purpose except in a genuine emergency or as otherwise permitted by law.',
+ 'No lockout, removal of possessions, termination or recovery of possession may occur except through lawful procedures. Nothing releases a party from liability where such a release is prohibited by law or authorizes fees not allowed by law.',
+ 'Complete all required property-specific disclosures and attach the actual notices and riders before execution. This protective rider does not substitute for those disclosures.'
+].join('\n');
 const clean=v=>String(v??'').trim();
 const amount=v=>v==null||v===''?'':clean(v);
 const locked=[18,28,32,33,34,35,37,46,113];
@@ -30,7 +41,8 @@ export function readPacket(text,app){
   return row;
 }
 export function withMaster(text,app,fields,revision=3){
-  const body=String(text??'').split('\n').filter(line=>!line.startsWith(MARKER)).join('\n').trimEnd();
+  let body=String(text??'').split('\n').filter(line=>!line.startsWith(MARKER)).join('\n').trimEnd();
+  if(!body.includes(NY_PROTECTIVE_RIDER))body+='\n\n'+NY_PROTECTIVE_RIDER;
   return body+'\n\n'+MARKER+JSON.stringify({app,fields,legacy:false,master:3,revision,template:MASTER_SHA});
 }
 export function syncMaster(text,a,p,l,start,rent){

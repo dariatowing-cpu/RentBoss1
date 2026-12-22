@@ -1,0 +1,1 @@
+{"name":"rentboss1-staging-tests","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs"},"devDependencies":{"@electric-sql/pglite":"0.6.4","pdf-lib":"1.17.1"}}
