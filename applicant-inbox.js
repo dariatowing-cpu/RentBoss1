@@ -175,6 +175,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
         if(p?.description)detail.append(el('p',p.description,'rb-pre'));
         const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers);
         for(const d of fields.querySelectorAll('details')){
+          if(d.dataset.leasePreferences){if(!r.answers.lease_preferences)d.remove();continue;}
           if(d.querySelector('[data-private]')){d.remove();continue;}
           for(const i of d.querySelectorAll('[data-answer]'))if(!(i.dataset.answer in r.answers))i.parentElement.remove();
           if(!d.querySelector('[data-answer]'))d.remove();
