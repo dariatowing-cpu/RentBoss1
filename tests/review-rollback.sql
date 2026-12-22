@@ -14,8 +14,8 @@ declare
 begin
  insert into auth.users(id,email,email_confirmed_at) values(t,'t@example.invalid',now()),(b,'b@example.invalid',now()),(c,'c@example.invalid',now());
  insert into public.rb_tenant_reviews values(t,'approved'),(b,'approved'),(c,'approved');
- insert into public.landlords(id,status) values(ownerid,'approved','Owner');
- insert into public.properties(id,landlord_id) values(p,ownerid,'Example','NY');
+ insert into public.landlords(id,status,full_name) values(ownerid,'approved','Owner');
+ insert into public.properties(id,landlord_id,address,state) values(p,ownerid,'Example','NY');
  insert into public.applications values(app,p,ownerid,t,'approved','First');
  insert into public.lease_drafts(id,application_id,property_id,landlord_id,tenant_id,tenant_name,lease_start,monthly_rent,status,lease_content)
  values(l,app,p,ownerid,t,'First','2027-01-01',1000,'draft','NEW YORK MANDATORY RIGHTS RIDER (staging draft, legal review required) [RentBoss1 NY PDF v1] '||jsonb_build_object('master',3,'legacy',false,'app',app,'revision',3,'template','b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7','fields','{"32":"Example","56":"500","92":true,"95":true,"18":"First","113":"Owner","46":"1000","37":"2027-01-01"}'::jsonb)::text);
