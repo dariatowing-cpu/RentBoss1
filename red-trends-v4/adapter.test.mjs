@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { buildStagingOrder, stagingClient, verifyStagingWebhook } from './adapter.mjs';
+const reference='fictional_test_12345';
+const input={packageID:1,applicant:{firstname:'Alex',lastname:'Example',email:'alex@example.invalid',ssn:'DO NOT SEND'},property:{state:'CA',city:'Example City',address:'123 Example Lane',zip:'90001',phone:'5555550100'},payer:'tenant',allowApplicantPayment:true,consentConfirmed:true,reference,callbackURL:'https://example.invalid/callback'};
+const order=buildStagingOrder(input);
+assert.equal(order.extendedFields.options.charge_applicant,1);
+assert.equal(order.package.id,1);
+assert.equal(order.applicants[0].ssn,undefined);
+assert.throws(()=>buildStagingOrder({...input,consentConfirmed:false}));
+assert.throws(()=>buildStagingOrder({...input,property:{...input.property,state:'NY'}}));
+assert.throws(()=>buildStagingOrder({...input,allowApplicantPayment:false}));
+assert.equal(buildStagingOrder({...input,payer:'landlord'}).extendedFields.options,undefined);
+let calls=0;
+const client=stagingClient('mock_token',async(url,options)=>{
+  calls++; assert.equal(url,'https://api.staging.redtrends.com/v4/applications/123');
+  assert.equal(options.method,'GET'); assert.equal(options.redirect,'error');
+  return {ok:true,json:async()=>({id:'123',status:'Pending',isPaid:false,extendedFields:{webhook_data:{yourReference:reference}}})};
+});
+const token='a'.repeat(64);
+const params={receivedToken:token,storedToken:token,body:{id:'123',status:'Completed',isPaid:true,extendedFields:{webhook_data:{yourReference:reference}}},record:{providerId:'123',reference,environment:'staging'},client};
+assert.deepEqual(await verifyStagingWebhook(params),{providerId:'123',status:'Pending',paid:false});
+await assert.rejects(verifyStagingWebhook({...params,receivedToken:'b'.repeat(64)}));
+await assert.rejects(verifyStagingWebhook({...params,body:{...params.body,id:'999'}}));
+assert.equal(calls,1);
+assert.equal(client.order,undefined);
+console.log('PASS: v4 payload, consent gate, payer restrictions, staging-only GET, spoofed callback rejection and authoritative status; zero real requests.');
