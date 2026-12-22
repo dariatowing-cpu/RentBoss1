@@ -167,6 +167,8 @@ function showLogin() {
   }
 }
 
+import { watchPortal } from './portal-session.js';
+let bindAdmin;
 async function checkAdmin() {
   const { data: auth, error } = await supabase.auth.getUser();
 
@@ -176,6 +178,7 @@ async function checkAdmin() {
     return false;
   }
 
+  if (!bindAdmin(auth.user.id)) return false;
   const { data, error: roleError } = await supabase
     .from('admin_users')
     .select('user_id')
@@ -596,6 +599,10 @@ el('refresh').onclick = refresh;
 try {
   const { db } = await import('./config.js');
   supabase = await db();
+  bindAdmin = watchPortal(supabase, async id => {
+    const {data,error} = await supabase.from('admin_users').select('user_id').eq('user_id',id).maybeSingle();
+    return !error && data?.user_id === id;
+  });
   el('signIn').disabled = false;
   await refresh();
 } catch (error) {

@@ -291,6 +291,7 @@ async function openScreening(client,ref) {
     marker.textContent = 'Red Trends screening is temporarily unavailable.';
   }
 }
+import { watchPortal } from './portal-session.js';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
@@ -2143,16 +2144,9 @@ async function initialize(){
   const check=++authCheckVersion;
   try{
     supabase=await db();
-    // Register before awaiting authentication so a sign-out cannot race the profile lookup.
-    supabase.auth.onAuthStateChange((event,session)=>{
-      if(event==='SIGNED_OUT'){
-        ++authCheckVersion;
-        redirectToLandlordLogin();
-      }else if(event==='SIGNED_IN' && userId && session?.user?.id!==userId){
-        ++authCheckVersion;
-        lock('Account changed. Reloading dashboard...');
-        location.reload();
-      }
+    const bindLandlord = watchPortal(supabase, async id => {
+      const profile = await result(supabase.from('landlords').select('status').eq('id',id).maybeSingle());
+      return profile?.status === 'approved';
     });
     // Restore a persisted session (and refresh an expired access token if possible).
     const {data:stored,error:sessionError}=await supabase.auth.getSession();
@@ -2170,6 +2164,7 @@ async function initialize(){
       throw authError;
     }
     if(!verified?.user){redirectToLandlordLogin();return;}
+    if(!bindLandlord(verified.user.id))return;
     userId=verified.user.id;
     const profile=await result(supabase.from('landlords').select('full_name,status').eq('id',userId).maybeSingle());
     if(check!==authCheckVersion)return;

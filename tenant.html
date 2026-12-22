@@ -217,6 +217,7 @@ footer {
 <main hidden id="portal" style="display:none">
 
 <h1>Tenant Portal</h1>
+<button type="button" id="tenantLogout">Sign out</button>
 
 <p>Manage your rental applications, leases and payments.</p>
 
@@ -832,10 +833,32 @@ document.getElementById('refreshShared').onclick=refreshShared;
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyButton.addEventListener('click', () => void loadMessageHistory(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
+  const {watchPortal} = await import('./portal-session.js');
+  const bindTenant = watchPortal(client, async () => {
+    const {data,error} = await client.rpc('rb_tenant_status');
+    return !error && data === 'approved';
+  });
+  document.getElementById('tenantLogout').onclick = async () => {
+    lock();
+    try {
+      const {error} = await client.auth.signOut({scope:'local'});
+      if (error) throw error;
+      location.replace('login.html?role=tenant');
+    } catch {
+      access.textContent = 'Sign-out failed. Reload and try again before leaving this device.';
+    }
+  };
   let version = 0, loaded = false;
   async function verify() {
     const check = ++version;
     try {
+      const identity = await client.auth.getUser();
+      if (identity.error || !identity.data?.user) {
+        lock();
+        if (!identity.error || identity.error.name === 'AuthSessionMissingError') location.replace(access.querySelector('a').href);
+        return;
+      }
+      if (!bindTenant(identity.data.user.id)) return;
       const {data,error} = await client.rpc('rb_tenant_status');
       if (check !== version) return;
       if (error || data !== 'approved') return lock();
@@ -879,18 +902,6 @@ document.getElementById('refreshShared').onclick=refreshShared;
       }
     } catch { lock(); }
   }
-  let screeningUser;
-  client.auth.onAuthStateChange((event, session) => {
-    if (session?.user && screeningUser && session.user.id !== screeningUser) {
-      ++version; lock(); location.reload(); return;
-    }
-    if (session?.user) screeningUser=session.user.id;
-    if (event === 'SIGNED_OUT') { ++version; lock(); location.replace('login.html?role=tenant'); }
-    if (event === 'SIGNED_IN') setTimeout(verify,0);
-  });
-  window.addEventListener('pagehide',()=>{ ++version; lock(); });
-  window.addEventListener('pageshow',event=>{if(event.persisted) verify();});
-  window.addEventListener('focus',verify);
   await verify();
 } catch { lock(); }
 </script>
