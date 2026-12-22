@@ -296,6 +296,8 @@ async function openScreening(client,ref) {
 import { watchPortal } from './portal-session.js';
 import { db } from './config.js';
 import {leaseGmailDetails} from './lease-email.js';
+import {preferenceNotes,preferenceSummary,readPreferences} from './lease-options.js';
+import {mountRevisionDraft} from './lease-revision-draft.js';
 import {isMasterState,syncMaster,readPacket,withMaster,masterErrors,mountMasterFields} from './master-lease.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
@@ -1306,7 +1308,8 @@ function chooseApplication(a){
   $('leaseProperty').value=p?.id||'';
   $('leaseTenant').value=a.applicant_name||'';
   $('leaseStart').value=String(a.move_in_date||'').slice(0,10);
-  $('leaseRent').value=p?.monthly_rent??'';
+  const proposal=readPreferences(a.applicant_notes);
+  $('leaseRent').value=/^\d+(\.\d{1,2})?$/.test(proposal[46]||'')&&Number(proposal[46])>0?proposal[46]:p?.monthly_rent??'';
   if(p)setExisting('leaseState',p.state);else $('leaseState').value='';
   $('leaseTenant').readOnly=true;
   $('leaseApplicationStatus').textContent=describeLeaseApplication(a);
@@ -1467,7 +1470,7 @@ async function loadApplications(){
 
     box.append(node('p',propertyContext(p,a.property_id)),node('p','Status: '+(a.status||'pending'),'application-status'),node('p',[a.applicant_email,a.applicant_phone].filter(Boolean).join(' · ')));
     const applicationDetails=node('details');applicationDetails.append(node('summary','View full application'));
-    details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
+    details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',preferenceNotes(a.applicant_notes)],['Proposed lease options',preferenceSummary(a.applicant_notes)],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
     const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
     const notesLabel=node('label','Landlord notes');notesLabel.append(notes);applicationDetails.append(notesLabel);
     const decisions=node('div',undefined,'application-decisions');
@@ -1857,6 +1860,15 @@ function renderLease(root,l,ny,selection=null){
   if(l.status==='sent')box.append(node('p','Waiting for tenant signature.','notice'));
   if(l.status==='signed'&&!l.landlord_signed_at){paper.open=true;signatureForm(box,l,false);}
   if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
+  if(l.landlord_signed_at||l.tenant_signed_at||l.landlord_signature||l.tenant_signature){
+    const revision=document.createElement('details');revision.append(node('summary','Edit signed lease — new revision draft'));
+    revision.addEventListener('toggle',async()=>{
+      if(!revision.open||revision.dataset.loaded)return;
+      revision.dataset.loaded='1';
+      try{await mountRevisionDraft(revision,l,supabase,()=>authorized&&userId===l.landlord_id);}catch(err){revision.dataset.loaded='';revision.append(node('p',err.message||'Revision draft unavailable.','error'));}
+    });
+    box.append(revision);
+  }
   root.append(box);return box;
 }
 async function loadLeases(){
