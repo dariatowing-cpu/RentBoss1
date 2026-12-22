@@ -1863,8 +1863,13 @@ async function loadLeases(){
   const owner=userId;
   const deletion=inlineDeletion(supabase,$('leaseDeleteControls'),'lease_drafts',{label:'lease drafts',canAct:()=>authorized&&userId===owner,refresh:async n=>{if(value('leaseId')&&!$('linked-lease-'+value('leaseId')))clearLease();await refresh();notify(n+' lease draft(s) permanently deleted.');}});
   const selection=mountLeaseSelection(root,()=>authorized&&userId===owner);
+  const review=await import('./tenant-review.js');
+  const managed=await review.reviews(root,supabase,true,loadLeases,()=>authorized&&userId===owner);
+  if(!authorized||userId!==owner)return;
   for(const lease of rows){
+    if(managed.has(lease.id))continue;
     const card=renderLease(root,lease,false,selection);
+    review.invite(card,supabase,lease,loadLeases);
     if(lease.status==='draft'&&!lease.tenant_signed_at&&!lease.landlord_signed_at&&!lease.tenant_signature&&!lease.landlord_signature){
       deletion.attach(card,lease.id,'Select unsigned draft for deletion');
     }else card.append(node('small','Issued or signed agreement — protected from deletion.'));

@@ -232,6 +232,10 @@ async function render(packet,body,final,record=null,runtime=null) {
     for(const k of [104,105,107,108,110,111,114,115,117,118])delete values[k];
     if(record?.landlord_signature&&record.landlord_signed_at){values[114]=record.landlord_signature;values[115]=record.landlord_signed_at.slice(0,10);}
     if(record?.tenant_signature&&record.tenant_signed_at){values[104]=record.tenant_signature;values[105]=record.tenant_signed_at.slice(0,10);}
+    for(const signer of record?.review_signers||[]){
+      if(![2,3].includes(signer.slot)||!signer.at||signer.name!==values[15+3*signer.slot])throw Error('Invalid additional signer');
+      const key=101+signer.slot*3;values[key]=signer.name;values[key+1]=signer.at.slice(0,10);
+    }
   }
   for(let k=1;k<=16;k++){
     const [label,,x,y,r,b]=layout[k];
