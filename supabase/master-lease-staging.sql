@@ -83,7 +83,8 @@ begin
  if position('NEW YORK MANDATORY RIGHTS RIDER (staging draft, legal review required)' in l.lease_content)=0 then raise exception 'Protective rider absent'; end if;
  f:=packet->'fields';
  if jsonb_typeof(f) is distinct from 'object' or packet->>'legacy' is distinct from 'false' then raise exception 'Invalid master fields'; end if;
- if exists(select 1 from jsonb_each_text(f) as x(k,v) where k in ('21','24','116','104','105','107','108','110','111','114','115','117','118') and trim(v)<>'') then raise exception 'Only one authenticated signer per party is supported'; end if;
+ if exists(select 1 from jsonb_each_text(f) as x(k,v) where k in ('21','22','23','24','25','26','116','104','105','107','108','110','111','114','115','117','118') and trim(v)<>'') then raise exception 'Only one authenticated signer per party is supported'; end if;
+ if coalesce(f->>'40','false')='true' or coalesce(f->>'38','')<>'' or coalesce(f->>'41','false')='true' or coalesce(f->>'42','false')='true' or coalesce(f->>'82','false')='true' or coalesce(f->>'83','false')='true' then raise exception 'These options need an updated PDF template before signing'; end if;
  if coalesce(f->>'46','') !~ '^[0-9]+([.][0-9]{1,2})?$' or coalesce(f->>'56','') !~ '^[0-9]+([.][0-9]{1,2})?$' then raise exception 'Invalid rent or deposit'; end if;
  rent:=(f->>'46')::numeric; deposit:=(f->>'56')::numeric;
  if rent<=0 or deposit>rent or exists(select from jsonb_each_text(f) as x(k,v) where k in ('57','58','59') and trim(v)<>'' and v !~ '^0([.]0{1,2})?$') then raise exception 'Invalid security deposit or move-in fee'; end if;
