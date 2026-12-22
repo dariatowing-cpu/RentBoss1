@@ -68,6 +68,7 @@ export function mountLeaseOptions(root,initial={},onChange=()=>{}, {mode='applic
        const wrap=element('label',choiceLabels[item[0]]);
        const select=element('select');select.style.cssText='display:block;width:100%;max-width:100%;padding:10px;margin:5px 0;border:1px solid #aebcc8;border-radius:7px;font:inherit';select.append(new Option('Not specified',''));
        for(const k of item)select.append(new Option(labels[k]||layout[k][0],String(k)));
+       select.setAttribute('aria-label',choiceLabels[item[0]]);
        select.value=String(item.find(k=>f[k]===true||f[k]==='monthly-v1')??'');
        select.disabled=item.some(k=>blocked.has(k));
        select.onchange=()=>{for(const k of item){if(select.value)f[k]=select.value===String(k)?(k===39?'monthly-v1':true):false;else delete f[k];}emit();};
@@ -78,7 +79,7 @@ export function mountLeaseOptions(root,initial={},onChange=()=>{}, {mode='applic
        const line=element('label',label);
        const select=element('select');select.style.cssText='display:block;width:100%;max-width:100%;padding:10px;margin:5px 0;border:1px solid #aebcc8;border-radius:7px;font:inherit';select.id='rb-utility-'+id+'-'+k;
        select.append(new Option('Not specified',''));for(const v of responsibility)select.append(new Option(v,v));
-       select.value=f[k]??'';select.disabled=blocked.has(k);select.onchange=()=>{f[k]=select.value;emit();};
+       select.setAttribute('aria-label',label);select.value=f[k]??'';select.disabled=blocked.has(k);select.onchange=()=>{f[k]=select.value;emit();};
        line.append(select);section.append(line);continue;
      }
      const wrap=element('label',label);
@@ -92,7 +93,7 @@ export function mountLeaseOptions(root,initial={},onChange=()=>{}, {mode='applic
        input.maxLength=k===88?(mode==='applicant'?1000:10000):(mode==='applicant'?150:500);
        input.value=f[k]??'';wrap.append(input);
      }
-     input.disabled=blocked.has(k);input.oninput=()=>{f[k]=check?input.checked:input.value;emit();};
+     input.setAttribute('aria-label',label);input.disabled=blocked.has(k);input.oninput=()=>{f[k]=check?input.checked:input.value;emit();};
      section.append(wrap);
    }
    if(count)root.append(section);
