@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {probeSandbox} from '../supabase/functions/red-trends-sandbox-auth/probe.ts';
+const reply=(status,data={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+const checks=[];
+let r=await probeSandbox('dummy-test-token',async (u,o)=>{
+  assert.equal(u.origin,'https://api.staging.redtrends.com');
+  assert.equal(u.pathname,'/v4/applications');
+  assert.equal(u.searchParams.get('ids'),'2147483647');
+  assert.equal(u.searchParams.get('fields'),'id,status');
+  assert.equal(o.method,'GET');assert.equal(o.redirect,'error');assert.equal(o.body,undefined);
+  checks.push(!!o.headers.Authorization);
+  return o.headers.Authorization?reply(404,{error:'Application not found',type:'not_found',untrusted:'secret body'}):reply(401);
+});
+assert.deepEqual(checks,[false,true]);
+assert.deepEqual(r,{state:'authenticated',providerStatus:404,fixtureVerified:false});
+assert.deepEqual(await probeSandbox('',()=>{throw Error('should not call')}),{state:'not_configured'});
+assert.deepEqual(await probeSandbox('x',async()=>reply(400)),{state:'inconclusive',controlStatus:400,providerStatus:400});
+assert.deepEqual(await probeSandbox('x',async (u,o)=>reply(o.headers.Authorization?401:401)),{state:'auth_rejected',providerStatus:401});
+assert.equal((await probeSandbox('x',async (u,o)=>reply(o.headers.Authorization?429:401))).state,'rate_limited');
+assert.equal((await probeSandbox('x',async (u,o)=>reply(o.headers.Authorization?400:401,{error:'non-provider error'}))).state,'inconclusive');
+assert.equal((await probeSandbox('x',async()=>{throw Error('network')})).state,'unavailable');
+console.log('PASS: safe authentication differential, fixed numeric sentinel, GET only, staging host, no real order, no token or provider data in results, missing/rejected credentials, unexpected responses and network failures.');
