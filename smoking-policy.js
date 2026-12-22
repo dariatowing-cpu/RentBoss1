@@ -3,8 +3,8 @@ export const smokingPolicies = Object.freeze({
   outside: 'Smoking permitted outside only'
 });
 export function smokingPolicy(property) {
-  const value=property?.rb_amenities?.smoking_policy;
-  return Object.hasOwn(smokingPolicies,value)?value:'';
+  const value=property?.rb_amenities?.smoking_policy ?? property?.smoking_policy;
+  return typeof value==='string' && Object.hasOwn(smokingPolicies,value)?value:'';
 }
 export function selectSmokingPolicy(none,outside) {
   if(none&&outside) throw new Error('Select only one smoking policy.');

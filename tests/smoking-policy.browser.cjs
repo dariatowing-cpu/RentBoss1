@@ -1,0 +1,13 @@
+const {chromium}=require('playwright');
+const fs=require('node:fs');const http=require('node:http');const assert=require('node:assert/strict');
+(async()=>{
+const server=http.createServer((req,res)=>{
+if(req.url==='/'){res.setHeader('Content-Type','text/html');res.end('<main id="answers"></main><div id="owner"><input type="checkbox" id="none"><input type="checkbox" id="outside"></div><script type="module">import {renderFields,saveDraft} from "./rentals.js";import {bindSmokingPolicy} from "./smoking-policy.js";renderFields(document.querySelector("#answers"),{}, {property:{rb_amenities:{smoking_policy:"outside"}}});bindSmokingPolicy(document.querySelector("#none"),document.querySelector("#outside"));window.save=async()=>{let params;await saveDraft({rpc:async(n,p)=>{params=p;return {data:true}}},document.querySelector("#answers"),{},"");return params};window.ready=true;</script>');return}
+const p=req.url.slice(1);if(!/^[a-z-]+\.js$/.test(p)||!fs.existsSync(p)){res.statusCode=404;res.end();return}res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync(p))
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+try{browser=await chromium.launch({headless:true,args:['--no-sandbox']});for(const viewport of [{width:390,height:844},{width:1280,height:900}]){const page=await browser.newPage({viewport});await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready===true);await page.getByText('House rules – Smoking',{exact:true}).click();
+const policies=page.locator('[data-smoking-policy]');assert.equal(await policies.count(),2);assert(await policies.nth(1).isChecked());assert(await policies.nth(0).isDisabled());assert(await policies.nth(1).isDisabled());
+const decl=page.getByLabel('I do not smoke',{exact:true});await decl.check();let data=await page.evaluate(()=>window.save());assert.equal(data.answers_in.does_not_smoke,true);assert.equal(Object.keys(data.answers_in).length,1);await decl.uncheck();data=await page.evaluate(()=>window.save());assert.equal(Object.keys(data.answers_in).length,0);
+await page.locator('#none').check();await page.locator('#outside').check();assert.equal(await page.locator('#none').isChecked(),false);await page.locator('#none').check();assert.equal(await page.locator('#outside').isChecked(),false);await page.close();}console.log('PASS: Chromium mobile and desktop viewport, native checkbox clicks, disabled tenant policy, mutual exclusion and independent declaration payload.');}finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exit(1)});

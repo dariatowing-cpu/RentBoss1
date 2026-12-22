@@ -148,7 +148,7 @@ export async function tenantRequests(db) {
     if(!code)return;
     if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(code)){apply('','Enter the full property code to view its policy.');return;}
     try{
-      const {data,error}=await db.from('rentboss_public_listings').select('rb_amenities').eq('id',code).maybeSingle();
+      const {data,error}=await db.from('rentboss_public_listings').select('smoking_policy').eq('id',code).maybeSingle();
       if(error||!data){apply('','Smoking policy unavailable. Ask your landlord.');return;}
       const policy=smokingPolicy(data);
       apply(policy,policy?'':'Smoking policy not specified. Ask your landlord.');
