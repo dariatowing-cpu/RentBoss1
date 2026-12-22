@@ -1,4 +1,5 @@
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
+import { smokingPolicy, smokingPolicies } from './smoking-policy.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
   const n=document.createElement(tag);
@@ -23,7 +24,7 @@ const groups = {
     employer:'Employer',job:'Job title',tenure:'Time at this job',income:'Monthly gross income ($)|number',
     credit:'Self-reported credit score|number'
   },
-  'House rules': {smoke:'I will smoke only outside where permitted|checkbox'},
+  'House rules': {},
   'Private applicant details': {
     age:'Age|number',sex:'Sex|Male,Female,Prefer not to say',birth:'Date of birth|date',
     drugs:'I do not use illegal drugs|checkbox',alcohol:'I do not drink alcohol|checkbox'
@@ -62,9 +63,34 @@ function section(root,title,fields,values,prefix='',privateFields=false) {
   }
   root.append(box);
 }
-export function renderFields(root,values={}) {
+function renderSmoking(root,values,property,review) {
+  const box=node('details');box.className='rb-section';box.dataset.smokingSection='yes';
+  box.append(node('summary','House rules – Smoking'));
+  const group=node('fieldset');
+  group.disabled=true;group.append(node('legend',review?'Current landlord smoking policy':'Landlord smoking policy (read-only)'));
+  const policy=smokingPolicy(property);
+  for(const [key,label] of Object.entries(smokingPolicies)){
+    const wrap=node('label',label),input=node('input');input.type='checkbox';input.checked=key===policy;
+    input.dataset.smokingPolicy=key;wrap.append(input);group.append(wrap);
+  }
+  const status=node('p',policy?'':'Smoking policy not specified.');status.dataset.smokingStatus='yes';status.setAttribute('role','status');
+  group.append(status);box.append(group);
+  const label=node('label','I do not smoke'),input=node('input');input.type='checkbox';input.dataset.answer='does_not_smoke';input.checked=values.does_not_smoke===true;
+  box.append(node('p','Tenant declaration'),label);label.append(input);
+  if(review&&!input.checked)box.append(node('p','Tenant did not make this declaration.'));
+  if(values.smoke===true){
+    box.append(node('p','Previous application answer: I will smoke only outside where permitted.'));
+    // Preserve the old answer separately when an existing draft is saved.
+    if(!review){const legacy=node('input');legacy.type='checkbox';legacy.hidden=true;legacy.checked=true;legacy.dataset.answer='smoke';box.append(legacy);}
+  }
+  root.append(box);
+}
+export function renderFields(root,values={},options={}) {
   root.replaceChildren();
-  for(const [title,fields] of Object.entries(groups)) section(root,title,fields,values,'',fields===groups['Private applicant details']);
+  for(const [title,fields] of Object.entries(groups)) {
+    if(title==='House rules')renderSmoking(root,values,options.property,options.review);
+    else section(root,title,fields,values,'',fields===groups['Private applicant details']);
+  }
   section(root,'Current residence',address,values,'home_');
   let count=0;
   function previous(){
@@ -107,7 +133,29 @@ export async function tenantRequests(db) {
   const values=draft?.answers||{};
   for(const key of ['email','phone','full_name']) form.elements[key].value=values[key]??(key==='email'?user.email:user.user_metadata?.[key])??'';
   form.elements.code.value=new URLSearchParams(location.search).get('property')||draft?.property_code||'';
-  renderFields(byId('answers'),{...values,...draft?.personal});
+  const answerRoot=byId('answers');
+  renderFields(answerRoot,{...values,...draft?.personal});
+  let lookupVersion=0;
+  const showPolicy=async()=>{
+    const version=++lookupVersion,code=form.elements.code.value.trim();
+    const status=answerRoot.querySelector('[data-smoking-status]');
+    const apply=(policy,message)=>{
+      if(version!==lookupVersion)return;
+      for(const input of answerRoot.querySelectorAll('[data-smoking-policy]'))input.checked=input.dataset.smokingPolicy===policy;
+      status.textContent=message;
+    };
+    apply('',code?'Looking up smoking policy…':'Enter a property code to see its smoking policy.');
+    if(!code)return;
+    if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(code)){apply('','Enter the full property code to view its policy.');return;}
+    try{
+      const {data,error}=await db.from('rentboss_public_listings').select('smoking_policy').eq('id',code).maybeSingle();
+      if(error||!data){apply('','Smoking policy unavailable. Ask your landlord.');return;}
+      const policy=smokingPolicy(data);
+      apply(policy,policy?'':'Smoking policy not specified. Ask your landlord.');
+    }catch{apply('','Smoking policy unavailable. Ask your landlord.');}
+  };
+  form.elements.code.oninput=showPolicy;
+  void showPolicy();
   form.onsubmit=async e=>{
     e.preventDefault();
     const submit=e.submitter, note=byId('formStatus');
@@ -168,8 +216,9 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
       if(p?.description)detail.append(node('p',p.description));
       const shared=node('fieldset');
       shared.disabled=true;
-      renderFields(shared,r.answers);
+      renderFields(shared,r.answers,{property:p,review:true});
       for(const item of shared.querySelectorAll('details')){
+        if(item.dataset.smokingSection)continue;
         if(item.querySelector('[data-private]') || ![...item.querySelectorAll('[data-answer]')].some(i=>r.answers[i.dataset.answer])) item.remove();
         else for(const i of item.querySelectorAll('[data-answer]')) if(!r.answers[i.dataset.answer]) i.parentElement.remove();
       }

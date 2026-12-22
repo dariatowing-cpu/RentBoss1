@@ -1,5 +1,5 @@
 import { deleteRecords } from './record-cleanup.js?v=delete-all2';
-import { renderFields } from './rentals.js?v=application-actions2';
+import { renderFields } from './rentals.js?v=smoking-policy1';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -173,8 +173,9 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
       const detail=el('details'),summary=el('summary',mode==='messages'?'Open conversation':'Read application and messages');detail.append(summary);
       if(mode==='applications'){
         if(p?.description)detail.append(el('p',p.description,'rb-pre'));
-        const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers);
+        const fields=el('fieldset');fields.disabled=true;renderFields(fields,r.answers,{property:p,review:true});
         for(const d of fields.querySelectorAll('details')){
+          if(d.dataset.smokingSection)continue;
           if(d.querySelector('[data-private]')){d.remove();continue;}
           for(const i of d.querySelectorAll('[data-answer]'))if(!(i.dataset.answer in r.answers))i.parentElement.remove();
           if(!d.querySelector('[data-answer]'))d.remove();

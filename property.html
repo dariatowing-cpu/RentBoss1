@@ -112,6 +112,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 </main>
 <script type="module">
 import {db} from './config.js';
+import { smokingPolicy, smokingPolicies } from './smoking-policy.js';
 const $=id=>document.getElementById(id);
 const bucket='rentboss-property-photos';
 const slots=Array.from({length:10},(_,i)=>i+1);
@@ -159,6 +160,8 @@ function render(p){
   ['Air conditioning (AC)',p.air_conditioning],['Heat',typeof p.heating_type==='string'&&p.heating_type.trim()?(/^(none|no|no heat|false)$/i.test(p.heating_type.trim())?'No':p.heating_type):null]
  ];
  const extra=p.rb_amenities||{};
+ const policy=smokingPolicy(p);
+ if(policy)values.push(['Smoking policy',smokingPolicies[policy]]);
   for(const [key,label] of [["kitchen","Kitchen"],["washer","Washer"],["dryer","Dryer"],["dishwasher","Dishwasher"],["pool","Pool"],["jacuzzi","Jacuzzi"],["hot_plate","Hot plate"]])values.push([label,typeof extra[key]==='boolean'?extra[key]:null]);
   if(extra.other===true||extra.other_text)values.push(['Other',extra.other_text||'Yes']);
   amenities.replaceChildren();

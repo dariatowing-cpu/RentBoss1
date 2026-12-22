@@ -1,0 +1,35 @@
+name: Smoking policy staging checks
+on:
+  push:
+    branches: [smoking-policy-staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: staging_test_only
+          POSTGRES_DB: smoking_policy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.mjs tests/*.test.cjs
+      - run: npm install --no-save --no-package-lock playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/smoking-policy.browser.cjs
+      - run: psql -h 127.0.0.1 -U postgres -d smoking_policy_test -f tests/smoking-policy-view-check.sql
+        env:
+          PGPASSWORD: staging_test_only

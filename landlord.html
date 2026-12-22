@@ -123,6 +123,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label class="rb-check"><input type="checkbox" id="amenity_jacuzzi">Jacuzzi</label>
 <label class="rb-check"><input type="checkbox" id="amenity_hot_plate">Hot plate</label>
 </div>
+<fieldset class="property-amenities"><legend>House rules – Smoking policy</legend>
+<p class="muted">Choose one policy, or leave both unchecked if not specified.</p>
+<label class="rb-check"><input type="checkbox" id="smokingNone">No smoking allowed on the property</label>
+<label class="rb-check"><input type="checkbox" id="smokingOutside">Smoking permitted outside only</label>
+</fieldset>
 <label>Heating type (optional)<input id="amenity_heating_type" maxlength="120" placeholder="Gas, electric, oil..."></label>
 <label class="rb-check"><input type="checkbox" id="amenity_other">Other</label>
 <label for="amenity_other_text">Other amenities or information (visible to tenants)</label>
@@ -299,6 +304,7 @@ import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
+import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
@@ -309,6 +315,8 @@ const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jac
 function hasHeat(type){return typeof type==='string' && Boolean(type.trim()) && !/^(none|no|no heat|false)$/i.test(type.trim());}
 function populateAmenities(p){
   const extra=p.rb_amenities||{};
+  $('smokingNone').checked=smokingPolicy(p)==='none';
+  $('smokingOutside').checked=smokingPolicy(p)==='outside';
   for(const key of basicAmenityKeys)$('amenity_'+key).checked=p[key]===true;
   for(const key of additionalAmenityKeys)$('amenity_'+key).checked=extra[key]===true;
   $('amenity_heat').checked=hasHeat(p.heating_type);
@@ -324,9 +332,12 @@ function collectAmenities(previous={}){
   record.heating_type=$('amenity_heat').checked?(value('amenity_heating_type')||'Yes'):'None';
   extras.other=$('amenity_other').checked;
   extras.other_text=extras.other?value('amenity_other_text'):'';
+  const policy=selectSmokingPolicy($('smokingNone').checked,$('smokingOutside').checked);
+  if(policy)extras.smoking_policy=policy;else delete extras.smoking_policy;
   record.rb_amenities=extras;
   return record;
 }
+bindSmokingPolicy($('smokingNone'),$('smokingOutside'));
 $('amenity_heating_type').addEventListener('input',()=>{if(value('amenity_heating_type'))$('amenity_heat').checked=true;});
 $('amenity_other_text').addEventListener('input',()=>{if(value('amenity_other_text'))$('amenity_other').checked=true;});
 
@@ -2027,7 +2038,7 @@ async function loadInbox(){
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=screening1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=smoking-policy1');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
@@ -2036,7 +2047,7 @@ async function loadInbox(){
       showDashboardTab('leaseSection',true);$('olderDrafts').open=true;await refreshShared(ref);
     }});
   } catch {
-    const {landlordRequests}=await import('./rentals.js?v=screening1');
+    const {landlordRequests}=await import('./rentals.js?v=smoking-policy1');
     await landlordRequests(supabase,$('inbox'),properties,openPortalApplicationLease,screenApplication);
   }
 }
@@ -2122,7 +2133,7 @@ showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js?v=screening1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=smoking-policy1');
     await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',openPortalLease:openPortalApplicationLease,refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';

@@ -40,7 +40,9 @@ assert.equal(terms.attributes['aria-invalid'],'true');
 assert.equal(rent.attributes['aria-invalid'],'true');
 rows.children[0].onclick();
 assert(rent.focused);
-const [answer,apply]=rows.children[1].children;
+// The disclosure section includes additional explanatory elements before the input/button.
+const [answer,apply]=rows.children[1].children.slice(-2);
+assert.equal(apply.textContent,'Apply to lease');
 apply.onclick();
 assert.equal(terms.value,hydrated);
 answer.value='Disclosures reviewed and provided separately.';
