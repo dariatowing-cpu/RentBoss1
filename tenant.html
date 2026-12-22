@@ -891,7 +891,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if (!loaded) {
         loaded=true;
         void refreshShared();
-        import('./rentals.js?v=application-actions2').then(m=>m.tenantRequests(client)).catch(e=>{
+        import('./rentals.js?v=smoking-policy1').then(m=>m.tenantRequests(client)).catch(e=>{
           loaded=false;
           access.hidden=false;
           access.textContent=e.message;
