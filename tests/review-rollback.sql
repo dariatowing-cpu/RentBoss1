@@ -1,10 +1,10 @@
 -- Transaction-only test in disposable staging with the existing synthetic properties and landlord schema.
 begin;
-create role authenticated; create role anon; create schema auth; create table auth.users(id uuid,email text,email_confirmed_at timestamptz,deleted_at timestamptz); create function auth.uid() returns uuid language sql stable as $$select current_setting('request.jwt.claim.sub',true)::uuid$$; create table public.rb_tenant_reviews(id uuid,status text); create table public.landlords(id uuid,status text); create table public.properties(id uuid,landlord_id uuid);
+create role authenticated; create role anon; create schema auth; create table auth.users(id uuid,email text,email_confirmed_at timestamptz,deleted_at timestamptz); create function auth.uid() returns uuid language sql stable as $$select current_setting('request.jwt.claim.sub',true)::uuid$$; create table public.rb_tenant_reviews(id uuid,status text); create table public.landlords(id uuid,status text,full_name text); create table public.properties(id uuid,landlord_id uuid,address text,state text);
 create schema if not exists private;
 create table private.rb_master_release(singleton boolean,enabled boolean);
 insert into private.rb_master_release values(true,true);
-create table public.applications(id uuid,property_id uuid,landlord_id uuid,tenant_id uuid,status text);
+create table public.applications(id uuid,property_id uuid,landlord_id uuid,tenant_id uuid,status text,applicant_name text);
 create table public.lease_drafts(id uuid primary key,application_id uuid,property_id uuid,landlord_id uuid,tenant_id uuid,tenant_name text,lease_start date,monthly_rent numeric,status text,tenant_signed_at timestamptz,landlord_signed_at timestamptz,tenant_signature text,landlord_signature text,lease_content text,custom_terms text);
 -- INSTALL HERE
 do $$
@@ -14,11 +14,11 @@ declare
 begin
  insert into auth.users(id,email,email_confirmed_at) values(t,'t@example.invalid',now()),(b,'b@example.invalid',now()),(c,'c@example.invalid',now());
  insert into public.rb_tenant_reviews values(t,'approved'),(b,'approved'),(c,'approved');
- insert into public.landlords(id,status) values(ownerid,'approved');
- insert into public.properties(id,landlord_id) values(p,ownerid);
- insert into public.applications values(app,p,ownerid,t,'approved');
+ insert into public.landlords(id,status) values(ownerid,'approved','Owner');
+ insert into public.properties(id,landlord_id) values(p,ownerid,'Example','NY');
+ insert into public.applications values(app,p,ownerid,t,'approved','First');
  insert into public.lease_drafts(id,application_id,property_id,landlord_id,tenant_id,tenant_name,lease_start,monthly_rent,status,lease_content)
- values(l,app,p,ownerid,t,'First','2027-01-01',1000,'draft','Terms [RentBoss1 NY PDF v1] '||jsonb_build_object('master',3,'app',app,'revision',3,'template','b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7','fields','{"18":"First","113":"Owner","46":"1000","37":"2027-01-01"}'::jsonb)::text);
+ values(l,app,p,ownerid,t,'First','2027-01-01',1000,'draft','NEW YORK MANDATORY RIGHTS RIDER (staging draft, legal review required) [RentBoss1 NY PDF v1] '||jsonb_build_object('master',3,'legacy',false,'app',app,'revision',3,'template','b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7','fields','{"32":"Example","56":"500","92":true,"95":true,"18":"First","113":"Owner","46":"1000","37":"2027-01-01"}'::jsonb)::text);
  perform set_config('request.jwt.claim.sub',ownerid::text,true);
  perform public.rb_lease_review('invite',l,null,'[{"name":"Second","email":"b@example.invalid"},{"name":"Third","email":"c@example.invalid"}]');
  perform set_config('request.jwt.claim.sub',b::text,true);

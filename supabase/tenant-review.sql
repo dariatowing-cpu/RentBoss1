@@ -22,14 +22,38 @@ create function private.lease_review(op text,lid uuid,v int,arg jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  u uuid:=auth.uid(); r private.rb_review%rowtype; l public.lease_drafts%rowtype;
- f jsonb; a jsonb; k text; i int; slot int; person uuid; nm text; m text:='[RentBoss1 NY PDF v1] ';
+ packet jsonb; rent numeric; deposit numeric; f jsonb; a jsonb; k text; i int; slot int; person uuid; nm text; m text:='[RentBoss1 NY PDF v1] ';
 begin
  if u is null then raise insufficient_privilege;end if;
  if op='list' then
-   return (select coalesce(jsonb_agg((to_jsonb(t)-'people'-'owner_id'-'proposals')||
-     jsonb_build_object('slot',coalesce(array_position(people,u),0),'required',cardinality(people),
+   return (select coalesce(jsonb_agg((to_jsonb(t)-'people'-'owner_id'-'proposals'-'signatures')||
+     jsonb_build_object('signatures',coalesce((select jsonb_object_agg(key,value-'actor') from jsonb_each(t.signatures)),'{}'::jsonb),'slot',coalesce(array_position(people,u),0),'required',cardinality(people),
      'proposals',case when owner_id=u then proposals else jsonb_build_object(array_position(people,u)::text,proposals->array_position(people,u)::text) end)), '[]')
      from private.rb_review t where owner_id=u or u=any(people));
+ end if;
+ if op in ('invite','sign') then
+   select * into l from public.lease_drafts where id=lid and (landlord_id=u or
+     (op='sign' and exists(select from private.rb_review t where t.id=lid and u=any(t.people)))) for update;
+   if not found then raise insufficient_privilege;end if;
+   packet:=split_part(split_part(l.lease_content,m,2),chr(10),1)::jsonb;
+ if position('NEW YORK MANDATORY RIGHTS RIDER (staging draft, legal review required)' in l.lease_content)=0 then raise exception 'Protective rider absent'; end if;
+ f:=packet->'fields';
+ if jsonb_typeof(f) is distinct from 'object' or packet->>'legacy' is distinct from 'false' then raise exception 'Invalid master fields'; end if;
+ if exists(select 1 from jsonb_each_text(f) as x(k,v) where k in ('21','24','116','104','105','107','108','110','111','114','115','117','118') and trim(v)<>'') then raise exception 'Only one authenticated signer per party is supported'; end if;
+ if coalesce(f->>'46','') !~ '^[0-9]+([.][0-9]{1,2})?$' or coalesce(f->>'56','') !~ '^[0-9]+([.][0-9]{1,2})?$' then raise exception 'Invalid rent or deposit'; end if;
+ rent:=(f->>'46')::numeric; deposit:=(f->>'56')::numeric;
+ if rent<=0 or deposit>rent or exists(select from jsonb_each_text(f) as x(k,v) where k in ('57','58','59') and trim(v)<>'' and v !~ '^0([.]0{1,2})?$') then raise exception 'Invalid security deposit or move-in fee'; end if;
+ if coalesce(f->>'119','')<>'' and (f->>'119' !~ '^[0-9]+([.][0-9]{1,2})?$' or (f->>'119')::numeric>20) then raise exception 'Returned payment fee requires review'; end if;
+ if coalesce(f->>'89','')<>'' and (f->>'89' !~ '^[0-9]+([.][0-9]{1,2})?$' or (f->>'89')::numeric>least(50,rent*.05)) then raise exception 'Late fee exceeds cap'; end if;
+ if (coalesce(f->>'91','false')='true')=(coalesce(f->>'92','false')='true') or (f->>'91'='true' and coalesce(trim(f->>'93'),'')='') then raise exception 'Sprinkler disclosure incomplete'; end if;
+ if (coalesce(f->>'94','false')='true')=(coalesce(f->>'95','false')='true') then raise exception 'Rent stabilization disclosure incomplete'; end if;
+ if not exists(select from public.applications a join public.properties p on p.id=a.property_id join public.landlords o on o.id=a.landlord_id where a.id=l.application_id and a.status='approved' and a.landlord_id=l.landlord_id and a.tenant_id=l.tenant_id and a.property_id=l.property_id and p.landlord_id=l.landlord_id and a.applicant_name=l.tenant_name and o.status='approved' and lower(trim(o.full_name))=lower(trim(f->>'113')) and p.address=f->>'32' and upper(p.state) in ('NY','NEW YORK')) then raise exception 'Application or property binding changed'; end if;
+
+   if packet->'master' is distinct from '3'::jsonb or packet->'legacy' is distinct from 'false'::jsonb
+      or coalesce(packet->>'revision','') !~ '^[1-9][0-9]{0,7}$'
+      or position(m in coalesce(l.custom_terms,''))>0
+      or not exists(select from public.rb_tenant_reviews where id=l.tenant_id and status='approved')
+      then raise exception 'Check master draft and primary tenant';end if;
  end if;
  if op='invite' then
    select * into l from public.lease_drafts where id=lid and landlord_id=u and status='draft'
@@ -40,7 +64,7 @@ begin
     and x.landlord_id=u and p.landlord_id=u and x.property_id=l.property_id and x.status='approved' and o.status='approved')
     then raise insufficient_privilege; end if;
    if jsonb_typeof(arg) is distinct from 'array' or jsonb_array_length(arg)>2 then raise exception 'Invalid invitation list';end if;
-   r.packet:=split_part(split_part(l.lease_content,m,2),chr(10),1)::jsonb;
+   r.packet:=packet;
    if r.packet->>'master' is distinct from '3' or r.packet->>'app' is distinct from l.application_id::text
     or r.packet->>'template' is distinct from 'b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7'
     or l.lease_content is distinct from split_part(l.lease_content,m,1)||m||split_part(split_part(l.lease_content,m,2),chr(10),1)
@@ -58,8 +82,8 @@ begin
     i:=18+3*cardinality(r.people);r.people:=array_append(r.people,person);
     f:=f||jsonb_build_object(i::text,nm,(i+1)::text,trim(a->>'email'));
    end loop;
-   insert into private.rb_review(id,owner_id,people,packet,body,terms)
-    values(lid,u,r.people,jsonb_set(r.packet,'{fields}',f),split_part(l.lease_content,m,1),l.custom_terms) returning * into r;
+   insert into private.rb_review(id,owner_id,people,packet,body,terms,version)
+    values(lid,u,r.people,jsonb_set(r.packet,'{fields}',f),split_part(l.lease_content,m,1),l.custom_terms,coalesce((select max((snapshot->>'version')::int) from private.rb_review_history where lease_id=lid),0)+1) returning * into r;
  else
    select * into r from private.rb_review where id=lid and (owner_id=u or u=any(people)) for update;
    if not found then raise insufficient_privilege;end if;
@@ -68,9 +92,10 @@ begin
    if op='propose' and slot>0 and r.phase='review' then
     if jsonb_typeof(arg) is distinct from 'object' or arg-array['name','platform','payments','contact','other']<>'{}'::jsonb
      or jsonb_typeof(arg->'name') is distinct from 'string' or length(trim(arg->>'name')) not between 1 and 120
-     or (arg->>'name') ~ '[[:cntrl:]]' or coalesce(arg->>'platform','invalid') not in ('','121','122','123','124')
+     or (arg->>'name') ~ '[[:cntrl:]]' or jsonb_typeof(arg->'platform') is distinct from 'string' or coalesce(arg->>'platform','invalid') not in ('','121','122','123','124')
      or jsonb_typeof(arg->'other') is distinct from 'string' or length(arg->>'other')>120 or (arg->>'other') ~ '[[:cntrl:]]'
      or jsonb_typeof(arg->'payments') is distinct from 'array' or jsonb_typeof(arg->'contact') is distinct from 'array'
+     or jsonb_array_length(arg->'payments')>9 or jsonb_array_length(arg->'contact')>5
      or not (arg->'payments' <@ '["49","50","51","52","53","54","55","125","126"]'::jsonb)
      or not (arg->'contact' <@ '["96","97","98","99","100"]'::jsonb)
      or ((arg->'contact' ? '100') and trim(arg->>'other')='') then raise exception 'Invalid tenant choices';end if;
@@ -92,6 +117,7 @@ begin
     delete from private.rb_review where id=lid;return 'true';
    elsif op='sign' and ((slot=0 and r.phase='review' and r.proposals='{}') or (slot>0 and r.phase='signing')) then
     if not exists(select from private.rb_master_release where singleton and enabled) then raise exception 'Master signing is disabled pending review';end if;
+    if exists(select from unnest(r.people) as q(person_id) where not exists(select from public.rb_tenant_reviews t where t.id=q.person_id and t.status='approved')) then raise insufficient_privilege;end if;
     nm:=f->>(case when slot=0 then 113 else 15+slot*3 end)::text;
     if r.signatures?slot::text or arg->'consent' is distinct from 'true'::jsonb or coalesce(length(trim(nm)),0)<1
      or trim(arg->>'signature') is distinct from nm then raise exception 'Consent and matching name required';end if;

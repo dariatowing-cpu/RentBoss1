@@ -27,7 +27,7 @@ jobs:
         run: |
           command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
           npm install --no-save --ignore-scripts pdf-lib@1.17.1
-          node --experimental-default-type=module tests/review-pdf.mjs
+          node tests/review-pdf.mjs
           pdftotext -f 18 -l 18 -layout /tmp/review.pdf /tmp/signatures.txt
           cat /tmp/signatures.txt
           for name in First Second Third; do
