@@ -85,7 +85,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="dashboard" hidden>
 <section class="card">
 <h2>Welcome, <span id="landlordName">Landlord</span></h2>
-<nav class="dashboard-tabs" aria-label="Dashboard sections"><a id="tab-propertySection" href="#propertySection">My Properties</a><a id="tab-applicationSection" href="#applicationSection">Tenant Applications</a><a id="tab-messageSection" href="#messageSection">Messages</a><a id="tab-leaseSection" href="#leaseSection">Leases</a><a id="tab-screeningSection" href="#screeningSection">Background Checks</a><a id="tab-paymentSection" href="#paymentSection">Rent Payments</a><a id="tab-subscriptionSection" href="#subscriptionSection">Subscription</a><a id="tab-tenantSection" href="#tenantSection">Tenants</a><a id="tab-cleanupSection" href="#cleanupSection">Manage &amp; Delete Records</a></nav>
+<nav class="dashboard-tabs" aria-label="Dashboard sections"><a id="tab-propertySection" href="#propertySection">My Properties</a><a id="tab-applicationSection" href="#applicationSection">Tenant Applications</a><a id="tab-messageSection" href="#messageSection">Messages</a><a id="tab-leaseSection" href="#leaseSection">Leases</a><a id="tab-screeningSection" href="#screeningSection">Background Checks</a><a id="tab-paymentSection" href="#paymentSection">Rent Payments</a><a id="tab-subscriptionSection" href="#subscriptionSection">Subscription</a><a id="tab-tenantSection" href="#tenantSection">Tenants</a><a id="tab-endLeaseSection" href="#endLeaseSection">End Lease</a><a id="tab-cleanupSection" href="#cleanupSection">Manage &amp; Delete Records</a></nav>
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
 </section>
 
@@ -271,6 +271,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="paymentDeleteControls"></div><div id="paymentList"></div>
 </section>
 <section class="card" id="tenantSection" hidden><h2>Tenants</h2><p>Tenant records are linked automatically after both parties sign. Lease history stays here even after a lease ends.</p><button type="button" class="secondary" id="refreshTenantDirectory">Refresh tenants</button><div id="tenantDirectory" aria-live="polite">Loading tenants…</div></section>
+<section class="card" id="endLeaseSection" hidden><h2>End Lease</h2><p>Select the tenant and signed lease to end. Signed records remain available in Tenants and Leases.</p><div id="endLeaseList" role="region" aria-label="End a signed lease"></div></section>
 <section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
 <h2>My Subscription</h2>
@@ -298,7 +299,8 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=1';
+import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=end-lease1';
+import {renderEndLease} from './end-lease.js?v=1';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
@@ -1909,7 +1911,9 @@ async function refreshTenantDirectory(focusKey=null){
   try{
     const model=await fetchDirectory(supabase,owner);
     if(!active())return;
-    renderDirectory(root,model,{propertyLabel:id=>propertyById(id)?propertyById(id).property_name+' · '+propertyAddress(propertyById(id)):'Property record unavailable',money,openLease:openTenantLease});
+    const label=id=>propertyById(id)?propertyById(id).property_name+' · '+propertyAddress(propertyById(id)):'Property record unavailable';
+    renderDirectory(root,model,{propertyLabel:label,money,openLease:openTenantLease});
+    renderEndLease($('endLeaseList'),model,{client:supabase,propertyLabel:label,canAct:()=>authorized&&userId===owner,openLease:openTenantLease,refresh:async message=>{await refresh();if(authorized&&userId===owner)notify(message);}});
     for(const marker of $('properties').querySelectorAll('[data-tenant-property]'))
       renderPropertyTenant(marker,model,marker.dataset.tenantProperty,openTenantRecord);
     if(focusKey&&!$('tenantSection').hidden){
@@ -1918,6 +1922,7 @@ async function refreshTenantDirectory(focusKey=null){
   }catch(e){
     if(!active())return;
     root.textContent=e.message||'Could not load tenants.';
+    $('endLeaseList').textContent='Lease ending is unavailable until the database update is installed and tenant records can be loaded.';
     for(const marker of $('properties').querySelectorAll('[data-tenant-property]'))marker.textContent='Tenant information unavailable. Refresh dashboard.';
   }
 }
@@ -2140,7 +2145,7 @@ function lock(message){
   authorized=false;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
-  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','endLeaseList'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{
@@ -2154,7 +2159,7 @@ function propertyReference(id){
 function propertyContext(p,id){
   return p?propertyAddress(p)+' · Property #'+propertyReference(p.id):'Property #'+propertyReference(id);
 }
-const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection','tenantSection','cleanupSection'];
+const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection','tenantSection','endLeaseSection','cleanupSection'];
 function screenApplication(ref){
   if(!authorized)return;
   history.replaceState(null,'','#screeningSection');
@@ -2174,9 +2179,9 @@ function showDashboardTab(id,scroll=true,ref){
 }
 for(const id of dashboardTabs){
   const link=$('tab-'+id);
-  if(link)link.onclick=e=>{e.preventDefault();showDashboardTab(id);history.replaceState(null,'','#'+id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();};
+  if(link)link.onclick=e=>{e.preventDefault();showDashboardTab(id);history.replaceState(null,'','#'+id);if(id==='tenantSection'||id==='endLeaseSection'||id==='propertySection')void refreshTenantDirectory();};
 }
-window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);showDashboardTab(id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();});
+window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);showDashboardTab(id);if(id==='tenantSection'||id==='endLeaseSection'||id==='propertySection')void refreshTenantDirectory();});
 showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
@@ -2262,3 +2267,4 @@ initialize();
 </script>
 </body>
 </html>
+

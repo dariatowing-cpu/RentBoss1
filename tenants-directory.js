@@ -16,9 +16,10 @@ export function leasePeriod(l,today = todayLocal()) {
   return 'Signed — confirm lease dates';
 }
 const ownerMatch=(r,owner)=>!!owner && r.landlord_id===owner;
-export function buildDirectory({owner,drafts=[],agreements=[],applications=[],today=todayLocal()}) {
+export function buildDirectory({owner,drafts=[],agreements=[],applications=[],endings=[],today=todayLocal()}) {
   const appById=new Map(applications.filter(a=>ownerMatch(a,owner)).map(a=>[a.id,a]));
   const groups=new Map(), byProperty=new Map(), pending=new Set();
+  const ended=new Map(endings.filter(e=>ownerMatch(e,owner)).map(e=>[e.lease_source+":"+e.lease_id,e]));
   for(const [source,rows] of [['draft',drafts],['ny',agreements]]) {
     for(const l of rows) {
       if(!ownerMatch(l,owner)||!l.id) continue;
@@ -30,11 +31,12 @@ export function buildDirectory({owner,drafts=[],agreements=[],applications=[],to
       const a=appById.get(l.application_id);
       const contact=a && tenantId && a.tenant_id===tenantId && a.property_id===l.property_id ? a : null;
       const key=tenantId||source+':'+l.id;
+      const ending=ended.get(source+":"+l.id);
       const entry={source,leaseId:l.id,tenantId,propertyId:l.property_id,
         name:l.tenant_name||contact?.applicant_name||'Unnamed tenant',
         email:l.tenant_email||contact?.applicant_email||'',phone:l.tenant_phone||contact?.applicant_phone||'',
         propertyAddress:l.property_address||'',rent:l.monthly_rent,deposit:l.security_deposit,
-        start:l.lease_start,end:l.lease_end,period:leasePeriod(l,today),
+        start:l.lease_start,end:l.lease_end,period:ending?'Ended · '+ending.effective_on:leasePeriod(l,today),endedOn:ending?.effective_on||null,eligibleToEnd:!ending && l.status!=='cancelled' && !!l.property_id && (source==='draft'||l.status==='completed'),
         signedAt:l.tenant_signed_at>l.landlord_signed_at?l.tenant_signed_at:l.landlord_signed_at,key};
       if(!groups.has(key)) groups.set(key,{key,tenantId,leases:[]});
       groups.get(key).leases.push(entry);
@@ -62,12 +64,13 @@ async function readAll(client,table,fields,owner) {
 }
 export async function fetchDirectory(client,owner) {
   if(!owner) throw Error('Sign in to view tenants.');
-  const [drafts,agreements,applications]=await Promise.all([
+  const [drafts,agreements,applications,endings]=await Promise.all([
     readAll(client,'lease_drafts',common+',tenant_id,application_id',owner),
     readAll(client,'lease_agreements',common+',tenant_user_id,tenant_phone,property_address',owner),
-    readAll(client,'applications','id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone',owner)
+    readAll(client,'applications','id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone',owner),
+    readAll(client,'rb_lease_endings','lease_source,lease_id,landlord_id,property_id,effective_on',owner)
   ]);
-  return buildDirectory({owner,drafts,agreements,applications});
+  return buildDirectory({owner,drafts,agreements,applications,endings});
 }
 const el=(tag,value,cls)=>{
   const e=document.createElement(tag);
@@ -95,7 +98,7 @@ export function renderDirectory(root,model,{propertyLabel,openLease,money}) {
     for(const l of g.leases){
       const item=el('div',undefined,'item'),d=el('dl',undefined,'details');
       item.append(el('strong',l.propertyAddress||propertyLabel(l.propertyId)||'Property unavailable'),el('p',l.period,'application-status'));
-      field(d,'Lease start',l.start||'Not recorded');field(d,'Lease end',l.end||'Not recorded');
+      field(d,'Lease start',l.start||'Not recorded');field(d,'Contract end date',l.end||'Not recorded');field(d,'Actual end date',l.endedOn);
       field(d,'Monthly rent',money(l.rent));field(d,'Security deposit',money(l.deposit));field(d,'Signed on',String(l.signedAt||'').slice(0,10));
       item.append(d,button('View signed lease / download',()=>openLease(l)));
       card.append(item);
@@ -106,9 +109,9 @@ export function renderDirectory(root,model,{propertyLabel,openLease,money}) {
 export function renderPropertyTenant(root,model,propertyId,openTenant) {
   root.replaceChildren();
   const list=model.byProperty.get(propertyId)||[];
-  const current=list.filter(l=>!['Lease ended — review occupancy','Cancelled — review occupancy'].includes(l.period));
+  const current=list.filter(l=>!l.endedOn && l.period!=='Cancelled — review occupancy');
   if(!current.length){
-    root.append(el('p',model.pending.has(propertyId)?'Lease pending — awaiting signatures':list.length?'Prior signed lease — confirm availability':'No fully signed tenant lease on record','muted'));
+    root.append(el('p',model.pending.has(propertyId)?'Lease pending — awaiting signatures':list.length?'Prior signed lease history':'No fully signed tenant lease on record','muted'));
   }
   const entries=current.length?current:list;
   if(current.length>1 && new Set(current.map(l=>l.tenantId||l.key)).size>1)
@@ -122,3 +125,4 @@ export function renderPropertyTenant(root,model,propertyId,openTenant) {
     line.append(el('strong',l.period+' · '),link);root.append(line);
   }
 }
+
