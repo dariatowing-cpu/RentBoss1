@@ -222,6 +222,7 @@ async function render(packet,body,final) {
     }
     return out;
   }
+  let page,top=0;
   // Rebuild page one as live form controls over the blank shaded backgrounds.
   if(packet){
   const values=complete(fields), form=pdf.getForm();
@@ -266,7 +267,6 @@ async function render(packet,body,final) {
     }
     for(const [i,row] of rows.entries())await put(page,row,x+2,792-y-size-1-i*(size+2),size);
   }
-  let page,top=0;
   function next(){
     page=pdf.addPage([612,792]);top=700;
     page.drawText('Additional lease terms and entries',{font,x:48,y:735,size:18,color:ink});
@@ -326,16 +326,82 @@ function parse(text,app){
   if(!app||packet.app!==app||!packet.fields||!Number.isInteger(packet.revision))throw Error('Reattach the PDF for this application.');
   return {packet,body:parts[0]+'New York lease PDF included, revision '+packet.revision+'\n'+rest.join('\n')};
 }
-function download(blob,name){
+function download(blob,name,target=null,auto=true,canAct=()=>true){
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='RentBoss1-'+name+'.pdf';
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  const url=URL.createObjectURL(blob);
+  a.href=url;a.download='RentBoss1-'+name+'.pdf';a.textContent='Save '+a.download;
+  if(target){
+    target.querySelectorAll('a[data-lease-pdf]').forEach(link=>URL.revokeObjectURL(link.href));
+    a.dataset.leasePdf='true';
+    a.onclick=e=>{if(!canAct())e.preventDefault();};
+    target.replaceChildren(a);
+    const hint=document.createElement('p');
+    hint.textContent='Tap the PDF link to save it. On iPhone, open the PDF and use Share → Save to Files if needed.';
+    target.append(hint);
+    // A second, direct tap remains available when Safari blocks an asynchronous download.
+    // The link is scoped to the current card and is not published or uploaded.
+    const observer=new MutationObserver(()=>{if(!a.isConnected){URL.revokeObjectURL(url);observer.disconnect();}});
+    observer.observe(document.body,{childList:true,subtree:true});
+  }else document.body.append(a);
+  if(auto)a.click();
+  if(!target){a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 }
-export async function exportLease(row,text){
+export async function buildLeasePDF(row,text){
   const final=row.status==='completed';
-  if(final&&![row.landlord_signature,row.landlord_signed_at,row.tenant_signature,row.tenant_signed_at].every(v=>String(v||'').trim()))throw Error('Missing signature or signing date.');
+  if(final){
+    if(![row.landlord_signature,row.landlord_signed_at,row.tenant_signature,row.tenant_signed_at].every(v=>String(v||'').trim()))throw Error('Missing signature or signing date.');
+    // Use only the stored agreement snapshot, not editable UI or current profile data.
+    if(!String(row.lease_content||'').trim())throw Error('The saved agreement text is missing.');
+    text=['RENTBOSS1 — COMPLETED RENTAL AGREEMENT','Lease ID: '+row.id,'Tenant: '+(row.tenant_name||''),'',row.lease_content,
+      ...(row.custom_terms&&row.custom_terms!==row.lease_content?['','Additional terms',row.custom_terms]:[]),
+      '','RECORDED ELECTRONIC SIGNATURES','Landlord signature: '+row.landlord_signature+' · '+row.landlord_signed_at,
+      'Tenant signature: '+row.tenant_signature+' · '+row.tenant_signed_at].join('\n');
+  }
   const {packet,body}=parse(text,row.application_id);
-  download(await render(packet,body,final),(final?'signed-':'review-')+row.id);
+  return render(packet,body,final);
+}
+export async function exportLease(row,text,target=null,auto=true,canAct=()=>true){
+  const blob=await buildLeasePDF(row,text);
+  if(!canAct()||(target&&!target.isConnected))return;
+  download(blob,(row.status==='completed'?'signed-':'review-')+row.id,target,auto,canAct);
+}
+
+// Export selection never interacts with deletion eligibility or writes to Supabase.
+export function mountLeaseSelection(root,canAct=()=>true){
+  const bar=document.createElement('div');bar.className='rb-toolbar';
+  const title=document.createElement('strong');title.textContent='Signed lease copies';
+  const button=document.createElement('button');button.type='button';button.textContent='Prepare selected PDFs';
+  const status=document.createElement('p');status.setAttribute('role','status');
+  const items=[];let busy=false;
+  bar.append(title,button,status);root.prepend(bar);
+  function sync(){
+    const count=items.filter(x=>x.check.checked).length;
+    bar.hidden=!items.length;bar.style.display=items.length?'':'none';button.disabled=busy||!count||!canAct();
+    status.textContent=count+' selected for download';
+    items.forEach(x=>x.check.disabled=busy||!canAct());
+  }
+  button.onclick=async()=>{
+    if(busy||!canAct())return;
+    const selected=items.filter(x=>x.check.checked);
+    busy=true;sync();let ready=0,failed=0;
+    try{
+      for(const x of selected){
+        if(!canAct()||!root.isConnected||!x.target.isConnected)break;
+        try{await exportLease(x.row,'',x.target,false,canAct);ready++;}
+        catch(e){x.target.textContent=e.message||'Unable to generate PDF.';failed++;}
+      }
+    }finally{busy=false;sync();status.textContent=ready+' PDF(s) prepared. Tap Save PDF links in the selected leases.'+(failed?' '+failed+' failed; see lease for details.':'');}
+  };
+  sync();
+  return {attach(card,row,target){
+    if(row.status!=='completed')return;
+    const label=document.createElement('label');label.className='rb-check';
+    label.style.cssText='display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer';
+    const check=document.createElement('input');check.type='checkbox';
+    check.style.cssText='width:22px;height:22px;flex-shrink:0;accent-color:#08796b;margin:0';
+    label.append(check,document.createTextNode('Select for PDF download'));card.prepend(label);
+    check.onchange=sync;items.push({check,row,target});sync();
+  }};
 }
 export async function attach(client,app,ref,editor){
   const before=editor.value;

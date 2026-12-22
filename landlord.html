@@ -292,6 +292,7 @@ async function openScreening(client,ref) {
   }
 }
 import { db } from './config.js';
+import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
@@ -1578,7 +1579,7 @@ function validateLandlordSignature(name,consent,content,terms){
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const signature=validateLandlordSignature(name,consent,content,terms);
-  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(content,a.id);
+  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,a.id);
   const owner=userId;
   await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
@@ -1618,7 +1619,7 @@ $('leaseForm').onsubmit=async e=>{
       validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
       if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will be sent to the tenant account.'))return;
     }
-    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(content,appId);
+    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,appId);
     const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
     if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;
       const existing=await findLinkedDraft(a.id);
@@ -1690,7 +1691,7 @@ function signatureForm(box,lease,ny,onSigned=null){
     e.preventDefault();if(!authorized)return;submit.disabled=true;
     try{
       if(!consent.checked)throw new Error('Electronic signature consent is required.');
-      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(lease.lease_content,lease.application_id);
+      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
       const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
       if((!ny&&expected==='Landlord')||!matchesSigningName(name,expected,ny?2:3))throw new Error(signatureNameHint(expected,ny));
       if(!confirm('Apply your electronic signature to this agreement?'))return;
@@ -1754,13 +1755,14 @@ function appendLeaseGmail(box,lease,ny,application){
     box.append(disabled,node('p','Tenant email is missing or invalid. Update the linked application before emailing.','muted'));
     return;
   }
-  box.append(action('Email Lease via Gmail',()=>{
-    if(details.attach&&!confirm('This lease is not available for online review through this link. Save or download the lease first, then manually attach the file in Gmail. Open Gmail now?'))return;
-    window.open(details.url,'_blank','noopener,noreferrer');
-  }));
-  if(details.attach)box.append(node('small','For an email copy, save the PDF or download the text and attach it in Gmail.'));
+  const link=node('a','Email Lease via Gmail','rb-link');
+  link.href=details.url;link.target='_blank';link.rel='noopener noreferrer';
+  link.style.cssText='display:inline-flex;align-items:center;min-height:44px;font-weight:bold';
+  link.onclick=e=>{if(!authorized)e.preventDefault();};
+  box.append(link);
+  if(details.attach||lease.status==='completed')box.append(node('small','To email a PDF copy, download the lease first, then attach it in Gmail. Gmail opens a draft, not an automatic email.'));
 }
-function renderLease(root,l,ny){
+function renderLease(root,l,ny,selection=null){
   const box=node('div',undefined,'item'),paper=node('details');
   if(!ny)box.id='linked-lease-'+l.id;
   const application=applications.find(a=>a.id===l.application_id);
@@ -1768,9 +1770,12 @@ function renderLease(root,l,ny){
   box.append(node('h3',l.tenant_name||'Lease'),node('p','Property: '+propertyLabel(l.property_id)),node('p','Status: '+(l.status||'unknown')));
   paper.append(node('summary','Review full agreement and signatures'),node('div',documentText(l,ny).replace(/^\[RentBoss1 NY PDF v1\] \{.*\}$/gm,'NY PDF attached. Open the PDF to review all terms.'),'lease-text'));
   if(!ny&&(l.status==='completed'||l.lease_content?.includes('[RentBoss1 NY PDF v1]'))){
+    const pdfTarget=node('div');pdfTarget.setAttribute('role','status');
+    const owner=userId;
     box.append(paper,action(l.status==='completed'?'Download signed PDF':'Review combined PDF',async()=>{
-      await (await import('./combined-lease-v1.js')).exportLease(l,documentText(l,false));
-    }));
+      await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(l,documentText(l,false),pdfTarget,true,()=>authorized&&userId===owner);
+    }),pdfTarget);
+    selection?.attach(box,l,pdfTarget);
   }else box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
   appendLeaseGmail(box,l,ny,application);
   if(ny){
@@ -1841,7 +1846,13 @@ async function loadLeases(){
   const rows=await query('lease_drafts'),root=$('leases');root.replaceChildren();
   const owner=userId;
   const deletion=inlineDeletion(supabase,$('leaseDeleteControls'),'lease_drafts',{label:'lease drafts',canAct:()=>authorized&&userId===owner,refresh:async n=>{if(value('leaseId')&&!$('linked-lease-'+value('leaseId')))clearLease();await refresh();notify(n+' lease draft(s) permanently deleted.');}});
-  for(const lease of rows)deletion.attach(renderLease(root,lease,false),lease.id,'Select lease');
+  const selection=mountLeaseSelection(root,()=>authorized&&userId===owner);
+  for(const lease of rows){
+    const card=renderLease(root,lease,false,selection);
+    if(lease.status==='draft'&&!lease.tenant_signed_at&&!lease.landlord_signed_at&&!lease.tenant_signature&&!lease.landlord_signature){
+      deletion.attach(card,lease.id,'Select unsigned draft for deletion');
+    }else card.append(node('small','Issued or signed agreement — protected from deletion.'));
+  }
   if(!rows.length)root.textContent='No lease drafts yet.';
   await deletion.loadEligibility();
 }
@@ -1991,7 +2002,7 @@ $('attachNY').onclick=async function(){
   this.disabled=true;
   try{
     const id=value('leaseApplication');
-    await (await import('./combined-lease-v1.js')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
+    await (await import('./combined-lease-v1.js?v=lease-export2')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
   }catch(e){notify(e.message||'Unable to attach PDF.');}finally{this.disabled=false;}
 };
 async function openPortalApplicationLease(requestId){

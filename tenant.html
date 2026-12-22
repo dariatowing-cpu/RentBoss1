@@ -527,6 +527,7 @@ async function openScreening(client) {
     marker.textContent = 'Red Trends screening is temporarily unavailable.';
   }
 }
+import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -694,12 +695,13 @@ async function loadLinkedActions(client){
           if(!current())return;
           if(result.error)throw result.error;
           linkedLeases.replaceChildren();
+          const selection=mountLeaseSelection(linkedLeases,current);
           let count=0;
           for(const lease of result.data||[]){
             if(!lease.application_id||!String(lease.lease_content||'').trim())continue;
             count++;
             const entry=linkedLine(linkedLeases,'article','');entry.className='rb-history-card';entry.id='lease-'+lease.id;
-             protectedDeleteMark(entry,'Issued or signed agreement — protected from deletion');
+            linkedLine(entry,'small','Issued or signed agreement — protected from deletion');
             const statuses={sent:'Ready for tenant signature',signed:'Waiting for landlord signature',completed:'Signed by both parties'};
             linkedLine(entry,'h3',propertyLabel(lease.property_id));
             linkedLine(entry,'p',statuses[lease.status]||'Agreement available');
@@ -714,10 +716,12 @@ async function loadLinkedActions(client){
             if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
             function pdfButton(title,text){
               const b=linkedLine(entry,'button',title);b.type='button';
+              const target=linkedLine(entry,'div','');target.setAttribute('role','status');
+              selection.attach(entry,lease,target);
               b.onclick=async()=>{
                 if(!current())return;
                 b.disabled=true;
-                try{await (await import('./combined-lease-v1.js')).exportLease(lease,text);}
+                try{await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(lease,text,target,true,current);}
                 catch(e){alert(e.message||'Unable to generate the lease PDF.');}
                 finally{b.disabled=false;}
               };
@@ -766,7 +770,7 @@ function completedLeaseText(lease){
               if(!confirm(lease.landlord_signed_at?'Apply your electronic signature to complete this agreement?':'Apply your electronic signature and send this agreement back to the landlord?'))return;
               sign.disabled=true;
               try{
-                if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js')).validatePDF(lease.lease_content,lease.application_id);
+                if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
                 const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
                 if(error)throw error;
                 if(current())await loadLinkedActions(client);
