@@ -285,7 +285,7 @@ async function openScreening(client,ref) {
   panel.replaceChildren(marker);
   closeScreening = () => panel.replaceChildren();
   try {
-    const {mountScreening} = await import('./red-trends-v4/trial-ui.mjs?v=1');
+    const {mountScreening} = await import('./red-trends-v4/trial-ui.mjs?v=2');
     if (panel.contains(marker)) closeScreening = mountScreening(client,marker,'landlord',ref);
   } catch {
     marker.textContent = 'Red Trends screening is temporarily unavailable.';

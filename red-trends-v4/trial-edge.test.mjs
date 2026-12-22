@@ -7,7 +7,8 @@ const tenant='44444444-4444-4444-8444-444444444444';
 let row={application_id:app,phase:'new',version:0,payer:null,consented_at:null};
 const apps=[{id:app,landlord_id:landlord,tenant_id:tenant}];
 let handler;
-globalThis.Deno={env:{get:k=>k},serve:fn=>handler=fn};
+const env = new Map([['SUPABASE_URL','https://example.invalid'],['SUPABASE_ANON_KEY','mock-anon'],['SUPABASE_SERVICE_ROLE_KEY','mock-service']]);
+globalThis.Deno={env:{get:k=>env.get(k)},serve:fn=>handler=fn};
 function query(table,uid){
  let f=[],patch,one=false;
  const q={select(){return q},eq(k,v){f.push(r=>r[k]===v);return q},not(k,op,v){f.push(r=>r[k]!==v);return q},in(k,v){f.push(r=>v.includes(r[k]));return q},limit(){return q},update(p){patch=p;return q},maybeSingle(){one=true;return q},
@@ -18,14 +19,36 @@ globalThis.mockCreateClient=(_url,key,opts)=>{
  const uid=opts?.global?.headers?.Authorization?.slice(7);
  return {auth:{getUser:async()=>({data:{user:uid?{id:uid}:null},error:null})},from:table=>query(table,uid),rpc:async()=>({data:uid===tenant?'approved':'pending',error:null})};
 };
-globalThis.fetch=()=>{throw Error('No outbound fetch permitted in test')};
+let calls = [], providerCode = 200, providerData = [{id:'123',status:'Pending',applicants:[{firstname:'PRIVATE'}]}];
+let networkError = false;
+globalThis.fetch=async (url,opts)=>{
+ calls.push({url:String(url),opts});
+ assert.equal(String(url),'https://api.staging.redtrends.com/v4/applications?ids=123&fields=id%2Cstatus');
+ assert.equal(opts.method,'GET');
+ assert.equal(opts.redirect,'error');
+ assert.equal(opts.headers.Authorization,'Bearer fake-staging-token');
+ assert.equal(opts.body,undefined);
+ if(networkError)throw Error('Network unavailable');
+ return new Response(JSON.stringify(providerData),{status:providerCode});
+};
 const source=stripTypeScriptTypes(readFileSync(new URL('./trial-edge.ts',import.meta.url),'utf8')).replace(/import\s*\{\s*createClient\s*\}\s*from\s*"[^"]+";/,'const createClient=globalThis.mockCreateClient;');
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const call=async(uid,role,action,extra={})=>{
  const res=await handler(new Request('https://example.invalid',{method:'POST',headers:{authorization:'Bearer '+uid,origin:'https://rentboss1.com'},body:JSON.stringify({role,action,...extra})}));
  return {status:res.status,data:await res.json()};
 };
-assert.equal((await call(tenant,'tenant','list')).data.entries.length,0);
+const empty = (await call(tenant,'tenant','list')).data;
+assert.equal(empty.entries.length,0);
+assert.equal(empty.mode,'simulation');
+assert.equal(empty.paid_orders_enabled,false);
+assert.equal((await call(landlord,'landlord','check_connection',{ref:app,version:0})).data.connection.state,'not_configured');
+assert.equal(calls.length,0);
+env.set('RED_TRENDS_STAGING_TOKEN','fake-staging-token');
+env.set('RED_TRENDS_STAGING_TEST_APPLICATION_ID','123');
+assert.equal((await call(tenant,'tenant','check_connection',{ref:app,version:0})).status,403);
+assert.equal((await call(landlord,'landlord','check_connection',{ref:'11111111-1111-4111-8111-111111111111',version:0})).status,404);
+assert.equal((await call(landlord,'landlord','check_connection',{ref:app,version:1})).status,409);
+assert.equal(calls.length,0);
 assert.equal((await call(tenant,'tenant','simulate',{ref:app,version:0})).status,409);
 assert.equal((await call(landlord,'landlord','invite',{ref:app,version:0,payer:'tenant',confirmed:true})).status,200);
 assert.equal((await call(landlord,'landlord','consent',{ref:app,version:1,confirmed:true})).status,409);
@@ -35,4 +58,23 @@ assert.equal((await call(tenant,'tenant','simulate',{ref:app,version:2})).status
 assert.equal(row.phase,'simulated');
 assert.equal((await call(tenant,'tenant','checkout',{ref:app,version:3})).status,409);
 assert.equal((await call(tenant,'tenant','submit',{ref:app,version:3})).status,409);
-console.log('PASS: invited, consented, simulated, role gate, stale version rejection, checkout/order disabled; no outbound fetch.');
+assert.equal(calls.length,0);
+const extra={ref:app,version:3,provider_id:'999',url:'https://example.invalid',token:'malicious'};
+const verified=await call(landlord,'landlord','check_connection',extra);
+assert.deepEqual(verified.data,{connection:{state:'verified'},mode:'simulation',paid_orders_enabled:false});
+assert.equal(row.version,3);
+assert.equal(calls.length,1);
+providerCode=401;
+assert.equal((await call(landlord,'landlord','check_connection',extra)).data.connection.state,'auth_rejected');
+providerCode=404;
+assert.equal((await call(landlord,'landlord','check_connection',extra)).data.connection.state,'fixture_unavailable');
+providerCode=429;
+assert.equal((await call(landlord,'landlord','check_connection',extra)).data.connection.state,'rate_limited');
+providerCode=200;providerData=[{id:'999'}];
+assert.equal((await call(landlord,'landlord','check_connection',extra)).data.connection.state,'fixture_unavailable');
+networkError=true;
+assert.equal((await call(landlord,'landlord','check_connection',extra)).data.connection.state,'unavailable');
+assert.equal(calls.length,6);
+assert.ok(calls.every(x=>x.opts.method==='GET'&&x.url.startsWith('https://api.staging.redtrends.com/')));
+console.log('PASS: consent lifecycle, authorization, stale revision, blocked checkout and order actions, fixed sandbox GET authentication checks, minimized response; zero actual external requests.');
+
