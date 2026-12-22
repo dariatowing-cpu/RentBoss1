@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildDirectory,fetchDirectory,leasePeriod} from './tenants-directory.js';
+import {buildDirectory,fetchDirectory,leasePeriod,renderDirectory,renderPropertyTenant} from './tenants-directory.js';
 const owner='owner-a',today='2026-12-22';
 const row=(id,patch={})=>({id,landlord_id:owner,property_id:'p1',tenant_id:'t1',tenant_name:'Sample Tenant',application_id:'a1',status:'completed',tenant_signature:'Tenant',landlord_signature:'Landlord',tenant_signed_at:'2026-11-15T10:00:00Z',landlord_signed_at:'2026-11-14T10:00:00Z',lease_start:'2026-12-01',lease_end:'2027-12-01',monthly_rent:1000,...patch});
 test('only two recorded signatures create a tenant; owner and application must match',()=>{
@@ -45,4 +45,29 @@ test('database errors are not presented as an empty roster',async()=>{
  const api={from(){return{select(){return this},eq(){return this},order(){return this},range(){return Promise.resolve({error:{message:'Denied'}})}}}};
  await assert.rejects(fetchDirectory(api,owner),/Could not load/);
  await assert.rejects(fetchDirectory(api,null),/Sign in/);
+});
+
+test('property and signed-lease links target the correct record, not an applicant name',()=>{
+ class Element {
+  constructor(tag){this.tagName=tag;this.children=[];this.events={};this.textContent='';}
+  append(...els){this.children.push(...els)}
+  replaceChildren(...els){this.children=els}
+  addEventListener(name,handler){this.events[name]=handler}
+ }
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new Element(tag)};
+ const flatten=e=>[e,...e.children.flatMap(flatten)];
+ try{
+  const model=buildDirectory({owner,today,drafts:[row('lease-1',{tenant_name:'<img src=x onerror=alert(1)>'})]});
+  let selected, opened;
+  const directory=new Element('div'),property=new Element('div');
+  renderDirectory(directory,model,{propertyLabel:()=> 'Unit A',money:v=>v==null?'':String(v),openLease:l=>opened=l});
+  renderPropertyTenant(property,model,'p1',id=>selected=id);
+  const link=flatten(property).find(e=>e.tagName==='a');
+  assert.match(link.textContent,/Tenant ID: t1/);
+  link.events.click({preventDefault(){}});assert.equal(selected,'t1');
+  const b=flatten(directory).find(e=>e.tagName==='button');
+  b.events.click();assert.equal(opened.leaseId,'lease-1');
+  assert.equal(flatten(directory).find(e=>e.tagName==='h3').textContent,'<img src=x onerror=alert(1)>');
+  assert.equal(flatten(directory).some(e=>e.tagName==='img'),false);
+ }finally{globalThis.document=previous;}
 });
