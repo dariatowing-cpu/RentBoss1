@@ -1,6 +1,6 @@
 // Sandbox-only UI. No Stripe, order, report retrieval, or applicant-PII actions.
-const trialFunction='redtrends-screening';
-const authFunction='red-trends-sandbox-auth';
+const trialFunction='red-trends-premier-trial';
+export const PACKAGE_ID=52;
 const label={new:'Not invited',invited:'Awaiting consent',consented:'Consent recorded',declined:'Declined',simulated:'Sample screening complete'};
 const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
 const button=(title,fn)=>{const b=node('button',title);b.type='button';b.onclick=fn;return b;};
@@ -15,18 +15,18 @@ export async function sandboxRequest(client,role,action,args={}) {
     if(action==='consent'){if(args.confirmed!==true)throw Error('Confirm test consent.');body.confirmed=true;}
   }
   const {data,error}=await client.functions.invoke(trialFunction,{body});
-  if(error||data?.error||data?.mode!=='simulation'||data?.paid_orders_enabled!==false)throw Error('Sandbox request unavailable. No order or payment was sent.');
+  if(error||data?.error||data?.mode!=='simulation'||data?.paid_orders_enabled!==false||data?.package_id!==PACKAGE_ID)throw Error('Sandbox request unavailable. No order or payment was sent.');
   return data;
 }
 export async function checkSandboxAuth(client){
-  const {data,error}=await client.functions.invoke(authFunction,{body:{action:'check_auth'}});
-  if(error||!data||data.mode!=='sandbox'||data.paid_orders_enabled!==false)throw Error('Authentication diagnostic unavailable.');
+  const {data,error}=await client.functions.invoke(trialFunction,{body:{role:'landlord',action:'vendor_status'}});
+  if(error||!data||data.mode!=='simulation'||data.paid_orders_enabled!==false||data.package_id!==PACKAGE_ID)throw Error('Authentication diagnostic unavailable.');
   return data;
 }
 export function describeConnection(data){
   const state=data?.state;
   if(state==='authenticated')return 'Sandbox credential accepted. A vendor-provided sample application is still needed to verify a real lookup.';
-  if(state==='verified')return 'Vendor sandbox sample application verified. No order was created.';
+  if(state==='verified'){const count=Number.isInteger(data.report_count)?data.report_count:0;const done=Number.isInteger(data.completed_count)?data.completed_count:0;return 'Premier #52: the separate fictional vendor order was accepted. Report status: '+(data.application_status||'Unknown')+' — '+done+' of '+count+' reports completed.';}
   if(state==='auth_rejected')return 'RedTrends rejected the sandbox token. Ask RedTrends to confirm the credential and API Order privilege.';
   if(state==='not_configured')return 'Sandbox token or sample application ID has not been configured.';
   if(state==='fixture_unavailable')return 'The configured vendor sample application was not accessible.';
@@ -41,12 +41,12 @@ export function mountScreening(client,root,role,initialRef=''){
   let disposed=false,busy=false,selected=initialRef;
   const top=node('div',undefined,'rt-card'), body=node('div'),status=node('p','', 'rt-message'),diag=node('p','', 'rt-note');
   status.setAttribute('role','status');diag.setAttribute('role','status');
-  top.append(node('h3','Red Trends Technologies — Sandbox'),node('p','Test mode only. No paid checks, payment collection or real applicant data.','rt-test'));
+  top.append(node('h3','Red Trends Technologies — Premier #52 (Sandbox)'),node('p','Premier: credit, TeleCheck, address history, eviction, criminal and BLJ. Fictional test mode; no paid checks or real applicant data.','rt-test'));
   const refresh=button('Refresh test applications',()=>load());
   top.append(refresh);
   if(role==='landlord'){
-    const check=button('Test sandbox connection',async()=>{
-      check.disabled=true;diag.textContent='Checking RedTrends without placing an order…';
+    const check=button('Check Premier test status',async()=>{
+      check.disabled=true;diag.textContent='Reading the separate fictional Premier order status…';
       try{const result=await checkSandboxAuth(client);if(!disposed)diag.textContent=describeConnection(result);}
       catch(e){if(!disposed)diag.textContent=e.message;}
       finally{check.disabled=false;}
@@ -66,7 +66,7 @@ export function mountScreening(client,root,role,initialRef=''){
       if(!r)return;card.replaceChildren(node('strong',label[r.phase]||'Unknown state'));
       const action=(title,name,extra={})=>card.append(button(title,()=>load({action:name,ref:r.application_id,version:r.version,...extra})));
       if(role==='landlord'){
-        action('Verify vendor sample (read-only)','check_connection');
+        action('Read Premier sandbox status','check_connection');
         if(r.phase==='new'){
           const payer=node('select');payer.add(new Option('Landlord pays (simulation only)','landlord'));payer.add(new Option('Tenant pays (simulation only)','tenant'));
           const payerLabel=node('label','Simulated payer');payerLabel.append(payer);card.append(payerLabel,button('Invite test tenant',()=>{
@@ -75,11 +75,11 @@ export function mountScreening(client,root,role,initialRef=''){
         }
         if(r.phase==='simulated')card.append(node('p','Sample only — no consumer report, payment, or rental decision was made.'));
       }else if(r.phase==='invited'){
-        const consent=node('input');consent.type='checkbox';const consentLabel=node('label',' I consent to this fictional sandbox demonstration only.');consentLabel.prepend(consent);
+        const consent=node('input');consent.type='checkbox';const consentLabel=node('label','  I consent to this fictional Premier #52 sandbox demonstration only.');consentLabel.prepend(consent);
         const agree=button('Give test consent',()=>load({action:'consent',ref:r.application_id,version:r.version,confirmed:true}));agree.disabled=true;consent.onchange=()=>{agree.disabled=!consent.checked;};
         card.append(consentLabel,agree);action('Decline','decline');
       }else if(r.phase==='consented')action('Run sample simulation','simulate');
-      else if(r.phase==='simulated')card.append(node('p','Simulation complete. No report was requested and no fee was charged.'));
+      else if(r.phase==='simulated')card.append(node('p','Simulation complete. No report was requested for this applicant and no fee was charged.'));
     };
     select.onchange=draw;wrap.append(select);body.append(wrap,card);draw();
   }
