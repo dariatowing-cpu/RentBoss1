@@ -30,6 +30,15 @@ dialog::backdrop {background:#103b4088}
 #details {overflow-wrap:anywhere;font-size:14px;background:#f5f8fc;padding:1px 14px;border-radius:8px}
 #feedback {color:#b32635}
 .rb-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}.rb-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rb-delete-check{font-weight:bold}.item{padding:12px;margin:8px 0;border:1px solid #dce5eb;border-radius:9px;overflow-wrap:anywhere}
+@media(max-width:700px){
+ #adminTenants table,#adminTenants tbody{display:block;width:100%}
+ #adminTenants thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #adminTenants tr{display:block;border:1px solid #dce5eb;border-radius:9px;padding:10px;margin:12px 0}
+ #adminTenants td{display:block;padding:8px;overflow-wrap:anywhere}
+ #adminTenants td::before{content:attr(data-label);display:block;font-size:12px;color:#526578;font-weight:bold;margin-bottom:3px}
+ #adminTenants td:last-child{border-bottom:0}
+ #adminTenants button{min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -61,6 +70,7 @@ dialog::backdrop {background:#103b4088}
 <p id="account" hidden></p>
 <button type="button" class="danger" id="clearMessages">Delete All Messages</button>
 <button id="refresh">Refresh Dashboard</button>
+<button id="openTenantAccounts" type="button">Tenant Accounts</button>
 </section>
 
 <section class="card" id="adminLandlords">
@@ -77,9 +87,10 @@ dialog::backdrop {background:#103b4088}
 
 <section class="card" id="adminTenants">
 <h2>Tenant Accounts</h2>
-<p id="tenantNote"></p>
+<p id="tenantNote" role="status"></p>
+<label for="tenantFilter">Account status</label> <select id="tenantFilter"><option value="all">All accounts</option><option value="pending">Pending</option><option value="Unassigned">Unassigned</option><option value="approved">Approved</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option><option value="deleted">Access deleted</option></select> <button id="refreshTenants" type="button">Refresh tenant accounts</button>
 <div class="scroll"><table>
-<thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
+<thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
 <section class="card" id="adminCleanup"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
@@ -118,7 +129,7 @@ dialog::backdrop {background:#103b4088}
 
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
-import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=1';
+import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=2';
 const el = id => document.getElementById(id);
 const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  fallbackHeader:el('rbFallbackHeader'),refreshButton:el('refresh'),
@@ -130,6 +141,7 @@ function showAdminSection(id){
  for(const [tab] of PORTAL_NAV.admin.tabs)el(tab).hidden=tab!==id;
  portalNav.setActive(id);
 }
+el('openTenantAccounts').onclick=()=>{location.hash='adminTenants';showAdminSection('adminTenants');};
 window.addEventListener('hashchange',()=>{if(!el('dashboard').hidden)showAdminSection(portalSection('admin',location.hash));});
 window.addEventListener('pagehide',()=>portalNav.hide());
 let supabase;
@@ -273,7 +285,7 @@ async function applyAction(kind,rows,op){
       :' This permanently removes selected logins, applications, messages and other linked records. Landlord properties and protected leases are not deleted. Email-only guest records are retained unless cleared separately.';
     confirmed=messages
       ? prompt('Permanently erase all guest inquiries and applicant messages for everyone? Type DELETE ALL to confirm.')==='DELETE ALL'
-      : await reviewAction(op+' '+rows.length+' '+kind+' account(s)? '+names+(op==='Delete'?warning+' The entire selection must succeed or nothing is deleted.':''),op);
+      : await reviewAction(op+' '+rows.length+' '+kind+' account(s)? '+names+(op==='Delete access'?' This disables tenant portal access permanently but retains the account, applications and signed leases.':op==='Delete'?warning+' The entire selection must succeed or nothing is deleted.':''),op);
     if(!confirmed)return;
     if(!await checkAdmin())throw Error('Administrator access could not be verified.');
     if(messages){
@@ -298,7 +310,7 @@ async function applyAction(kind,rows,op){
           const result=await (op==='Archive'?q.upsert({kind,profile_id:row.id},{onConflict:'kind,profile_id'}):q.delete().eq('kind',kind).eq('profile_id',row.id)).select('profile_id').single();
           if(result.error)throw result.error;
         }else{
-          const decision=({Approve:'approved',Reject:'rejected',Pending:'pending'})[op];
+          const decision=({Approve:'approved',Reject:'rejected',Pending:'pending',Suspend:'suspended',Reactivate:'approved','Delete access':'deleted'})[op];
           if(!decision)throw Error('Unknown approval action.');
           const {error,data}=kind==='tenant'?await supabase.rpc('rb_review_tenant',{target:row.id,decision}):
             await supabase.from('landlords').update({status:decision}).eq('id',row.id).select('status').single();
@@ -352,11 +364,11 @@ async function controls(kind,body){
   function make(op,get){
     const b=document.createElement('button');
     b.type='button';b.textContent=op;
-    b.className=op==='Delete'||op==='Reject'?'danger':'secondary';
+    b.className=op==='Delete'||op==='Delete access'||op==='Reject'?'danger':'secondary';
     b.onclick=()=>applyAction(kind,get(),op);
     return b;
   }
-  for(const op of ['Approve','Pending','Archive','Restore','Reject','Delete']){
+  for(const op of (kind==='tenant'?['Approve','Pending','Suspend','Reactivate','Reject','Archive','Restore','Delete access']:['Approve','Pending','Archive','Restore','Reject','Delete'])){
     const b=make(op,()=>items.filter(i=>i.box.checked).map(i=>i.row));
     if(op==='Delete')b.textContent='Delete Selected Forever';
     if(error && ['Archive','Restore'].includes(op))b.dataset.unavailable='true';
@@ -365,7 +377,7 @@ async function controls(kind,body){
   if(error)bar.append('Archive needs database setup.');
   sync();
   return (tr,row,actions)=>{
-    if(!row.id)return;
+    if(!row.id||(kind==='tenant'&&row.status==='deleted'))return;
     const box=document.createElement('input');box.type='checkbox';
     box.setAttribute('aria-label','Select '+(row.full_name||row.id));
     box.onchange=sync;
@@ -374,7 +386,7 @@ async function controls(kind,body){
     tr.firstChild.prepend(box,saved?' Archived · ':' ');
     const archiveButton=make(saved?'Restore':'Archive',()=>[row]);
     archiveButton.disabled=!!error;
-    const del=make('Delete',()=>[row]);del.textContent='Delete Forever';actions.append(archiveButton,del);
+    if(kind==='tenant'){const del=make('Delete access',()=>[row]);del.disabled=row.status==='deleted';actions.append(archiveButton,del);}else{const del=make('Delete',()=>[row]);del.textContent='Delete Forever';actions.append(archiveButton,del);}
     sync();
   };
 }
@@ -425,7 +437,7 @@ function editButton(kind, row, direct) {
         if (!await checkAdmin()) return;
         const result = direct
           ? await supabase.from(kind+'s').update(changes).eq('id',row.id).select('id').single()
-          : await supabase.rpc('rb_admin_profiles',{kind,target:row.id,changes}).single();
+          : await (kind==='tenant'?supabase.rpc('rb_admin_tenant_accounts',{target:row.id,changes}):supabase.rpc('rb_admin_profiles',{kind,target:row.id,changes})).single();
         if (result.error || result.data?.id !== row.id) throw new Error('Could not save this profile. Check access and try again.');
         dialog.close();
         await refresh();
@@ -445,9 +457,9 @@ dialog.oncancel = event => { if (el('save').disabled) event.preventDefault(); };
 async function profiles(kind) {
   const rows = [];
   for (;;) {
-    const {data,error} = await supabase.rpc('rb_admin_profiles',{kind,page_offset:rows.length});
+    const {data,error} = await (kind==='tenant'?supabase.rpc('rb_admin_tenant_accounts',{page_offset:rows.length}):supabase.rpc('rb_admin_profiles',{kind,page_offset:rows.length}));
     if (error) {
-      if (!['PGRST202','42883'].includes(error.code)) return {error};
+      if (kind==='tenant'||!['PGRST202','42883'].includes(error.code)) return {error};
       // Older databases may only expose a subset of registration fields.
       const columns = ['id','full_name'];
       if (kind === 'landlord') columns.push('status');
@@ -461,40 +473,48 @@ async function profiles(kind) {
       const result = await supabase.from(kind+'s').select(columns.join(',')).order('full_name');
       return {...result,direct:true};
     }
+    if(!Array.isArray(data))return {error:{message:'Invalid directory response'}};
     rows.push(...data);
     if (data.length < 100) break;
   }
-  return {data:rows.sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name)))};
+  return {data:kind==='tenant'?rows:rows.sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name)))};
 }
 
 async function loadTenants() {
   const body = el('tenants');
   body.replaceChildren();
+  el('tenantNote').textContent='Loading registered accounts…';
   const {data,error,direct} = await profiles('tenant');
-  el('tenantNote').textContent = error ? 'Tenant profiles unavailable. Check database setup and permissions.'
+  el('tenantNote').textContent = error ? 'Tenant accounts could not load: '+(error.message||'Check database setup and permissions.')
     : direct ? 'Showing available tenant records only. Registration details require database setup.'
-    : data.length ? '' : 'No registered tenants.';
+    : data.length ? data.length+' account(s) · '+data.filter(r=>r.status==='pending').length+' pending · '+data.filter(r=>r.status==='Unassigned').length+' unassigned (verify identity before approval).' : 'No registered tenants.';
   if(data?.some(row=>!row.status)) el('tenantNote').textContent='Some tenant statuses are unavailable. Approval actions require the installed tenant review RPC.';
+  if(error){el('tenantBulk')?.remove();return false;}
   const addTenant=await controls('tenant',body);
   for (const row of data || []) {
-    if(protectedAdminIds.has(String(row.id)))continue;
+    if(protectedAdminIds.has(String(row.id))||(el('tenantFilter').value!=='all'&&el('tenantFilter').value!==row.status))continue;
     const tr = document.createElement('tr');
     const action = cell('');
-    for (const [decision,label] of Object.entries({approved:'Approve',rejected:'Reject',pending:'Pending'})) {
+    for (const [decision,label] of Object.entries({approved:row.status==='suspended'?'Reactivate':'Approve',rejected:'Reject',pending:'Pending',suspended:'Suspend'})) {
       const button=document.createElement('button');
       button.type='button';button.textContent=label;
       button.className=decision==='rejected'?'danger':decision==='pending'?'secondary':'';
-      button.disabled=row.status===decision;
+      button.disabled=row.status===decision||row.status==='deleted';
       button.onclick=()=>applyAction('tenant',[row],label);
       action.append(button);
     }
     action.append(editButton('tenant',row,direct));
-    tr.append(cell(row.full_name || row.id),cell(row.email || '—'),cell(row.status || 'Setup required'),action);
+    tr.append(cell(row.full_name || 'Name not provided'),cell(row.email || '—'),cell(row.phone || '—'),cell(row.created_at?new Date(row.created_at).toLocaleDateString():'—'),cell(row.status || 'Setup required'),action);
     addTenant(tr,row,action);
+    Array.from(tr.cells).forEach((td,i)=>td.dataset.label=['Name','Email','Phone','Registered','Status','Actions'][i]);
     body.append(tr);
   }
+  if(!body.rows.length&&data.length)el('tenantNote').textContent+=' No accounts match this filter.';
   return !error;
 }
+
+el('tenantFilter').onchange=()=>refresh();
+el('refreshTenants').onclick=()=>refresh();
 
 async function loadLandlords() {
   const tbody = el('landlords');
