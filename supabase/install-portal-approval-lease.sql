@@ -18,7 +18,7 @@ begin
   ) then raise insufficient_privilege; end if;
   select r.* into req from public.rb_requests r
     where r.id=p_request_id and r.owner_id=me for update;
-  if not found or coalesce(req.decision,'') not in ('pending','approved') then
+  if not found or coalesce(req.decision,'') not in ('pending','approved','rejected') then
     raise exception 'This portal application is not available for approval.';
   end if;
   select p.* into prop from public.properties p
@@ -49,7 +49,7 @@ begin
   if found then
     if linked.landlord_id is distinct from me or linked.tenant_id is distinct from req.applicant
        or linked.property_id is distinct from prop.id then raise exception 'Conflicting application link.'; end if;
-    if coalesce(linked.status::text,'') not in ('pending','approved') then raise exception 'Review the existing rental application before approving it.'; end if;
+    if coalesce(linked.status::text,'') not in ('pending','approved','rejected') then raise exception 'Review the existing rental application before approving it.'; end if;
   else
     -- Never infer an identity by name/email or silently reuse a different application.
     if exists(select 1 from public.applications a where a.landlord_id=me
@@ -61,10 +61,10 @@ begin
       exception when invalid_datetime_format or datetime_field_overflow then move_date := null; end;
     end if;
     insert into public.applications
-      (id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone,move_in_date,status)
+      (id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone,move_in_date,applicant_notes,status)
     values
       (req.id,me,req.applicant,prop.id,trim(req.answers->>'full_name'),
-       nullif(trim(req.answers->>'email'),''),nullif(trim(req.answers->>'phone'),''),move_date,'pending')
+       nullif(trim(req.answers->>'email'),''),nullif(trim(req.answers->>'phone'),''),move_date,case when length(req.answers->>'lease_preferences')<=3000 then req.answers->>'lease_preferences' end,'pending')
     returning * into linked;
   end if;
   if linked.status is distinct from 'approved' then

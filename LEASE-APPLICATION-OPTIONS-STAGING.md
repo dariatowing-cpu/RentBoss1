@@ -1,0 +1,13 @@
+# Lease application options and signed-lease revision drafts — staging
+Do not merge to production or enable master signing without completing the existing master release gates.
+
+- Both the public property application and tenant portal application use lease-options.js. The 11 utility responsibilities, additional tenants, rent/deposit proposals, payment methods, booking platforms, pets, smoking, insurance, occupancy, contact preferences and other applicable terms are optional proposals. Landlord-specific disclosures are confirmed by the owner, not by an applicant.
+- The property application stores a bounded preference envelope in applicant_notes; the portal draft stores the same envelope in answers. Install the updated portal approval bridge on an isolated database to transfer new portal applications. Previously created linked applications are not overwritten. Landlord application review separates preferences from free-text notes.
+- New master drafts prefill the options; saved landlord edits take precedence. Link-bound fields remain derived from the verified application/property and account records; financial/start fields are editable in the existing editor. Signature fields and summary totals are not manually editable.
+- Current pinned master PDF is the month-to-month version. Fixed-term and alternate smoking options can be proposed, but signing blocks them until a matching template is reviewed. Additional authenticated adult signers are not supported by the current signing service; signing remains blocked until independent signatures are implemented. The existing master release switch remains disabled.
+- Run supabase/lease-revision-drafts-staging.sql only in a verified isolated staging database. Edit signed lease opens a new private revision draft; it never modifies the original agreement, adds signatures or changes tenant access. It works with lease_drafts records that have a recorded signature. The separate revision review, countersigning, canonical new PDF, delivery and supersession workflow is still pending; a saved revision proposal has no effect on the signed agreement.
+- No production migrations or deployment. No real tenant data committed.
+- Tests: node --test tests/lease-application-options.test.mjs tests/lease-revision-db.test.mjs
+
+## Follow-up: revision signing candidate
+The new revision signing, PDF and dashboard workflow is implemented on this staging branch; see LEASE-REVISION-RELEASE.md for test evidence and remaining hosted release gates. The earlier private-draft-only limitation is superseded by the new migration and Edge Function. Production and actual hosted signing remain disabled.

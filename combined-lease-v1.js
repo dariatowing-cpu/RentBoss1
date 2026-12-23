@@ -146,6 +146,33 @@ async function load() {
   return library;
 }
 
+// Use the same pinned, licensed font in browser previews and canonical server rendering.
+export const LEASE_FONT_SHA='64bb3098d12a880a1522063d2bd5efae8e3a806a96e130aae18627f375921ee7';
+let fontkitPromise;
+async function loadFontkit(){
+  if(!fontkitPromise)fontkitPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js';
+    script.integrity='sha384-2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn';
+    script.crossOrigin='anonymous';
+    script.onload=()=>resolve(window.fontkit);
+    script.onerror=()=>{fontkitPromise=null;reject(Error('Unicode PDF tools could not load. Retry before signing.'));};
+    document.head.append(script);
+  });
+  return fontkitPromise;
+}
+async function masterFont(pdf,runtime){
+  const kit=runtime?.fontkit??await loadFontkit();
+  const fontBytes=runtime?.fontBytes??await (async()=>{
+    const response=await fetch(new URL('./assets/lease-unicode.ttf',import.meta.url));
+    if(!response.ok)throw Error('Unicode lease font unavailable.');
+    return response.arrayBuffer();
+  })();
+  if(await fingerprint(fontBytes)!==LEASE_FONT_SHA)throw Error('Unicode lease font integrity check failed.');
+  pdf.registerFontkit(kit);
+  return pdf.embedFont(fontBytes,{subset:true});
+}
+
 function sum(...amounts) {
   const values=amounts.filter(v=>v!==undefined && v!=='');
   if(!values.length||values.some(v=>!/^\d+(\.\d{1,2})?$/.test(v))) return '';
@@ -174,32 +201,40 @@ export function complete(f) {
 }
 
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
-async function render(packet,body,final) {
+async function render(packet,body,final,record=null,runtime=null) {
   const {fields={},legacy=false}=packet||{};
-  const {PDFDocument,StandardFonts,rgb}=await load();
+  const {PDFDocument,StandardFonts,rgb,PDFName}=runtime?.pdfLib??await load();
   let pdf;
   if(packet){
-  const response=await fetch(legacy?'./ny-lease-legacy.pdf':'./ny-lease.pdf?v=month10');
+  const response=await (runtime?.fetch??fetch)(legacy?'./ny-lease-legacy.pdf':'./ny-lease.pdf?v=month10');
   if(!response.ok)throw Error('Lease template unavailable.');
   const bytes=await response.arrayBuffer();
   if(await fingerprint(bytes)!==packet.template)throw Error('PDF template changed. Retrieve the original version before exporting.');
   pdf=await PDFDocument.load(bytes);
   }else pdf=await PDFDocument.create();
-  const font=await pdf.embedFont(StandardFonts.Helvetica);
+  const master=packet?.master===3;
+  const font=master?await masterFont(pdf,runtime):await pdf.embedFont(StandardFonts.Helvetica);
+  const glyphs=master?new Set(font.getCharacterSet()):null;
+  function checkGlyphs(t){
+    if(glyphs&&[...t].some(ch=>!glyphs.has(ch.codePointAt(0))))throw Error("Lease contains text outside the supported Unicode font. Contact support before signing.");
+  }
   if(packet){
   pdf.getForm().flatten({updateFieldAppearances:false});
   // pdf-lib leaves radio widget references after flattening this form-only page.
-  pdf.getPage(4).node.delete(window.PDFLib.PDFName.of("Annots"));
+  pdf.getPage(4).node.delete(PDFName.of("Annots"));
   }
   const pages=pdf.getPages(),more=[],ink=rgb(.06,.2,.27);
-  const ctx=document.createElement('canvas').getContext('2d');
+  const ctx=runtime?null:document.createElement('canvas').getContext('2d');
   function width(t,size){
+    checkGlyphs(t);
     try{return font.widthOfTextAtSize(t,size);}
-    catch{ctx.font=size+'px Arial';return ctx.measureText(t).width;}
+    catch{if(!ctx)throw Error('Canonical PDF font cannot represent a character; contact support before signing.');ctx.font=size+'px Arial';return ctx.measureText(t).width;}
   }
   async function put(page,t,x,y,size){
+    checkGlyphs(t);
     try{font.encodeText(t);page.drawText(t,{font,size,x,y,color:ink});}
     catch{
+      if(runtime)throw Error('Canonical PDF font cannot represent a character; contact support before signing.');
       const cv=document.createElement('canvas');
       cv.width=Math.ceil(width(t,size)*3)+6;cv.height=size*5;
       const pen=cv.getContext('2d');pen.font=(size*3)+'px Arial';pen.fillStyle='#103340';pen.fillText(t,1,size*3.6);
@@ -226,6 +261,12 @@ async function render(packet,body,final) {
   // Rebuild page one as live form controls over the blank shaded backgrounds.
   if(packet){
   const values=complete(fields), form=pdf.getForm();
+  if(packet.master===3){
+    // Signature rectangles are sourced only from the persisted audit-bearing record.
+    for(const k of [104,105,107,108,110,111,114,115,117,118])delete values[k];
+    if(record?.landlord_signature&&record.landlord_signed_at){values[114]=record.landlord_signature;values[115]=record.landlord_signed_at.slice(0,10);}
+    if(record?.tenant_signature&&record.tenant_signed_at){values[104]=record.tenant_signature;values[105]=record.tenant_signed_at.slice(0,10);}
+  }
   for(let k=1;k<=16;k++){
     const [label,,x,y,r,b]=layout[k];
     const input=form.createTextField(label);
@@ -281,8 +322,8 @@ async function render(packet,body,final) {
     }
     top-=16;
   }
-  form.flatten();
-  pages[0].node.delete(window.PDFLib.PDFName.of("Annots"));
+  form.flatten({updateFieldAppearances:false});
+  pages[0].node.delete(PDFName.of("Annots"));
   }
   function newPage(){
     page=pdf.addPage([612,792]);top=700;
@@ -298,6 +339,11 @@ async function render(packet,body,final) {
     p.drawText(title+'  /  '+(packet?'NY revision '+packet.revision+'  /  ':'')+(i+1)+' of '+pdf.getPageCount(),{font,x:228,y:29,size:8,color:ink});
   }
   pdf.setTitle('RentBoss1 - '+title);
+  if(packet?.master===3&&final){
+    const date=new Date(record.tenant_signed_at);
+    if(!Number.isFinite(date.getTime()))throw Error('Invalid recorded signature time.');
+    pdf.setCreationDate(date);pdf.setModificationDate(date);
+  }
   return new Blob([await pdf.save()],{type:'application/pdf'});
 }
 async function fingerprint(bytes){
@@ -346,7 +392,7 @@ function download(blob,name,target=null,auto=true,canAct=()=>true){
   if(auto)a.click();
   if(!target){a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 }
-export async function buildLeasePDF(row,text){
+export async function buildLeasePDF(row,text,runtime=null){
   const final=row.status==='completed';
   if(final){
     if(![row.landlord_signature,row.landlord_signed_at,row.tenant_signature,row.tenant_signed_at].every(v=>String(v||'').trim()))throw Error('Missing signature or signing date.');
@@ -358,10 +404,14 @@ export async function buildLeasePDF(row,text){
       'Tenant signature: '+row.tenant_signature+' · '+row.tenant_signed_at].join('\n');
   }
   const {packet,body}=parse(text,row.application_id);
-  return render(packet,body,final);
+  return render(packet,body,final,row,runtime);
 }
 export async function exportLease(row,text,target=null,auto=true,canAct=()=>true){
-  const blob=await buildLeasePDF(row,text);
+  let blob;
+  if(row.status==='completed'&&/"master"\s*:\s*3/.test(row.lease_content||'')){
+    const [{db},{canonicalLeasePDF}]=await Promise.all([import('./config.js'),import('./canonical-lease-pdf.js')]);
+    blob=await canonicalLeasePDF(await db(),row.id);
+  }else blob=await buildLeasePDF(row,text);
   if(!canAct()||(target&&!target.isConnected))return;
   download(blob,(row.status==='completed'?'signed-':'review-')+row.id,target,auto,canAct);
 }

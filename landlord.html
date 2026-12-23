@@ -200,8 +200,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Monthly rent ($)<input id="leaseRent" type="number" min=".01" step=".01"></label>
 </div>
 <label>Full lease agreement (editable)<textarea id="leaseContent" rows="13" required placeholder="Select a rental application to generate a standard editable lease."></textarea></label>
+<div id="masterLeaseFields" hidden></div>
 <button type="button" id="attachNY">Attach saved NY PDF &amp; preview combined lease</button>
-<p>Save the shared NY revision first. Attach it here before signing and check both parts for conflicting terms. After editing the PDF, attach it again.</p>
+<p id="masterLeaseInfo" hidden>New York leases automatically include the 18-page master. Review all pages and additional clauses before signing.</p>
+<p id="masterLeaseStatus" role="status"></p>
 <button type="button" class="secondary" id="restoreLeaseStarter">Restore standard lease</button>
 <label>Additional Terms and Conditions<textarea id="leaseTerms" rows="4" placeholder="Optional additional terms"></textarea></label>
 <button type="submit" id="saveLinkedLease">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
@@ -298,6 +300,11 @@ import { watchPortal } from './portal-session.js';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=1';
 import { db } from './config.js';
+import {leaseGmailDetails} from './lease-email.js';
+import {preferenceNotes,preferenceSummary,readPreferences} from './lease-options.js';
+import {mountRevisionDraft} from './lease-revision-draft.js';
+import {isMasterState as isNewYorkMasterState,syncMaster,readPacket,withMaster,masterErrors,mountMasterFields} from './master-lease.js';
+import {leaseReleaseStatus,disabledLeaseRelease} from './lease-release-status.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
@@ -309,6 +316,8 @@ import {mountAccessibility,updateAccessibilityAmenities} from './accessibility-f
 const $ = id => document.getElementById(id);
 const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('rbFallbackHeader'),refreshButton:$('refresh'),onSignOut:()=>$('logout').click()});
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
+let leaseRelease=disabledLeaseRelease();
+const isMasterState=p=>leaseRelease.masterEnabled&&isNewYorkMasterState(p);
 let authorized = false;
 let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
 let amenitiesReady = false;
@@ -1246,7 +1255,32 @@ function refreshApplicationSelect(){
   setSelect('leaseApplication',applications.map(a=>[a.id,(a.applicant_name||a.applicant_email||'Applicant')+' — '+propertyLabel(a.property_id)+' ('+(a.status||'pending')+(a.tenant_id?'':', account not linked')+')']),'Choose a rental application');
   $('leaseApplicationStatus').textContent=describeLeaseApplication(selectedLeaseApplication());updateLinkedSignatureControls();
 }
-let landlordContact="";
+let landlordContact="", masterProfile={}, reviewedMaster=null;
+function refreshMasterEditor(){
+  const a=selectedLeaseApplication(),p=propertyById(a?.property_id),root=$('masterLeaseFields');
+  reviewedMaster=null;
+  if(!a||!p||!isMasterState(p)){root.replaceChildren();root.hidden=true;return;}
+  const text=syncMaster($('leaseContent').value,a,p,masterProfile,value('leaseStart'),value('leaseRent'));
+  $('leaseContent').value=text;
+  const packet=readPacket(text,a.id);
+  mountMasterFields(root,packet,fields=>{
+    if(value('leaseApplication')!==a.id)return;
+    const current=readPacket($('leaseContent').value,a.id);
+    if(!current?.master)return;
+    $('leaseContent').value=syncMaster(withMaster($('leaseContent').value,a.id,fields,current.revision),a,p,masterProfile,value('leaseStart'),value('leaseRent'));
+    $('leaseContent').dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+function validateMasterReview(a,content,terms){
+  if(!isMasterState(propertyById(a.property_id)))return;
+  const packet=readPacket(content,a.id);
+  if(!packet?.master)return; // preserve older explicitly attached revisions
+  const source=syncMaster(content,a,propertyById(a.property_id),masterProfile,value('leaseStart'),value('leaseRent'));
+  if(source!==content)throw Error('Master fields are out of sync. Reopen the editor and review the changes.');
+  const errors=masterErrors(packet);
+  if(errors.length)throw Error('Complete master fields: '+errors.join('; '));
+  if(reviewedMaster?.content!==content||reviewedMaster?.terms!==terms)throw Error('Preview the complete combined PDF after your last edits before signing.');
+}
 function autofillLinkedHeader(text,a,p,start,rent){
   return prefillUnsignedLease(hydrateLinkedLease(text,a,p,start,rent),{
     landlord:landlordName,tenant:a.applicant_name,property:p.address?propertyAddress(p):'',
@@ -1267,7 +1301,7 @@ function hydrateLinkedLease(text,a,p,start,rent){
   });
 }
 function generateLinkedLease(a,p,start=value('leaseStart'),rent=Number(value('leaseRent'))){
-  return hydrateLinkedLease([
+  const body=hydrateLinkedLease([
     'RENTAL AGREEMENT DETAILS','Lease type: Month-to-month',
     'Landlord: '+(landlordName&&landlordName!=='Landlord'?landlordName:'[Complete: landlord legal name]'),
     ...(landlordContact?['Landlord email: '+landlordContact]:[]),
@@ -1277,14 +1311,15 @@ function generateLinkedLease(a,p,start=value('leaseStart'),rent=Number(value('le
     'Property: '+(p?.address?propertyAddress(p):'[Complete: property address]'),
     'Move-in date: '+(start||'[Complete: move-in date]'),
     'Monthly rent: '+(rent>0&&Number.isFinite(rent)?money(rent):'[Complete: monthly rent]'),
-    '', 'LEASE TERMS',standardApplicationLease('monthly')
+    '', 'LEASE TERMS',isMasterState(p)?'The attached 18-page New York master lease and agreed additional clauses form the agreement. Mandatory law controls. Required disclosures, riders and attachments: [Complete: list what applies and provide copies before signing].':standardApplicationLease('monthly')
   ].join('\n'),a,p,start,rent);
+  return isMasterState(p)?syncMaster(body,a,p,masterProfile,start,rent):body;
 }
 function restoreLinkedLease(a){
   const p=propertyById(a?.property_id);
   if(!a||!p)throw new Error('Choose a rental application with an available property.');
   generatedLeaseText=generateLinkedLease(a,p);
-  $('leaseContent').value=generatedLeaseText;
+  $('leaseContent').value=generatedLeaseText;refreshMasterEditor();
   $('linkedSignatureConsent').checked=false;updateLinkedSignatureControls();
 }
 function chooseApplication(a){
@@ -1294,7 +1329,8 @@ function chooseApplication(a){
   $('leaseProperty').value=p?.id||'';
   $('leaseTenant').value=a.applicant_name||'';
   $('leaseStart').value=String(a.move_in_date||'').slice(0,10);
-  $('leaseRent').value=p?.monthly_rent??'';
+  const proposal=isMasterState(p)?readPreferences(a.applicant_notes):{};
+  $('leaseRent').value=/^\d+(\.\d{1,2})?$/.test(proposal[46]||'')&&Number(proposal[46])>0?proposal[46]:p?.monthly_rent??'';
   if(p)setExisting('leaseState',p.state);else $('leaseState').value='';
   $('leaseTenant').readOnly=true;
   $('leaseApplicationStatus').textContent=describeLeaseApplication(a);
@@ -1332,6 +1368,10 @@ $('leaseState').onchange=()=>{
 for(const id of ['leaseStart','leaseRent'])$(id).addEventListener('input',()=>{
   const a=selectedLeaseApplication(),p=propertyById(a?.property_id);
   if(!a||!p)return;
+  if(isMasterState(p)&&readPacket($('leaseContent').value,a.id)?.master){
+    $('leaseContent').value=autofillLinkedHeader($('leaseContent').value,a,p,value('leaseStart'),Number(value('leaseRent')));
+    refreshMasterEditor();return;
+  }
   if($('leaseContent').value===generatedLeaseText){restoreLinkedLease(a);return;}
   if(generatedLeaseText){
     const next=generateLinkedLease(a,p);
@@ -1369,8 +1409,8 @@ updateLeaseChecklist=mountLeaseChecklist($('leaseContent').parentElement,{
   ],active:()=>!!selectedLeaseApplication()
 });
 for(const id of ['leaseStart','leaseRent','leaseContent','leaseTerms','leaseTenant','leaseProperty','leaseState']){
-  $(id).addEventListener('input',()=>{$('linkedSignatureConsent').checked=false;updateLinkedSignatureControls();});
-  $(id).addEventListener('change',()=>{$('linkedSignatureConsent').checked=false;updateLinkedSignatureControls();});
+  $(id).addEventListener('input',()=>{reviewedMaster=null;$('linkedSignatureConsent').checked=false;updateLinkedSignatureControls();});
+  $(id).addEventListener('change',()=>{reviewedMaster=null;$('linkedSignatureConsent').checked=false;updateLinkedSignatureControls();});
 }
 // Never infer account identity from an email or applicant name; use the stored UID.
 const applicationLeaseJobs=new Map();
@@ -1451,7 +1491,7 @@ async function loadApplications(){
 
     box.append(node('p',propertyContext(p,a.property_id)),node('p','Status: '+(a.status||'pending'),'application-status'),node('p',[a.applicant_email,a.applicant_phone].filter(Boolean).join(' · ')));
     const applicationDetails=node('details');applicationDetails.append(node('summary','View full application'));
-    details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
+    details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',preferenceNotes(a.applicant_notes)],['Proposed lease options',preferenceSummary(a.applicant_notes)],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
     const notes=node('textarea');notes.rows=2;notes.value=a.landlord_notes||'';notes.maxLength=10000;
     const notesLabel=node('label','Landlord notes');notesLabel.append(notes);applicationDetails.append(notesLabel);
     const decisions=node('div',undefined,'application-decisions');
@@ -1548,7 +1588,7 @@ async function loadScreening(){
   await deletion.loadEligibility();
 }
 function clearLease(){
-  $('leaseForm').reset();$('linkedSignatureError').textContent='';$('leaseId').value='';$('leaseApplication').value='';
+  $('leaseForm').reset();reviewedMaster=null;$('masterLeaseFields').replaceChildren();$('masterLeaseFields').hidden=true;$('masterLeaseStatus').textContent='';$('linkedSignatureError').textContent='';$('leaseId').value='';$('leaseApplication').value='';
   $('leaseApplication').dataset.previous='';$('leaseTenant').readOnly=false;generatedLeaseText='';
   $('leaseApplicationStatus').textContent=describeLeaseApplication(null);updateLinkedSignatureControls();
 }
@@ -1598,12 +1638,16 @@ function validateLandlordSignature(name,consent,content,terms){
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const signature=validateLandlordSignature(name,consent,content,terms);
+  validateMasterReview(a,content,terms);
   if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,a.id);
   const owner=userId;
   await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
   if(!authorized||userId!==owner||row.status!=='draft'||row.landlord_signed_at||row.tenant_signed_at||row.application_id!==a.id||row.property_id!==a.property_id||row.tenant_id!==a.tenant_id||String(row.lease_content||'')!==content||String(row.custom_terms||'')!==terms)throw Error('The saved agreement changed or is no longer an unsigned linked draft. Reopen it before signing.');
-  await rpc('rb_landlord_sign_first',{p_lease_id:id,p_signature:signature,p_consent:true});
+  if(readPacket(content,a.id)?.master){
+    await (await import('./combined-lease-v1.js?v=lease-unicode1')).buildLeasePDF(row,content+'\n'+terms+'\n'+signature);
+    await rpc('rb_sign_master_lease',{p_lease_id:id,p_role:'landlord',p_signature:signature,p_consent:true,p_content:content,p_terms:terms});
+  }else await rpc('rb_landlord_sign_first',{p_lease_id:id,p_signature:signature,p_consent:true});
   try{
     await rpc('send_rental_lease',{p_lease_id:id});
     return 'Signed and sent to the tenant account.';
@@ -1626,6 +1670,7 @@ $('leaseForm').onsubmit=async e=>{
     if(appId){if(!a)throw Error('Select an application.');a=await verifyLinkedApplication(appId,propId,a.tenant_id);}
     if(sign&&!a)throw Error('Choose an approved, linked rental application.');
     const content=value('leaseContent'),terms=value('leaseTerms'),start=value('leaseStart'),rent=value('leaseRent');
+    if(a&&isMasterState(propertyById(propId))&&!readPacket(content,a.id))throw Error('The New York master PDF is missing. Reopen the lease editor.');
     if(!content)throw Error('Enter the complete lease agreement.');
     if(a&&(!id||sign)&&!start)throw Error('Enter the move-in date.');
     if(a&&(!id||sign)&&!content.includes('Lease type: Short stay (Airbnb-style)')&&(!Number.isFinite(Number(rent))||Number(rent)<=0))throw Error('Enter the monthly rent.');
@@ -1636,6 +1681,7 @@ $('leaseForm').onsubmit=async e=>{
     }
     if(sign){
       validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
+      validateMasterReview(a,content,terms);
       if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will be sent to the tenant account.'))return;
     }
     if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,appId);
@@ -1741,34 +1787,10 @@ function fillLeaseEditor(l){
       $('leaseContent').value=a&&p?autofillLinkedHeader(original||generateLinkedLease(a,p,start,rent),a,p,start,rent):original;
       $('leaseTerms').value=a&&p?hydrateLinkedLease(l.custom_terms||'',a,p,start,rent):l.custom_terms||'';
       if(a&&p&&$('leaseContent').value.startsWith('RENTAL AGREEMENT DETAILS\nLease type: Month-to-month\n'))generatedLeaseText=generateLinkedLease(a,p,start,rent);
-      updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
-}
-function leaseGmailDetails(lease,ny,application){
-  // Never include the full agreement, signatures or access credentials in a URL.
-  const validEmail=value=>/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(value);
-  const email=[lease.tenant_email,application?.property_id===lease.property_id&&application?.tenant_id===lease.tenant_id?application?.applicant_email:null]
-    .map(value=>String(value||'').trim()).find(validEmail);
-  if(!email)return null;
-  const tenant=String(lease.tenant_name||'').trim()||'Tenant';
-  const property=lease.property_address||propertyLabel(lease.property_id);
-  const available=!ny&&['sent','signed','completed'].includes(lease.status);
-  const login=new URL('https://rentboss1.com/login.html');
-  login.searchParams.set('role','tenant');
-  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if(available&&uuid.test(lease.id))login.searchParams.set('lease',lease.id);
-  else if(ny||available)login.searchParams.set('view','leases');
-  const subject=(lease.status==='draft'?'Draft rental lease':'Rental lease')+' — '+property;
-  const message=available
-    ? (lease.status==='sent'?'Please sign in to review your lease and sign electronically when ready.':'Please sign in to review the latest status of your lease.')+'\n\n'+login.href
-    : ny?'Please review the attached copy of your agreement. You can also sign in to see agreements available in your tenant account.\n\n'+login.href
-    : lease.status==='draft'?'Please review the attached draft rental lease. This is for review only and is not an invitation to sign.':'Please review the attached copy of your rental lease. A signing invitation will be provided through RentBoss1 when the agreement is issued.';
-  const body='Hello '+tenant+',\n\nProperty: '+property+'\n\n'+message+'\n\nThank you.';
-  const url=new URL('https://mail.google.com/mail/');
-  url.search=new URLSearchParams({view:'cm',fs:'1',to:email,su:subject,body}).toString();
-  return {url:url.href,attach:!available,email};
+      refreshMasterEditor();updateLinkedSignatureControls();showDashboardTab('leaseSection',false);$('leaseForm').scrollIntoView({behavior:'smooth'});
 }
 function appendLeaseGmail(box,lease,ny,application){
-  const details=leaseGmailDetails(lease,ny,application);
+  const details=leaseGmailDetails(lease,ny,application,propertyLabel);
   if(!details){
     const disabled=node('button','Email Lease via Gmail');disabled.type='button';disabled.disabled=true;
     box.append(disabled,node('p','Tenant email is missing or invalid. Update the linked application before emailing.','muted'));
@@ -1825,7 +1847,7 @@ function renderLease(root,l,ny,selection=null){
     if(!sameLink)box.append(action('Edit draft',()=>fillLeaseEditor(l)));
     if(complete)paper.open=true;
     mountDraftSignature(box,{
-      landlordName,ready:!!complete,reason,
+      landlordName,ready:!!complete&&!content.includes('\"master\":3'),reason:content.includes('\"master\":3')?'Open the lease editor and preview the complete combined PDF before signing.':reason,
       openEditor:async()=>{
         if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&value('leaseId')!==l.id&&
           !confirm('Open this lease and replace the current unsaved editor?'))return;
@@ -1859,6 +1881,15 @@ function renderLease(root,l,ny,selection=null){
   if(l.status==='sent')box.append(node('p','Waiting for tenant signature.','notice'));
   if(l.status==='signed'&&!l.landlord_signed_at){paper.open=true;signatureForm(box,l,false);}
   if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
+  if(leaseRelease.revisionAvailable&&(l.landlord_signed_at||l.tenant_signed_at||l.landlord_signature||l.tenant_signature)){
+    const revision=document.createElement('details');revision.append(node('summary','Edit signed lease — new revision draft'));
+    revision.addEventListener('toggle',async()=>{
+      if(!revision.open||revision.dataset.loaded)return;
+      revision.dataset.loaded='1';
+      try{await mountRevisionDraft(revision,l,supabase,()=>authorized&&userId===l.landlord_id,()=>leaseRelease.revisionEnabled);}catch(err){revision.dataset.loaded='';revision.append(node('p',err.message||'Revision draft unavailable.','error'));}
+    });
+    box.append(revision);
+  }
   root.append(box);return box;
 }
 async function loadLeases(){
@@ -2064,7 +2095,19 @@ $('attachNY').onclick=async function(){
   this.disabled=true;
   try{
     const id=value('leaseApplication');
-    await (await import('./combined-lease-v1.js?v=lease-export2')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
+    const content=value('leaseContent'),terms=value('leaseTerms'),packet=readPacket(content,id);
+    const mod=await import('./combined-lease-v1.js?v=lease-export2');
+    if(packet?.master){
+      const target=$('masterLeaseStatus');
+      target.replaceChildren();
+      const blob=await mod.buildLeasePDF({id:'preview',application_id:id,status:'draft'},content+'\n\n'+terms);
+      if(content!==value('leaseContent')||terms!==value('leaseTerms')||id!==value('leaseApplication'))throw Error('Lease changed during preview. Try again.');
+      const url=URL.createObjectURL(blob),link=node('a','Open complete combined PDF');link.href=url;link.target='_blank';link.rel='noopener';link.download='RentBoss1-review.pdf';
+      link.onclick=()=>{if(content===value('leaseContent')&&terms===value('leaseTerms'))reviewedMaster={content,terms};else reviewedMaster=null;};
+      target.append(link);setTimeout(()=>URL.revokeObjectURL(url),600000);
+      return;
+    }
+    await mod.attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
   }catch(e){notify(e.message||'Unable to attach PDF.');}finally{this.disabled=false;}
 };
 async function openPortalApplicationLease(requestId){
@@ -2142,7 +2185,7 @@ function lock(message){
   $('rbMembership').removeAttribute('href');
   authorized=false;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
-  landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
+  landlordContact="";masterProfile={};reviewedMaster=null;leaseRelease=disabledLeaseRelease();landlordNoticeContact='';landlordNoticeValues={};
   for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
@@ -2229,14 +2272,19 @@ async function initialize(){
     if(!verified?.user){redirectToLandlordLogin();return;}
     if(!bindLandlord(verified.user.id))return;
     userId=verified.user.id;
-    const profile=await result(supabase.from('landlords').select('full_name,status').eq('id',userId).maybeSingle());
+    const profile=await result(supabase.from('landlords').select('full_name,status,email,phone,address,company_name').eq('id',userId).maybeSingle());
     if(check!==authCheckVersion)return;
     if(!profile||profile.status!=='approved'){lock('Your landlord account must be approved first.');return;}
     landlordName=profile.full_name?.trim()||'Landlord';
-    landlordContact=verified.user.email||'';
+    landlordContact=profile.email||verified.user.email||'';
     const meta=verified.user.user_metadata||{};
-    landlordNoticeContact=leaseNoticeContact({email:landlordContact,phone:meta.phone,address:meta.address});
-    landlordNoticeValues={'landlord mailing address':meta.address,'landlord email or phone':landlordContact||meta.phone};
+    leaseRelease=await leaseReleaseStatus(supabase);
+    if(check!==authCheckVersion||userId!==verified.user.id)return;
+    $('masterLeaseInfo').hidden=!leaseRelease.masterEnabled;
+    $('attachNY').textContent=leaseRelease.masterEnabled?'Preview complete combined lease PDF':'Attach saved NY PDF & preview combined lease';
+    masterProfile={...profile,email:landlordContact,phone:profile.phone||meta.phone,address:profile.address||meta.address,company_name:profile.company_name||meta.company_name};
+    landlordNoticeContact=leaseNoticeContact({email:landlordContact,phone:masterProfile.phone,address:masterProfile.address});
+    landlordNoticeValues={'landlord mailing address':masterProfile.address,'landlord email or phone':landlordContact||masterProfile.phone};
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
     portalNav.show({name:accountName(verified.user,profile)});
     if (!$('screeningSection').hidden) void openScreening(supabase);

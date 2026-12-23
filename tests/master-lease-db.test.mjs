@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {PGlite} from '@electric-sql/pglite';
+import * as pdfLib from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import {syncMaster,readPacket,withMaster} from '../master-lease.js';
+import {buildLeasePDF} from '../combined-lease-v1.js';
+const file=p=>readFile(new URL(p,import.meta.url),'utf8');
+const owner='11111111-1111-4111-8111-111111111111', tenant='22222222-2222-4222-8222-222222222222', stranger='33333333-3333-4333-8333-333333333333', property='44444444-4444-4444-8444-444444444444', application='55555555-5555-4555-8555-555555555555', lease='66666666-6666-4666-8666-666666666666';
+test('isolated PostgreSQL master lease lifecycle, audited signatures and canonical PDF',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(await file('./fixtures/lease-schema.sql'));
+ await db.exec(await file('./fixtures/verified-lease-functions.sql'));
+ await db.exec(`create trigger rentboss_protect_signed_lease before delete or update on public.lease_drafts for each row execute function private.protect_signed_lease(); create trigger rentboss_record_lease_signature after update on public.lease_drafts for each row execute function private.record_lease_signature();`);
+ await db.exec(await file('../supabase/master-lease-staging.sql'));
+ await db.exec(await file('../supabase/master-lease-pdf-staging.sql'));
+ await db.query('insert into landlords values($1,$2,$3)',[owner,'José Łukasz','approved']);
+ await db.query('insert into properties values($1,$2,$3,$4,$5,$6)',[property,owner,'100 Example Ave','Example City','NY','2']);
+ await db.query('insert into applications values($1,$2,$3,$4,$5,$6,$7)',[application,owner,tenant,property,'María Željko','tenant@example.test','approved']);
+ const a={id:application,property_id:property,landlord_id:owner,applicant_name:'María Željko',applicant_email:'tenant@example.test'},p={id:property,landlord_id:owner,address:'100 Example Ave',city:'Example City',state:'NY',unit_number:'2',security_deposit:1000},l={full_name:'José Łukasz',address:'101 Example Ave'};
+ let content=syncMaster('Editable agreed terms',a,p,l,'2027-01-01','1200');
+ content=withMaster(content,application,{...readPacket(content,application).fields,88:'Example additional clause – Ελληνικά, Кириллица',92:true,95:true});
+ const terms='Additional terms for local testing';
+ const as=async uid=>{await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]); await db.exec('set role authenticated');};
+ const sign=(role,name,consent=true,c=content)=>db.query('select public.rb_sign_master_lease($1,$2,$3,$4,$5,$6)',[lease,role,name,consent,c,terms]);
+ await as(owner);
+ await db.query('insert into lease_drafts(id,landlord_id,tenant_id,property_id,application_id,tenant_name,tenant_email,lease_content,custom_terms,lease_start,monthly_rent) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[lease,owner,tenant,property,application,a.applicant_name,a.applicant_email,content,terms,'2027-01-01',1200]);
+ await assert.rejects(sign('landlord','José Łukasz'),/disabled pending/);
+ await db.exec('reset role; update private.rb_master_release set enabled=true'); // only local fixture
+ await as(tenant);await assert.rejects(sign('tenant','María Željko'),/Landlord must sign/);
+ await as(stranger);await assert.rejects(sign('landlord','José Łukasz'),/unavailable/);
+ await as(owner);await assert.rejects(sign('landlord','José Łukasz',false),/permission denied|insufficient_privilege/);
+ await assert.rejects(sign('landlord','Wrong Name'),/recorded legal name/);
+ await assert.rejects(sign('landlord','José Łukasz',true,content+' changed'),/changed or unavailable/);
+ await assert.rejects(db.query("update lease_drafts set lease_content='legacy bypass' where id=$1",[lease]),/cannot be removed/);
+ await assert.rejects(db.query("select public.rb_landlord_sign_first($1,$2,true)",[lease,'José Łukasz']),/reviewed master/);
+ const bad=withMaster(content,application,{...readPacket(content,application).fields,56:'1500'});
+ await db.query('update lease_drafts set lease_content=$1 where id=$2',[bad,lease]);
+ await assert.rejects(sign('landlord','José Łukasz',true,bad),/security deposit/);
+ await db.query('update lease_drafts set lease_content=$1 where id=$2',[content,lease]);
+ await assert.rejects(db.query("update lease_drafts set landlord_signature='Forged',landlord_signed_at=now() where id=$1",[lease]),/reviewed master/);
+ await sign('landlord','José Łukasz');
+ await db.query('select public.send_rental_lease($1)',[lease]);
+ await as(tenant);assert.equal((await db.query('select status from lease_drafts where id=$1',[lease])).rows[0].status,'sent');
+ await assert.rejects(sign('tenant','María Željko',false),/permission denied|insufficient_privilege/);
+ await sign('tenant','María Željko');
+ await assert.rejects(sign('tenant','María Željko'),/Landlord must sign/);
+ const row=(await db.query('select * from lease_drafts where id=$1',[lease])).rows[0];assert.equal(row.status,'completed');
+ const audit=(await db.query('select signer_role,signer_id,signature from lease_signature_audit where lease_id=$1 order by signed_at,signer_role',[lease])).rows;
+ assert.deepEqual(audit.map(r=>r.signer_role),['landlord','tenant']);
+ assert.equal(audit[0].signer_id,owner);assert.equal(audit[1].signer_id,tenant);
+ await as(owner);await assert.rejects(db.query("update lease_drafts set custom_terms='changed' where id=$1",[lease]),/Signed lease cannot be modified/);
+ await assert.rejects(db.query('delete from lease_drafts where id=$1',[lease]),/Lease cannot be deleted/);
+ const template=await readFile(new URL('../ny-lease.pdf',import.meta.url));
+ const fontBytes=await readFile(new URL('../assets/lease-unicode.ttf',import.meta.url));
+ const runtime={pdfLib,fontkit,fontBytes,fetch:async()=>new Response(template)};
+ const record={...row,landlord_signed_at:new Date(row.landlord_signed_at).toISOString(),tenant_signed_at:new Date(row.tenant_signed_at).toISOString()};
+ const bytes=Buffer.from(await (await buildLeasePDF(record,'',runtime)).arrayBuffer());
+ const extracted=spawnSync('pdftotext',['-layout','-','-'],{input:bytes,encoding:'utf8'});
+ if(!extracted.error){assert.equal(extracted.status,0,extracted.stderr); for(const expected of ['José Łukasz','María Željko','Ελληνικά','Кириллица'])assert(extracted.stdout.includes(expected),'Missing extracted Unicode: '+expected);}
+ await assert.rejects(buildLeasePDF({...record,custom_terms:'Unsupported emoji: 😀'},'',runtime),/outside the supported Unicode font/);
+ const pdf=await pdfLib.PDFDocument.load(bytes);assert(pdf.getPageCount()>=19);assert.equal(pdf.getForm().getFields().length,0);
+ await assert.rejects(db.query('select public.rb_store_master_pdf($1,$2)',[lease,bytes.toString('base64')]),/permission denied|insufficient_privilege/);
+ await db.exec('reset role; set role service_role');
+ const digest=(await db.query('select public.rb_store_master_pdf($1,$2) as digest',[lease,bytes.toString('base64')])).rows[0].digest;
+ const again=(await db.query('select public.rb_store_master_pdf($1,$2) as digest',[lease,Buffer.from('%PDF-altered').toString('base64')])).rows[0].digest;
+ assert.equal(again,digest);
+ for(const who of [owner,tenant]){await as(who);const data=(await db.query('select public.rb_read_master_pdf($1) as file',[lease])).rows[0].file;assert.equal(data.sha256,digest);assert.deepEqual(Buffer.from(data.pdf,'base64'),bytes);}
+ await as(stranger);await assert.rejects(db.query('select public.rb_read_master_pdf($1)',[lease]),/permission denied|insufficient_privilege/);
+ await db.exec('reset role');const consents=(await db.query('select signer_role,consent_version,agreement_sha256 from private.rb_master_consent where lease_id=$1',[lease])).rows;assert.equal(consents.length,2);assert.equal(consents[0].agreement_sha256,consents[1].agreement_sha256);await assert.rejects(db.query('delete from private.rb_master_pdf where lease_id=$1',[lease]),/immutable/);
+ }finally{await db.close();}
+});
