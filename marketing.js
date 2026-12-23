@@ -1,4 +1,4 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=4';
+import {mountMarketAssistant} from './marketing-assistant.js?v=5';
 // Marketing destinations are a directory, not authenticated feed integrations.
 // Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
@@ -125,6 +125,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
    row.append(label,E('p',address(p)),E('p',money(p.monthly_rent)+' / month'),E('p',p.status==='available'?'Published on RentBoss1':p.status==='archived'?'Not marketed — archived on RentBoss1':'Unavailable for marketing: '+(p.status||'not set')));
    if(!listingReady(p))row.append(E('small','Before starting marketing, add a complete address, description, positive rent and at least one photo.','muted'));
    if(p.status==='available'){
+    if(listingReady(p))row.append(B('Advertise across sites',()=>{if(alive()&&!busy)assistant.advertise(p.id);}));
     row.append(link('View public listing',publicURL(p)),B('Copy public link',async()=>{if(alive())try{await copy(publicURL(p));status.textContent='Listing link copied.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'),B('Copy listing for external websites',async()=>{if(alive())try{await copy(listingText(p,publicURL,address,money));status.textContent='Listing text copied. Review and post it on the external website yourself.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'));
     if(listingReady(p)){
      try{
