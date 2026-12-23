@@ -1,4 +1,5 @@
 import {mountLeaseOptions,packPreferences,readPreferences} from './lease-options.js';
+import {mountAccessibility} from './accessibility-features.js';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
@@ -113,6 +114,29 @@ export async function tenantRequests(db) {
   for(const key of ['email','phone','full_name']) form.elements[key].value=values[key]??(key==='email'?user.email:user.user_metadata?.[key])??'';
   form.elements.code.value=new URLSearchParams(location.search).get('property')||draft?.property_code||'';
   renderFields(byId('answers'),{...values,...draft?.personal});
+  const accessibilityRoot=node('div');
+  byId('answers').append(accessibilityRoot);
+  const checklist=mountAccessibility(accessibilityRoot,{initial:draft?.personal,privateDraft:true});
+  const lookupButton=node('button','Check listed accessibility features');
+  lookupButton.type='button';lookupButton.className='secondary';
+  const lookupStatus=node('p');lookupStatus.setAttribute('role','status');
+  accessibilityRoot.append(lookupButton,lookupStatus);
+  form.elements.code.oninput=()=>{checklist.setOffered(null);lookupStatus.textContent='';};
+  lookupButton.onclick=async()=>{
+    const code=form.elements.code.value.trim();
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)){
+      lookupStatus.textContent='Enter the full property code to check the public listing.';return;
+    }
+    lookupButton.disabled=true;lookupStatus.textContent='Checking listing…';
+    try{
+      const {data,error}=await db.from('rentboss_public_listings').select('rb_amenities').eq('id',code).maybeSingle();
+      if(form.elements.code.value.trim()!==code)return;
+      if(error||!data)throw Error('Accessibility features are not available from this listing. Confirm details with the landlord.');
+      checklist.setOffered(data.rb_amenities||{});lookupStatus.textContent='Listing details shown below each feature.';
+    }catch(e){
+      if(form.elements.code.value.trim()===code){checklist.setOffered(null);lookupStatus.textContent=e.message;}
+    }finally{lookupButton.disabled=false;}
+  };
   form.onsubmit=async e=>{
     e.preventDefault();
     const submit=e.submitter, note=byId('formStatus');

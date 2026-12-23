@@ -1,0 +1,12 @@
+.rb-accessibility { min-width: 0; margin: 16px 0; padding: 14px; border: 1px solid #bdcfcb; border-radius: 10px; }
+.rb-accessibility > legend { font-weight: bold; padding: 0 6px; color: #075d55; }
+.rb-accessibility > p { margin: 0 0 12px; font-size: .92rem; }
+.rb-accessibility-group { border: 0; padding: 6px 0; margin: 0; min-width: 0; }
+.rb-accessibility-group + .rb-accessibility-group { border-top: 1px solid #dce5eb; margin-top: 8px; padding-top: 10px; }
+.rb-accessibility-group > legend { font-weight: bold; padding: 0; }
+.rb-accessibility .rb-accessibility-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; padding: 8px 0; font-weight: normal; cursor: pointer; }
+.rb-accessibility .rb-accessibility-choice input[type=checkbox] { display: inline-block; width: 22px; height: 22px; min-width: 22px; padding: 0; margin: 0; flex: 0 0 auto; accent-color: #08796b; }
+.rb-accessibility-choice input:focus-visible { outline: 2px solid #075d55; outline-offset: 3px; }
+.rb-accessibility-choice span { min-width: 0; overflow-wrap: anywhere; }
+.rb-accessibility-availability { display: block; color: #526578; margin-top: 3px; }
+.rb-accessibility-availability:empty { display: none; }
