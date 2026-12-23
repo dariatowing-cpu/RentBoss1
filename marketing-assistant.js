@@ -40,7 +40,7 @@ function details(p,address,money){
  return [p.property_name,address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',amenities.length?'Amenities: '+amenities.join(', '):'',p.description||''].filter(Boolean).join('\n');
 }
 export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,referenceSites=[]}){
- let mode='free',propertyId='',closed=false;const marks=new Set(),destinations=new Set();
+ let mode='free',propertyId='',closed=false;const marks=new Set(),destinations=new Set(),submissionPlans=new Map();
  const controls=el('div');controls.className='rb-actions';
  const heading=el('h3','Marketing Assistant');
  const panel=el('div'),status=el('p');status.setAttribute('role','status');
@@ -68,12 +68,13 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   const p=current();
   if(!p){panel.append(el('p','Choose a complete, currently available RentBoss1 property first.'));return;}
   if(mode==='airbnb'){airbnb(p);return;}
-  const draft=details(p,address,money);
+  const draft=details(p,address,money)+'\n\nProperty details and application: '+publicURL(p);
   panel.append(button('Copy full property draft',()=>copyText(draft)),external('View property and photos',publicURL(p)));
   const scopeMode=mode,scopeProperty=propertyId;
   const stillCurrent=()=>alive()&&current()&&mode===scopeMode&&propertyId===scopeProperty;
   const sites=scopeMode==='free'?freeSites:scopeMode==='paid'?paidSites:referenceSites;
   const scopeKey=id=>JSON.stringify([scopeProperty,scopeMode,id]);
+  const planKey=JSON.stringify([scopeProperty,scopeMode]);
   const selectionBar=el('div');selectionBar.className='rb-actions';
   const checkAll=el('input');checkAll.type='checkbox';checkAll.dataset.websiteCheckAll='true';checkAll.setAttribute('aria-label','Check All Advertising Websites');
   const allLabel=el('label','Check All Advertising Websites');allLabel.className='rb-check';allLabel.prepend(checkAll);
@@ -90,22 +91,38 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
    count.textContent=total+' of '+entries.length+' websites selected';
    prepare.disabled=!total;
    clear.disabled=!total;
-   queue.replaceChildren();
+   renderPlan();
   }
-  const prepare=button('Prepare Selected Websites',()=>{
+  function renderPlan(){
+   const plan=submissionPlans.get(planKey);
+   if(!plan){queue.replaceChildren();return;}
+   const chosen=entries.filter(e=>plan.has(e.id)&&destinations.has(scopeKey(e.id)));
+   if(!chosen.length){queue.replaceChildren();return;}
+   const list=el('ul');
+   const heading=el('h4','Selected websites — posting checklist');
+   for(const e of chosen){
+    const li=el('li');
+    const message=marks.has(scopeKey(e.id))?'Landlord confirmed publication — not independently verified':e.id==='dwellsy'||e.name==='Dwellsy.com'?'Partner connection required — not submitted':e.id==='nextdoor'||e.name==='Nextdoor'?'Official share ready — review and publish on Nextdoor':'Manual posting required — not submitted';
+    li.append(makeOpen(e),el('p',message));list.append(li);
+   }
+   const pending=chosen.filter(e=>!marks.has(scopeKey(e.id)));
+   const next=pending[0];
+   queue.replaceChildren(heading,el('p',chosen.length+' selected destinations. Automatic publishing is not connected. Use each provider’s own posting form, and confirm publication only after it succeeds.'),list);
+   if(next){queue.append(el('p','Next destination: '+next.name),makeOpen(next));}
+   queue.append(button('Copy property draft again',()=>{if(stillCurrent())copyText(draft);}));
+  }
+  const prepare=button('Submit Selected Websites',()=>{
    if(!stillCurrent())return;
    const chosen=entries.filter(e=>destinations.has(scopeKey(e.id)));
    if(!chosen.length)return;
-   const heading=el('h4','Selected websites — posting checklist');
-   const list=el('ul');
-   for(const e of chosen){const li=el('li');li.append(makeOpen(e));list.append(li);}
-   queue.replaceChildren(heading,el('p','Open each selected website, paste the draft and review the provider requirements. No ads or fees are submitted automatically.'),list);
+   submissionPlans.set(planKey,new Set(chosen.map(e=>e.id)));
+   renderPlan();
    copyText(draft);
   });
-  const clear=button('Uncheck All Websites',()=>{if(!stillCurrent())return;for(const e of entries)destinations.delete(scopeKey(e.id));syncSites();});
+  const clear=button('Uncheck All Websites',()=>{if(!stillCurrent())return;for(const e of entries)destinations.delete(scopeKey(e.id));submissionPlans.delete(planKey);syncSites();});
   checkAll.addEventListener('change',()=>{if(!stillCurrent())return;for(const e of entries){if(checkAll.checked)destinations.add(scopeKey(e.id));else destinations.delete(scopeKey(e.id));}syncSites();});
   selectionBar.append(allLabel,count,prepare,clear);
-  panel.append(selectionBar,queue,group);
+  panel.append(el('p','Submit Selected Websites prepares your property and starts a guided posting checklist. It does not transmit advertisements to websites without an approved publishing integration.'),selectionBar,queue,group);
   function makeOpen(e){
    const text=e.name+(scopeMode==='paid'?' — review pricing':scopeMode==='all'?' — check eligibility and fees':e.id==='dwellsy'?' — request feed access':' — open posting route');
    const a=external(text,e.destination);
@@ -128,7 +145,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
    const open=makeOpen(entry);
    open.textContent=scopeMode==='paid'?'Review provider pricing / checkout':scopeMode==='all'?'Check eligibility / posting route':'Open free posting route';
    const mark=el('input');mark.type='checkbox';mark.checked=marks.has(markKey);mark.dataset.publicationConfirmation='true';const label=el('label','I confirmed this ad is published (this session only)');label.prepend(mark);
-   mark.addEventListener('change',()=>{if(!stillCurrent())return;if(mark.checked)marks.add(markKey);else marks.delete(markKey);});
+   mark.addEventListener('change',()=>{if(!stillCurrent())return;if(mark.checked)marks.add(markKey);else marks.delete(markKey);renderPlan();});
    card.append(button('Copy draft',()=>{if(stillCurrent())copyText(draft);}),open,label);group.append(card);
   }
   syncSites();
@@ -173,5 +190,5 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   update();
  }
  render();
- return {refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();root.replaceChildren();}};
+ return {refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();submissionPlans.clear();root.replaceChildren();}};
 }
