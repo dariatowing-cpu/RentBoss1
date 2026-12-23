@@ -437,8 +437,16 @@ function editButton(kind, row, direct) {
         if (!await checkAdmin()) return;
         const result = direct
           ? await supabase.from(kind+'s').update(changes).eq('id',row.id).select('id').single()
-          : await (kind==='tenant'?supabase.rpc('rb_admin_tenant_accounts',{target:row.id,changes}):supabase.rpc('rb_admin_profiles',{kind,target:row.id,changes})).single();
-        if (result.error || result.data?.id !== row.id) throw new Error('Could not save this profile. Check access and try again.');
+          : kind === 'tenant'
+            ? await supabase.rpc('rb_admin_tenant_accounts',{target:row.id,changes})
+            : await supabase.rpc('rb_admin_profiles',{kind,target:row.id,changes});
+        if (result.error?.code === '42501') throw new Error('Administrator access is required to edit this profile.');
+        if (result.error) throw new Error('Could not save this profile. Please try again.');
+        // Both directory functions return SETOF jsonb, just like the list requests.
+        const rows = Array.isArray(result.data) ? result.data : [result.data];
+        if (rows.length !== 1 || rows[0]?.id !== row.id) {
+          throw new Error('Could not confirm the save. Refresh the account list before trying again.');
+        }
         dialog.close();
         await refresh();
         message('Profile saved.');
