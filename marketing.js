@@ -1,4 +1,4 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=1';
+import {mountMarketAssistant} from './marketing-assistant.js?v=2';
 // Marketing destinations are a directory, not authenticated feed integrations.
 // Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
@@ -35,7 +35,8 @@ export const optionalMarketingSites=Object.freeze([
  ['HotPads','https://hotpads.com/','Zillow network; publication subject to network rules'],
  ['Trulia','https://www.trulia.com/','Zillow network; publication subject to network rules'],
  ['Facebook Marketplace','https://www.facebook.com/marketplace/','Manual housing listing; third-party rental feeds are not supported'],
- ['Nextdoor','https://nextdoor.com/','Official ShareKit for business posts; sign in and review before posting']
+ ['Nextdoor','https://nextdoor.com/','Official ShareKit for business posts; sign in and review before posting'],
+ ['PadMapper','https://www.padmapper.com/','Zumper network; check eligibility and avoid duplicate ads']
 ]);
 const E=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const B=(label,fn,cls)=>{const b=E('button',label,cls);b.type='button';b.onclick=fn;return b;};
@@ -75,7 +76,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  const summary=E('div',null,'grid'),toolbar=E('div',null,'rb-actions'),list=E('div'),status=E('p');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const checkAll=E('input');checkAll.type='checkbox';
- const allLabel=E('label',null,'rb-check');allLabel.append(checkAll,E('span','Check All'));
+ const allLabel=E('label',null,'rb-check');allLabel.append(checkAll,E('span','Check All Properties'));
  const start=B('Market Selected',()=>apply('available'));
  const stop=B('Stop Marketing Selected',()=>apply('archived'),'secondary');
  const clear=B('Clear Selection',()=>{selected.clear();render();},'secondary');
@@ -93,8 +94,9 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  addSites('Additional independent listing options',optionalMarketingSites);
  directory.append(link('Nextdoor Publishing API application','https://developer.nextdoor.com/reference/applying-for-access'),E('p','Nextdoor: use a Business Page for promotional posts. API-based publishing requires approval and account authorization. Facebook Marketplace: post and remove your own listings manually.','muted'));
  directory.append(link('Source: TurboTenant advertising partner list','https://support.turbotenant.com/en/articles/4004016-where-does-turbotenant-advertise-my-rental-listing'));
- root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: automatic posting and removal require authorized partner integrations. Until connected, use the links below and remove any separately posted ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
- const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL});
+ root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: choose a property in Marketing Assistant, then use Check All Advertising Websites or select individual sites. Automatic posting and removal require authorized partner integrations; until connected, use the guided posting checklist and remove external ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
+ const referenceSites=[...marketingPartners,...optionalMarketingSites].map(([name,url,note])=>[name,name,url,note||'Check eligibility, fees and listing access.']);
+ const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,referenceSites});
  function rows(){return (getProperties()||[]).filter(p=>p?.id);}
  function eligible(p){return ['available','archived'].includes(p.status);}
  function sync(){
