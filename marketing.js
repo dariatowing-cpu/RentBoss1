@@ -1,6 +1,5 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=5';
+import {mountMarketAssistant} from './marketing-assistant.js?v=6';
 // Marketing destinations are a directory, not authenticated feed integrations.
-// Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
  ['After55.com','https://www.after55.com/','Senior housing eligibility'],
  ['Apartamentos.com','https://www.apartamentos.com/','Spanish-language listings'],
@@ -31,7 +30,7 @@ export const marketingPartners=Object.freeze([
  ['SpareRoom.com','https://www.spareroom.com/','Rooms, studios and one-bedroom properties; check eligibility']
 ]);
 export const optionalMarketingSites=Object.freeze([
- ['Zillow','https://www.zillow.com/rental-manager/','Direct listing option; not a direct TurboTenant DIY feed partner'],
+ ['Zillow','https://www.zillow.com/rental-manager/','Zillow Rental Manager'],
  ['HotPads','https://hotpads.com/','Zillow network; publication subject to network rules'],
  ['Trulia','https://www.trulia.com/','Zillow network; publication subject to network rules'],
  ['Facebook Marketplace','https://www.facebook.com/marketplace/','Manual housing listing; third-party rental feeds are not supported'],
@@ -83,17 +82,16 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  toolbar.append(allLabel,start,stop,clear);
  const assistantRoot=E('section',null,'item');
  const directory=E('section',null,'item');
- directory.append(E('h3','Rental advertising websites'),E('p','All destinations listed in TurboTenant’s self-managed rental advertising directory. These are reference links, not connected RentBoss1 syndication feeds. Open a site to check its listing requirements or post manually. Never pay a fee without reviewing it.'));
+ directory.append(E('h3','Rental advertising websites'),E('p','Choose a site to review its eligibility, fees and posting options. These links do not publish ads.'));
  function addSites(title,sites){
   directory.append(E('h4',title));
   const group=E('div',null,'grid');
   for(const [name,url,note] of sites){const item=E('div',null,'item');item.append(link(name,url),E('p',name==='Nextdoor'?'Official ShareKit — user reviews and posts':'Manual posting / integration not connected','muted'));if(note)item.append(E('small',note));group.append(item);}
   directory.append(group);
  }
- addSites('TurboTenant advertising destinations ('+marketingPartners.length+')',marketingPartners);
+ addSites('Rental websites ('+marketingPartners.length+')',marketingPartners);
  addSites('Additional independent listing options',optionalMarketingSites);
  directory.append(link('Nextdoor Publishing API application','https://developer.nextdoor.com/reference/applying-for-access'),E('p','Nextdoor: use a Business Page for promotional posts. API-based publishing requires approval and account authorization. Facebook Marketplace: post and remove your own listings manually.','muted'));
- directory.append(link('Source: TurboTenant advertising partner list','https://support.turbotenant.com/en/articles/4004016-where-does-turbotenant-advertise-my-rental-listing'));
  root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: choose a property in Marketing Assistant, then use Check All Advertising Websites or select individual sites. Automatic posting and removal require authorized partner integrations; until connected, use the guided posting checklist and remove external ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
  const referenceSites=[...marketingPartners,...optionalMarketingSites].map(([name,url,note])=>[name,name,url,note||'Check eligibility, fees and listing access.']);
  const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites});
