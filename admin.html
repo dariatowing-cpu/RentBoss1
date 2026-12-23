@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RentBoss1 | Administrator</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="portal-nav.css?v=1">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, sans-serif; background: #f5f8fc; color: #172b40; }
@@ -32,11 +33,12 @@ dialog::backdrop {background:#103b4088}
 </style>
 </head>
 <body>
-<header>
+<header id="rbFallbackHeader">
 <h1>RentBoss1 Admin</h1>
 <a href="index.html">Home</a>
 <button id="logout" hidden>Sign Out</button>
 </header>
+<div id="rbPortalNav" hidden></div>
 
 <main>
 <p id="message" role="status">Connecting...</p>
@@ -54,14 +56,14 @@ dialog::backdrop {background:#103b4088}
 </section>
 
 <div id="dashboard" hidden>
-<section class="card">
+<section class="card" id="adminOverview">
 <h2>Administrator Dashboard</h2>
-<p id="account"></p>
+<p id="account" hidden></p>
 <button type="button" class="danger" id="clearMessages">Delete All Messages</button>
 <button id="refresh">Refresh Dashboard</button>
 </section>
 
-<section class="card">
+<section class="card" id="adminLandlords">
 <h2>Landlord Accounts</h2><p id="landlordNote"></p>
 <div class="scroll">
 <table>
@@ -73,31 +75,31 @@ dialog::backdrop {background:#103b4088}
 </div>
 </section>
 
-<section class="card">
+<section class="card" id="adminTenants">
 <h2>Tenant Accounts</h2>
 <p id="tenantNote"></p>
 <div class="scroll"><table>
 <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
-<section class="card"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
-<section class="card">
+<section class="card" id="adminCleanup"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
+<section class="card" id="adminApplications">
 <h2>Tenant Applications</h2>
 <div id="applications"></div><p id="sentCount"></p>
 <div id="adminApplicationsDelete"></div><div id="adminPortalDelete"></div>
 </section>
 
-<section class="card">
+<section class="card" id="adminScreenings">
 <h2>Background Checks</h2>
 <div id="screenings"></div><p id="inviteCount"></p><div id="adminScreeningDelete"></div>
 <p>Screening requires an authorized provider and appropriate consent.</p>
 </section>
 
-<section class="card"><h2>Messages</h2><div id="adminMessagesDelete"></div><div id="adminGuestDelete"></div></section>
-<section class="card"><h2>Properties</h2><div id="adminPropertiesDelete"></div></section>
-<section class="card"><h2>Leases</h2><p>Issued or signed agreements and their signature records are protected.</p><div id="adminLeasesDelete"></div><div id="adminSharedDelete"></div></section>
-<section class="card"><h2>Payment instructions</h2><div id="adminPaymentDelete"></div><p>Payment history is retained.</p></section>
-<section class="card">
+<section class="card" id="adminMessages"><h2>Messages</h2><div id="adminMessagesDelete"></div><div id="adminGuestDelete"></div></section>
+<section class="card" id="adminProperties"><h2>Properties</h2><div id="adminPropertiesDelete"></div></section>
+<section class="card" id="adminLeases"><h2>Leases</h2><p>Issued or signed agreements and their signature records are protected.</p><div id="adminLeasesDelete"></div><div id="adminSharedDelete"></div></section>
+<section class="card" id="adminPayments"><h2>Payment instructions</h2><div id="adminPaymentDelete"></div><p>Payment history is retained.</p></section>
+<section class="card" id="adminSubscriptions">
 <h2>Landlord Subscriptions</h2>
 <div id="subscriptions"></div>
 <p>Billing requires payment provider integration. Subscription records are removed with eligible landlord accounts; standalone deletion is not enabled for billing records.</p>
@@ -116,7 +118,20 @@ dialog::backdrop {background:#103b4088}
 
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
+import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=1';
 const el = id => document.getElementById(id);
+const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
+ fallbackHeader:el('rbFallbackHeader'),refreshButton:el('refresh'),
+ onSignOut:()=>el('logout').click(),
+ onNavigate:id=>{if(el('dashboard').hidden)return;history.replaceState(null,'','#'+id);showAdminSection(id);window.scrollTo({top:0,behavior:'auto'});}
+});
+function showAdminSection(id){
+ if(!PORTAL_NAV.admin.tabs.some(([tab])=>tab===id))return;
+ for(const [tab] of PORTAL_NAV.admin.tabs)el(tab).hidden=tab!==id;
+ portalNav.setActive(id);
+}
+window.addEventListener('hashchange',()=>{if(!el('dashboard').hidden)showAdminSection(portalSection('admin',location.hash));});
+window.addEventListener('pagehide',()=>portalNav.hide());
 let supabase;
 let protectedAdminIds=new Set();
 const adminDeletionSections=[
@@ -152,6 +167,7 @@ function cell(text) {
 }
 
 function showLogin() {
+  portalNav.hide();
   protectedAdminIds.clear();
   for(const [id] of adminDeletionSections)el(id).replaceChildren();
   dialog.close();
@@ -202,7 +218,10 @@ async function checkAdmin() {
   el('login').hidden = true;
   el('dashboard').hidden = false;
   el('logout').hidden = false;
-  el('account').textContent = 'Signed in as: ' + auth.user.email;
+  el('account').textContent = '';
+  const section=portalSection('admin',location.hash);
+  showAdminSection(section);
+  portalNav.show({name:accountName(auth.user),active:section});
   return true;
 }
 

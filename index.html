@@ -37,6 +37,7 @@ function openRegistration() {
 window.addEventListener('hashchange', openRegistration);
 openRegistration();
 </script>
+<link rel="stylesheet" href="portal-nav.css?v=1">
 </head>
 
 <body>
@@ -48,8 +49,7 @@ openRegistration();
     <a href="#features">Features</a>
     <a href="login.html">Sign In</a>
     <a href="register.html">Register</a>
-    <a href="landlord.html">Landlord Dashboard</a>
-    <a href="admin.html">Admin Dashboard</a>
+
   </nav>
 </header>
 
@@ -88,16 +88,7 @@ openRegistration();
   <a id="loginForm" class="button" href="login.html">Sign In</a>
   <a class="button" href="register.html">Create Account</a>
   <div id="signedIn" hidden>
-    <p>You are signed in.</p>
-
-    <a class="button" href="landlord.html">
-      Landlord Dashboard
-    </a>
-
-    <a class="button" href="tenant.html">Tenant Dashboard</a>
-    <a class="button" href="admin.html">
-      Admin Dashboard
-    </a>
+    <p>You are signed in. Your authorized portal links are in the top navigation.</p>
 
     <button id="logout" class="secondary">
       Sign Out
@@ -144,5 +135,6 @@ $('logout').onclick = async () => {
 
 </script>
 
+<script type="module" src="public-portal-nav.js?v=1"></script>
 </body>
 </html>

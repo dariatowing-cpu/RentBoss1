@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PORTAL_NAV,portalSection,verifyPortalRoles,accountName} from '../portal-nav.js';
+test('every tab points to an existing section, including older deep links',()=>{
+ for(const [role,nav] of Object.entries(PORTAL_NAV)){
+  const html=readFileSync(new URL('../'+nav.page,import.meta.url),'utf8');
+  assert.equal(nav.tabs.length,new Set(nav.tabs.map(t=>t[0])).size);
+  for(const [id] of nav.tabs)assert.ok(html.includes('id="'+id+'"'),role+' '+id);
+  assert.equal(portalSection(role,'#unknown'),nav.tabs[0][0]);
+ }
+ assert.equal(portalSection('tenant','#lease-00000000-0000-4000-8000-000000000052'),'leases');
+ assert.equal(portalSection('landlord','#messagesSection'),'messageSection');
+});
+function fake({admin=null,landlord=null,tenant=null,errors=false}={}){
+ return {from(table){return {select(){return this},eq(col,id){assert.equal(id,'fixture');return this},maybeSingle(){return Promise.resolve(errors?{error:true}:{data:table==='admin_users'?admin:landlord})}}},rpc(fn){assert.equal(fn,'rb_tenant_status');return Promise.resolve(errors?{error:true}:{data:tenant})}};
+}
+const user={id:'fixture',email:'test@example.test',user_metadata:{full_name:'Sample Name',requested_role:'admin',role:'admin'}};
+test('role checks use only server data; pending, spoofed roles and failures grant no tabs',async()=>{
+ assert.deepEqual((await verifyPortalRoles(fake(),user)).roles,[]);
+ assert.deepEqual((await verifyPortalRoles(fake({landlord:{status:'pending'},tenant:'pending'}),user)).roles,[]);
+ assert.deepEqual((await verifyPortalRoles(fake({errors:true}),user)).roles,[]);
+ assert.deepEqual((await verifyPortalRoles(fake({admin:{user_id:'someone-else'}}),user)).roles,[]);
+ assert.deepEqual((await verifyPortalRoles(fake({landlord:{status:'approved',full_name:'Sample Owner'}}),user)).roles,['landlord']);
+ assert.deepEqual((await verifyPortalRoles(fake({tenant:'approved'}),user)).roles,['tenant']);
+ assert.deepEqual((await verifyPortalRoles(fake({admin:{user_id:user.id},landlord:{status:'approved'},tenant:'approved'}),user)).roles,['admin','landlord','tenant']);
+ assert.deepEqual((await verifyPortalRoles(fake(),null)).roles,[]);
+ assert.equal(accountName(user,{full_name:'Owner Name'}),'Owner Name');
+ assert.equal(accountName(user),'Sample Name');
+});
+test('shared navigation is mounted on every HTML page with verified dashboard gates',()=>{
+ for(const page of ['index','property','login','register','screening-preview']){
+  const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
+  assert.match(html,/portal-nav\.css\?v=1/);
+  assert.match(html,/public-portal-nav\.js\?v=1/);
+ }
+ for(const [role,page] of [['landlord','landlord'],['tenant','tenant'],['admin','admin']]){
+  const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
+  assert.match(html,/createPortalNav\(/);assert.match(html,/portalNav\.show\(/);assert.match(html,/portalNav\.hide\(/);
+  assert.match(html,/auth\.getUser\(/);assert.match(html,/watchPortal\(/);
+ }
+});
