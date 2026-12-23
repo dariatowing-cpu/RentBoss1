@@ -267,6 +267,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </form>
 <div id="paymentDeleteControls"></div><div id="paymentList"></div>
 </section>
+<section class="card" id="unpaidRentSection" hidden>
+<h2>Report Unpaid Rent</h2><button type="button" class="secondary" id="refreshUnpaidRent">Refresh unpaid rent</button>
+<style>#unpaidRentRoot pre{white-space:pre-wrap;overflow-wrap:anywhere}#unpaidRentRoot textarea{width:100%;box-sizing:border-box}#unpaidRentRoot input[type=checkbox]{width:auto;margin-right:.5rem}#unpaidRentRoot .item{overflow-wrap:anywhere}#unpaidRentRoot a.button{display:inline-block;margin:.25rem}</style>
+<div id="unpaidRentRoot" aria-live="polite"></div></section>
 <section class="card" id="tenantSection" hidden><h2>Tenants</h2><p>Tenant records are linked automatically after both parties sign. Lease history stays here even after a lease ends.</p><button type="button" class="secondary" id="refreshTenantDirectory">Refresh tenants</button><div id="tenantDirectory" aria-live="polite">Loading tenants…</div></section>
 <section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
@@ -295,7 +299,8 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=1';
+import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=unpaid-rent1';
+import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=1';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
@@ -1929,6 +1934,16 @@ async function refreshTenantDirectory(focusKey=null){
   }
 }
 $('refreshTenantDirectory').onclick=()=>refreshTenantDirectory();
+let unpaidVersion=0,closeUnpaid=()=>{};
+async function refreshUnpaidRent(){
+ if(!authorized||!userId)return;
+ const owner=userId,version=++unpaidVersion;
+ closeUnpaid();
+ const active=()=>authorized&&owner===userId&&version===unpaidVersion;
+ const close=await mountUnpaidRent(supabase,$('unpaidRentRoot'),{owner,landlord:{name:landlordName,contact:landlordContact},properties,active});
+ if(active())closeUnpaid=close;else close();
+}
+$('refreshUnpaidRent').onclick=()=>refreshUnpaidRent();
 function rentLedger(){
   const root=$('rentLedger'),owner=userId;
   root.replaceChildren();
@@ -2133,7 +2148,7 @@ async function refresh(){
   const results=await Promise.all([
     runSection('inbox',loadInbox),runSection('guestInquiries',()=>{const owner=userId;return landlordGuestInbox(supabase,$('guestInquiries'),owner,properties,()=>authorized&&userId===owner);}),runSection('sentMessageDeleteControls',()=>{const owner=userId;return mountSentMessageDeletion(supabase,$('sentMessageDeleteControls'),{canAct:()=>authorized&&userId===owner,refresh:async count=>{await loadApplicantMessages();notify('Permanently deleted '+count+' message(s).');}});}),runSection('applicationMessages',loadApplicantMessages),runSection('leases',loadLeases),
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
-    runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments)
+    runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments),...($('unpaidRentSection').hidden?[]:[runSection('unpaidRentRoot',refreshUnpaidRent)])
   ]);
   const ok=propertyOk&&applicationOk&&results.every(Boolean);
   notify(ok?'Dashboard loaded.':'Some dashboard sections could not load. See the section for details.',!ok);
@@ -2145,10 +2160,10 @@ function lock(message){
   portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
-  authorized=false;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
+  authorized=false;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
-  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{
@@ -2179,6 +2194,7 @@ function showDashboardTab(id,scroll=true,ref){
     if(link){link.classList.toggle('active-tab',tab===id);if(tab===id)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
   }
   portalNav.setActive(id);
+  if(id==='unpaidRentSection'&&authorized)void refreshUnpaidRent();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
 }
 for(const id of dashboardTabs){
@@ -2261,7 +2277,7 @@ async function initialize(){
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
   portalNav.hide();
-  closeScreening?.();
+  closeScreening?.();closeUnpaid();unpaidVersion++;
   $('dashboard').hidden=true;
   authorized=false;
 });

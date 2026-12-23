@@ -4,7 +4,7 @@ export const PORTAL_NAV = Object.freeze({
  landlord:{label:'Landlord',page:'landlord.html',tabs:[
   ['propertySection','My Properties'],['applicationSection','Tenant Applications'],
   ['messageSection','Messages'],['leaseSection','Leases'],['screeningSection','Background Checks'],
-  ['paymentSection','Rent Payments'],['subscriptionSection','Subscription'],
+  ['paymentSection','Rent Payments'],['unpaidRentSection','Report Unpaid Rent'],['subscriptionSection','Subscription'],
   ['tenantSection','Tenants'],['cleanupSection','Manage & Delete Records']]},
  tenant:{label:'Tenant',page:'tenant.html',tabs:[
   ['dashboard','Dashboard'],['application','Rental Application'],['messages','Messages'],
