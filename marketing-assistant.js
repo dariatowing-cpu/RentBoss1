@@ -39,8 +39,8 @@ function details(p,address,money){
  const amenities=fields.filter(k=>p[k]===true||p.rb_amenities?.[k]===true).map(k=>k.replaceAll('_',' '));
  return [p.property_name,address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',amenities.length?'Amenities: '+amenities.join(', '):'',p.description||''].filter(Boolean).join('\n');
 }
-export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL}){
- let mode='free',propertyId='',closed=false;const marks=new Set();
+export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,referenceSites=[]}){
+ let mode='free',propertyId='',closed=false;const marks=new Set(),destinations=new Set();
  const controls=el('div');controls.className='rb-actions';
  const heading=el('h3','Marketing Assistant');
  const panel=el('div'),status=el('p');status.setAttribute('role','status');
@@ -49,9 +49,9 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
  const alive=()=>!closed&&active()&&root.isConnected;
  const available=()=>getProperties().filter(p=>p?.id&&p.status==='available'&&listingReady(p));
  const current=()=>available().find(p=>String(p.id)===propertyId);
- const tabs=[['free','Free Advertising'],['paid','Paid Advertising'],['airbnb','Airbnb']];
+ const tabs=[['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
  for(const [key,label] of tabs){const b=button(label,()=>{if(!alive())return;mode=key;status.textContent='';render();});b.dataset.mode=key;controls.append(b);}
- root.replaceChildren(heading,el('p','Prepare a listing once. Choose a free site, an optional paid site, or Airbnb. No external ad is published or charged automatically.'),controls,pickerLabel,status,panel);
+ root.replaceChildren(heading,el('p','Prepare a listing once. Select one or more advertising websites, or choose Airbnb. No external ad is published or charged automatically.'),controls,pickerLabel,status,panel);
  picker.addEventListener('change',()=>{propertyId=picker.value;status.textContent='';render();});
  async function copyText(value){if(!alive()||!current())return;try{await copy(value);if(alive())status.textContent='Draft prepared. Review and paste it into the provider form.';}catch(e){if(alive())status.textContent=e.message||'Copy failed.';}}
  function render(){
@@ -63,26 +63,76 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   picker.replaceChildren(blank,...properties.map(p=>{const o=el('option',p.property_name+' — '+address(p));o.value=String(p.id);return o;}));picker.value=propertyId;
   panel.replaceChildren();
   if(mode==='paid')panel.append(el('p','Paid advertising is entirely optional. The landlord reviews the current price, taxes, renewal terms and eligibility, and pays the provider directly. RentBoss1 does not collect payment or select a paid upgrade.'));
+  if(mode==='all')panel.append(el('p','Every directory destination is available for selection here. Some require a paid plan, an approved partner feed or special property eligibility. Selection does not authorize any fees or publish an ad.'));
   if(mode==='free')panel.append(el('p','Choose the standard/free posting route only; stop if a provider asks for payment. Free listing quotas and eligibility can vary. These are guided posting routes, not automatic feeds.'));
   const p=current();
   if(!p){panel.append(el('p','Choose a complete, currently available RentBoss1 property first.'));return;}
   if(mode==='airbnb'){airbnb(p);return;}
   const draft=details(p,address,money);
   panel.append(button('Copy full property draft',()=>copyText(draft)),external('View property and photos',publicURL(p)));
-  const group=el('div');group.className='grid';panel.append(group);
-  for(const [id,name,url,note] of mode==='free'?freeSites:paidSites){
-   const card=el('article');card.className='item';const markKey=propertyId+':'+mode+':'+id;
-   card.append(el('h4',name),el('p',note));
-   if(id==='dwellsy'){card.append(external('Open provider / request feed access',url));group.append(card);continue;}
-   let destination=url;
-   if(mode==='free'&&id==='nextdoor'){try{destination=nextdoorShareURL(p,publicURL,address,money);}catch{}}
-   const open=external(mode==='paid'?'Review provider pricing / checkout':'Open free posting route',destination);
-   if(mode==='paid')open.addEventListener('click',e=>{if(!alive()||!current()||!confirm('Open '+name+'? You are responsible for reviewing and paying any fees directly. No payment is made by RentBoss1.'))e.preventDefault();});
-   const mark=el('input');mark.type='checkbox';mark.checked=marks.has(markKey);const label=el('label','I confirmed this ad is published (this session only)');label.prepend(mark);
-   mark.addEventListener('change',()=>{if(mark.checked)marks.add(markKey);else marks.delete(markKey);});
-   card.append(button('Copy draft',()=>copyText(draft)),open,label);group.append(card);
+  const scopeMode=mode,scopeProperty=propertyId;
+  const stillCurrent=()=>alive()&&current()&&mode===scopeMode&&propertyId===scopeProperty;
+  const sites=scopeMode==='free'?freeSites:scopeMode==='paid'?paidSites:referenceSites;
+  const scopeKey=id=>JSON.stringify([scopeProperty,scopeMode,id]);
+  const selectionBar=el('div');selectionBar.className='rb-actions';
+  const checkAll=el('input');checkAll.type='checkbox';checkAll.dataset.websiteCheckAll='true';checkAll.setAttribute('aria-label','Check All Advertising Websites');
+  const allLabel=el('label','Check All Advertising Websites');allLabel.className='rb-check';allLabel.prepend(checkAll);
+  const count=el('span');count.setAttribute('aria-live','polite');
+  const queue=el('div');queue.setAttribute('aria-live','polite');
+  const group=el('div');group.className='grid';
+  const entries=[];
+  function syncSites(){
+   const total=entries.filter(e=>destinations.has(scopeKey(e.id))).length;
+   for(const e of entries)e.check.checked=destinations.has(scopeKey(e.id));
+   checkAll.checked=entries.length>0&&total===entries.length;
+   checkAll.indeterminate=total>0&&total<entries.length;
+   checkAll.disabled=!entries.length;
+   count.textContent=total+' of '+entries.length+' websites selected';
+   prepare.disabled=!total;
+   clear.disabled=!total;
+   queue.replaceChildren();
   }
-  panel.append(el('p','Remove or update external ads in the provider account when the rental is no longer available. A checkmark is your own confirmation, not a verified publication or a permanent log.'));
+  const prepare=button('Prepare Selected Websites',()=>{
+   if(!stillCurrent())return;
+   const chosen=entries.filter(e=>destinations.has(scopeKey(e.id)));
+   if(!chosen.length)return;
+   const heading=el('h4','Selected websites — posting checklist');
+   const list=el('ul');
+   for(const e of chosen){const li=el('li');li.append(makeOpen(e));list.append(li);}
+   queue.replaceChildren(heading,el('p','Open each selected website, paste the draft and review the provider requirements. No ads or fees are submitted automatically.'),list);
+   copyText(draft);
+  });
+  const clear=button('Uncheck All Websites',()=>{if(!stillCurrent())return;for(const e of entries)destinations.delete(scopeKey(e.id));syncSites();});
+  checkAll.addEventListener('change',()=>{if(!stillCurrent())return;for(const e of entries){if(checkAll.checked)destinations.add(scopeKey(e.id));else destinations.delete(scopeKey(e.id));}syncSites();});
+  selectionBar.append(allLabel,count,prepare,clear);
+  panel.append(selectionBar,queue,group);
+  function makeOpen(e){
+   const text=e.name+(scopeMode==='paid'?' — review pricing':scopeMode==='all'?' — check eligibility and fees':e.id==='dwellsy'?' — request feed access':' — open posting route');
+   const a=external(text,e.destination);
+   a.addEventListener('click',event=>{
+    if(!stillCurrent()){event.preventDefault();return;}
+    if(scopeMode!=='free'&&!confirm('Open '+e.name+'? Review eligibility, fees and any subscription terms. No payment is made by RentBoss1.'))event.preventDefault();
+   });
+   return a;
+  }
+  for(const [id,name,url,note] of sites){
+   const card=el('article');card.className='item';const markKey=scopeKey(id);
+   const check=el('input');check.type='checkbox';check.dataset.websiteChoice=id;check.setAttribute('aria-label','Select '+name+' for advertising');
+   const selection=el('label','Select '+name);selection.className='rb-check';selection.prepend(check);
+   check.addEventListener('change',()=>{if(!stillCurrent())return;if(check.checked)destinations.add(markKey);else destinations.delete(markKey);syncSites();});
+   let destination=url;
+   if((scopeMode==='free'&&id==='nextdoor')||(scopeMode==='all'&&name==='Nextdoor')){try{destination=nextdoorShareURL(p,publicURL,address,money);}catch{}}
+   const entry={id,name,destination,check};entries.push(entry);
+   card.append(selection,el('h4',name),el('p',note));
+   if(scopeMode==='free'&&id==='dwellsy'){card.append(makeOpen(entry));group.append(card);continue;}
+   const open=makeOpen(entry);
+   open.textContent=scopeMode==='paid'?'Review provider pricing / checkout':scopeMode==='all'?'Check eligibility / posting route':'Open free posting route';
+   const mark=el('input');mark.type='checkbox';mark.checked=marks.has(markKey);mark.dataset.publicationConfirmation='true';const label=el('label','I confirmed this ad is published (this session only)');label.prepend(mark);
+   mark.addEventListener('change',()=>{if(!stillCurrent())return;if(mark.checked)marks.add(markKey);else marks.delete(markKey);});
+   card.append(button('Copy draft',()=>{if(stillCurrent())copyText(draft);}),open,label);group.append(card);
+  }
+  syncSites();
+  panel.append(el('p','Website selection is independent for each property and advertising section, and lasts for this session. Selecting a site does not confirm publication. Remove or update any external ads in the provider account when the rental is no longer available.'));
  }
  function airbnb(p){
   panel.append(el('h4','Airbnb — pricing and hosting assistant'),el('p','Listing creation is free; Airbnb charges a booking service fee. Short-stay prices below are illustrative, not live market quotes. Do not advertise an occupied unit or a rental you are not legally permitted to host.'));
@@ -123,5 +173,5 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   update();
  }
  render();
- return {refresh:render,close:()=>{closed=true;marks.clear();root.replaceChildren();}};
+ return {refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();root.replaceChildren();}};
 }
