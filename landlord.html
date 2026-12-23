@@ -42,6 +42,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 }
 
 .rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.application-decisions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.application-decisions button{min-height:44px;flex:1 1 125px;margin:0}.application-decisions p:empty{display:none}.application-decisions p{flex-basis:100%;margin:0}.application-decisions .lease-action{background:#155b91}.application-status{font-weight:bold;color:#075d55}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
+ #propertyAmenities h4{margin:16px 0 4px;padding-top:12px;border-top:1px solid #dce5eb;color:#103b40}.amenity-options label.rb-check{display:flex;align-items:center;gap:9px;min-height:44px;line-height:1.35}.amenity-options input[type=checkbox]{margin:0;width:19px;height:19px}
  .property-amenities{border:1px solid #dce5eb;border-radius:12px;margin:16px 0;padding:16px;min-width:0}.property-amenities legend{font-weight:bold;padding:0 8px}.amenity-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px}.amenity-options label{margin:0;padding:9px 4px}.amenity-options input{width:19px;height:19px;flex-shrink:0;accent-color:#08796b}
 .rb-delete-check input[type=checkbox],.rb-toolbar input[type=checkbox]{width:21px;height:21px;flex-shrink:0;accent-color:#08796b}.rb-delete-check{flex-wrap:wrap}.rb-delete-check small{font-size:.85em}
 .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
@@ -106,29 +107,78 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Property Description<textarea id="propertyDescription" rows="5" maxlength="10000" placeholder="Describe the apartment, amenities, and available features."></textarea></label>
 <p id="amenitySetup" class="muted" role="status" hidden>Property amenities are unavailable until the database update is installed.</p>
 <fieldset id="propertyAmenities" disabled class="property-amenities"><legend>Property details and amenities</legend>
+<div class="grid">
+<label>Number of bedrooms<input id="amenity_bedrooms" type="number" min="0" max="2147483647" step="1" placeholder="0 for a studio"></label>
+<label>Number of bathrooms<input id="amenity_bathrooms" type="number" min="0" step="0.5" placeholder="e.g. 1.5"></label>
+<label>Total number of rooms<input id="amenity_rooms" type="number" min="0" step="1" max="2147483647"></label>
+</div>
+<h4>Beds and comfort</h4>
 <div class="amenity-options">
 <label class="rb-check"><input type="checkbox" id="amenity_furnished">Furnished</label>
-<label class="rb-check"><input type="checkbox" id="amenity_parking">Parking</label>
-<label class="rb-check"><input type="checkbox" id="amenity_wifi">Wi-Fi</label>
-<label class="rb-check"><input type="checkbox" id="amenity_private_entrance">Private entrance</label>
-<label class="rb-check"><input type="checkbox" id="amenity_utilities_included">Utilities included</label>
-<label class="rb-check"><input type="checkbox" id="amenity_pets_allowed">Pets allowed</label>
+<label class="rb-check"><input type="checkbox" id="amenity_king_bed">King bed</label>
+<label class="rb-check"><input type="checkbox" id="amenity_queen_bed">Queen bed</label>
+<label class="rb-check"><input type="checkbox" id="amenity_single_bed">Single bed</label>
+<label class="rb-check"><input type="checkbox" id="amenity_crib">Crib</label>
 <label class="rb-check"><input type="checkbox" id="amenity_air_conditioning">Air conditioning (AC)</label>
 <label class="rb-check"><input type="checkbox" id="amenity_heat">Heat</label>
+<label class="rb-check"><input type="checkbox" id="amenity_indoor_fireplace">Indoor fireplace</label>
+</div>
+<label>Heating type (optional)<input id="amenity_heating_type" maxlength="120" placeholder="Gas, electric, oil..."></label>
+<h4>Kitchen and laundry</h4>
+<div class="amenity-options">
 <label class="rb-check"><input type="checkbox" id="amenity_kitchen">Kitchen</label>
+<label class="rb-check"><input type="checkbox" id="amenity_refrigerator">Fridge</label>
+<label class="rb-check"><input type="checkbox" id="amenity_microwave">Microwave</label>
+<label class="rb-check"><input type="checkbox" id="amenity_hot_plate">Hot plate</label>
+<label class="rb-check"><input type="checkbox" id="amenity_dishwasher">Dishwasher</label>
 <label class="rb-check"><input type="checkbox" id="amenity_washer">Washer</label>
 <label class="rb-check"><input type="checkbox" id="amenity_dryer">Dryer</label>
-<label class="rb-check"><input type="checkbox" id="amenity_dishwasher">Dishwasher</label>
-<label class="rb-check"><input type="checkbox" id="amenity_pool">Pool</label>
-<label class="rb-check"><input type="checkbox" id="amenity_jacuzzi">Jacuzzi</label>
-<label class="rb-check"><input type="checkbox" id="amenity_hot_plate">Hot plate</label>
+<label class="rb-check"><input type="checkbox" id="amenity_iron">Iron</label>
+<label class="rb-check"><input type="checkbox" id="amenity_breakfast">Breakfast</label>
 </div>
+<h4>Work and everyday essentials</h4>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_wifi">Wi-Fi</label>
+<label class="rb-check"><input type="checkbox" id="amenity_dedicated_workspace">Dedicated workspace</label>
+<label class="rb-check"><input type="checkbox" id="amenity_tv">TV</label>
+<label class="rb-check"><input type="checkbox" id="amenity_hair_dryer">Hair dryer</label>
+<label class="rb-check"><input type="checkbox" id="amenity_utilities_included">Utilities included</label>
+</div>
+<h4>Outdoors and recreation</h4>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_backyard">Yard</label>
+<label class="rb-check"><input type="checkbox" id="amenity_bbq_grill">BBQ grill</label>
+<label class="rb-check"><input type="checkbox" id="amenity_pool">Pool</label>
+<label class="rb-check"><input type="checkbox" id="amenity_jacuzzi">Hot tub / Jacuzzi</label>
+<label class="rb-check"><input type="checkbox" id="amenity_gym">Gym</label>
+<label class="rb-check"><input type="checkbox" id="amenity_beach_view">Beach view</label>
+<label class="rb-check"><input type="checkbox" id="amenity_beachfront">Beachfront</label>
+<label class="rb-check"><input type="checkbox" id="amenity_waterfront">Waterfront</label>
+</div>
+<h4>Parking and access</h4>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_parking">Parking</label>
+<label class="rb-check"><input type="checkbox" id="amenity_ev_charger">EV charger</label>
+<label class="rb-check"><input type="checkbox" id="amenity_private_entrance">Private entrance</label>
+<label class="rb-check"><input type="checkbox" id="amenity_self_check_in">Self check-in</label>
+</div>
+<h4>Safety and security</h4>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_smoke_alarm">Smoke alarm</label>
+<label class="rb-check"><input type="checkbox" id="amenity_carbon_monoxide_alarm">Carbon monoxide alarm</label>
+<label class="rb-check"><input type="checkbox" id="amenity_cctv">CCTV</label>
+</div>
+<h4>Booking and pets</h4>
+<div class="amenity-options">
+<label class="rb-check"><input type="checkbox" id="amenity_pets_allowed">Allow pets</label>
+<label class="rb-check"><input type="checkbox" id="amenity_instant_book">Instant Book</label>
+</div>
+<small class="muted">Instant Book records your preference only. It does not automatically accept reservations.</small>
 <fieldset class="property-amenities"><legend>House rules – Smoking policy</legend>
 <p class="muted">Choose one policy, or leave both unchecked if not specified.</p>
 <label class="rb-check"><input type="checkbox" id="smokingNone">No smoking allowed on the property</label>
 <label class="rb-check"><input type="checkbox" id="smokingOutside">Smoking permitted outside only</label>
 </fieldset>
-<label>Heating type (optional)<input id="amenity_heating_type" maxlength="120" placeholder="Gas, electric, oil..."></label>
 <label class="rb-check"><input type="checkbox" id="amenity_other">Other</label>
 <label for="amenity_other_text">Other amenities or information (visible to tenants)</label>
 <textarea id="amenity_other_text" rows="3" maxlength="1000" placeholder="Describe any other amenities."></textarea>
@@ -312,11 +362,29 @@ let supabase, userId = null, landlordName = '', properties = [], applications = 
 let authorized = false;
 let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
 let amenitiesReady = false;
-const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
-const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jacuzzi","hot_plate"];
+const basicAmenityKeys=['furnished', 'parking', 'wifi', 'private_entrance', 'utilities_included', 'pets_allowed', 'air_conditioning', 'refrigerator', 'microwave', 'backyard'];
+const amenityBoxes=[...document.querySelectorAll('#propertyAmenities .amenity-options input[type=checkbox]')];
+const additionalAmenityKeys=amenityBoxes.map(input=>input.id.slice('amenity_'.length))
+  .filter(key=>key!=='heat'&&!basicAmenityKeys.includes(key));
+function propertyFeatures(p){
+  const extra=p.rb_amenities||{};
+  const summary=[];
+  for(const [count,label] of [[p.bedrooms,'bedroom'],[p.bathrooms,'bathroom'],[extra.rooms,'room']]){
+    if(count!=null&&count!=='')summary.push(count+' '+label+(Number(count)===1?'':'s')+(label==='room'?' total':''));
+  }
+  for(const input of amenityBoxes){
+    const key=input.id.slice('amenity_'.length);
+    const checked=key==='heat'?hasHeat(p.heating_type):(basicAmenityKeys.includes(key)?p:extra)[key]===true;
+    if(checked)summary.push(input.parentElement.textContent.trim());
+  }
+  return summary.join(' · ');
+}
 function hasHeat(type){return typeof type==='string' && Boolean(type.trim()) && !/^(none|no|no heat|false)$/i.test(type.trim());}
 function populateAmenities(p){
   const extra=p.rb_amenities||{};
+  $('amenity_bedrooms').value=p.bedrooms??'';
+  $('amenity_bathrooms').value=p.bathrooms??'';
+  $('amenity_rooms').value=extra.rooms??'';
   $('smokingNone').checked=smokingPolicy(p)==='none';
   $('smokingOutside').checked=smokingPolicy(p)==='outside';
   for(const key of basicAmenityKeys)$('amenity_'+key).checked=p[key]===true;
@@ -329,6 +397,14 @@ function populateAmenities(p){
 function collectAmenities(previous={}){
   const record={};
   const extras={...(previous.rb_amenities||{})};
+  for(const key of ['bedrooms','bathrooms','rooms']){
+    const field=$('amenity_'+key);
+    if(!field.checkValidity())throw Error('Check the number of '+key+'.');
+    const count=field.value===''?null:field.valueAsNumber;
+    if(key!=='rooms')record[key]=count;
+    else if(count===null)delete extras.rooms;
+    else extras.rooms=count;
+  }
   for(const key of basicAmenityKeys)record[key]=$('amenity_'+key).checked;
   for(const key of additionalAmenityKeys)extras[key]=$('amenity_'+key).checked;
   record.heating_type=$('amenity_heat').checked?(value('amenity_heating_type')||'Yes'):'None';
@@ -724,6 +800,8 @@ async function loadProperties(){
     box.append(selectLabel);
     if(!canDelete)box.append(node('small',eligibilityError?'Deletion eligibility unavailable.':'Protected or linked records prevent deletion.','muted'));
     box.append(node('h3',p.property_name+' · #'+propertyReference(p.id)),node('p',propertyAddress(p)));
+    const features=propertyFeatures(p);
+    if(features)box.append(node('p',features,'muted'));
     const tenantMarker=node('div',undefined,'notice');tenantMarker.dataset.tenantProperty=p.id;tenantMarker.textContent='Checking signed tenant leases…';box.append(tenantMarker);
     box.append(node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Listing status: '+(p.status||'Not set')),node('p',p.description||'No description added.','rb-pre'));
     const link=node('a','Apply for '+propertyAddress(p));link.href=applicationLink(p);link.target='_blank';link.rel='noopener noreferrer';
