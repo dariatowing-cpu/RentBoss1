@@ -17,10 +17,13 @@ export function location(property, phone, zip) {
 export function order(config, landlord, property, row, input, email) {
   const name = landlord.company_name?.trim() || landlord.full_name?.trim();
   if (!name || !email || !Number.isSafeInteger(config.packageId) || config.packageId <= 0) throw Error();
+  const person = applicant(input);
+  // Attachment B uses null internally. The v4 transport requires omission.
+  if (person.ssn === null) delete person.ssn;
   return {
     package: { id: config.packageId },
     extendedFields: { landlord: { name } },
-    applicants: [{ ...applicant(input), email }],
+    applicants: [{ ...person, email }],
     location: location(property, row.phone, row.zip),
   };
 }

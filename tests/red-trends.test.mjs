@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applicant, Invalid } from '../supabase/functions/red-trends/rules.js';
+import { applicant, Invalid, validateApplicant } from '../supabase/functions/red-trends/rules.js';
 import { order, trends } from '../supabase/functions/red-trends/provider.js';
 
 const sample = {
@@ -24,9 +24,9 @@ test('Attachment B boundaries, v4 names and addresses', () => {
   for (
     const [field, value] of Object.entries({
       firstname: 'A1',
-      middlename: 'J.',
+      middlename: 'J;',
       lastname: '; ',
-      suffix: 'I',
+      suffix: 'IV',
       dob: '2008-03-11',
       streetNumber: '-45',
       streetDirection: 'NS',
@@ -53,7 +53,7 @@ test('SSN rejects placeholders and omission requires explicit selection', () => 
     assert.throws(() => validate({ ssn }), /SSN/);
   }
   assert.throws(() => validate({ noSSN: true }));
-  assert.ok(!('ssn' in validate({ noSSN: true, ssn: '' })));
+  assert.equal(validate({ noSSN: true, ssn: null }).ssn, null);
 });
 test('v4 order takes requesting company, verified email and package from server', () => {
   const unit = { address: '123 Test', city: 'Example', state: 'WA' };
@@ -113,4 +113,49 @@ test('no report data in progress and only tenant sees trusted identity link', as
   assert.equal((await api.status('1', true, 'verify.example.org')).link, 'https://verify.example.org/unique');
   assert.doesNotMatch(JSON.stringify(await api.status('1', false, '')), /private|unique/);
   await assert.rejects(api.status('2', true, 'verify.example.org'));
+});
+
+test('Attachment B allows periods and all five suffixes without rewriting identity', () => {
+  for (const suffix of ['Jr', 'Sr', 'I', 'II', 'III']) {
+    const name = validate({ firstname: 'A.J.', middlename: 'M.', lastname: 'St. John', suffix });
+    assert.equal(name.firstname, 'A.J.');
+    assert.equal(name.middlename, 'M.');
+    assert.equal(name.lastname, 'St. John');
+    assert.equal(name.suffix, suffix);
+  }
+  for (const value of ['.', 'Doe,', 'A(B)', 'A;B']) assert.throws(() => validate({ lastname: value }));
+  for (const streetDirection of ['N', 'E', 'S', 'W', 'NE', 'NW', 'SE', 'SW']) {
+    assert.equal(validate({ streetDirection }).streetDirection, streetDirection);
+  }
+});
+test('tenant receives all field errors together, with no private values', () => {
+  const { errors, value } = validateApplicant({
+    ...sample,
+    ssn: '1234567890',
+    streetNumber: '',
+    city: 'Area 9',
+    zip: '11222-1',
+  });
+  assert.equal(value, null);
+  assert.equal(errors.streetNumber, 'Please enter a street number');
+  assert.equal(errors.ssn, 'The SSN entered is not valid');
+  assert.ok(errors.city && errors.zip);
+  assert.throws(() => validate({ streetNumber: '1A' }), /Street number can only be numbers and hyphens/);
+  assert.throws(() => validate({ ssn: 999999990 }));
+  assert.throws(() => validate({ ssn: ' 999999990' }));
+  assert.throws(() => validate({ state: 'ON', zip: 'A1A1A1' }));
+  assert.throws(() => validate({ state: 'NY', zip: 'A1A 1A1' }));
+});
+test('no SSN remains null in RentBoss1 and is omitted from v4', () => {
+  const input = { ...sample, noSSN: true, ssn: null };
+  const payload = order(
+    { packageId: 52 },
+    { full_name: 'Sample' },
+    { address: '1 Main', state: 'NY', city: 'Sample' },
+    { phone: '5555550012', zip: '10001' },
+    input,
+    'example@example.org',
+  );
+  assert.ok(!('ssn' in payload.applicants[0]));
+  assert.equal(input.ssn, null);
 });

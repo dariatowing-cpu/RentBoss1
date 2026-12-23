@@ -1,6 +1,6 @@
 // Shared by the tenant form and the Edge Function. Never echo input values.
 export const directions = ['N', 'E', 'S', 'W', 'NE', 'NW', 'SE', 'SW'];
-export const suffixes = ['Jr', 'Sr', 'II', 'III'];
+export const suffixes = ['Jr', 'Sr', 'I', 'II', 'III'];
 export const streetTypes = 'Alley Ave Blvd Cir Ct Cres Dr Expy Hwy Ln Loop Pkwy Pl Plz Rd Sq St Ter Trl Way'
   .split(' ');
 export const us =
@@ -13,19 +13,27 @@ export class Invalid extends Error {
     this.field = field;
   }
 }
-export function applicant(input, today = new Date().toISOString().slice(0, 10)) {
+export function applicant(input, today) {
+  const { errors, value } = validateApplicant(input, today);
+  const first = Object.entries(errors)[0];
+  if (first) throw new Invalid(...first);
+  return value;
+}
+
+export function validateApplicant(input, today = new Date().toISOString().slice(0, 10)) {
+  const errors = {};
   const read = (key) => typeof input?.[key] === 'string' ? input[key].trim() : '';
   const out = { addressType: 'standard' };
   const check = (key, ok, message) => {
-    if (!ok) throw new Invalid(key, message);
+    if (!ok) errors[key] ??= message;
   };
   for (const key of ['firstname', 'middlename', 'lastname']) {
     const value = read(key);
     if (!value && key === 'middlename') continue;
     check(
       key,
-      value.length <= 80 && /\p{L}/u.test(value) && /^[\p{L} '-]+$/u.test(value),
-      'Use letters, spaces, apostrophes and hyphens only. Red Trends v4 does not accept periods.',
+      value.length <= 80 && /\p{L}/u.test(value) && /^[\p{L}. ’'-]+$/u.test(value),
+      'Enter a name using letters, spaces, periods, apostrophes or hyphens.',
     );
     out[key] = value;
   }
@@ -43,31 +51,32 @@ export function applicant(input, today = new Date().toISOString().slice(0, 10)) 
   check(
     'dob',
     years - Number(today.slice(5) < dob.slice(5)) >= 18,
-    'Applicant must be 18 or older. Check the date of birth.',
+    'Applicant must be 18 or older, please check the year of birth entered',
   );
   check(
     'dob',
     years < 99,
-    'Check the year of birth. Contact support for applicants outside the supported range.',
+    'Please check the year of birth entered. If it is correct, contact support for manual review.',
   );
   out.dob = dob;
-  if (input.noSSN === true) {
-    check('ssn', !read('ssn'), 'Clear the SSN before choosing no SSN.');
-    // v4 explicitly specifies omission for no SSN, unlike the older XML attachment.
+  if (input?.noSSN === true) {
+    check('ssn', input.ssn == null || input.ssn === '', 'Clear the SSN before choosing no SSN.');
+    out.ssn = null;
   } else {
-    const ssn = read('ssn');
+    const ssn = input?.ssn;
     check(
       'ssn',
-      /^\d{9}$/.test(ssn) && !/^((\d)\2{8}|123456789|00000.*)$/.test(ssn),
+      typeof ssn === 'string' && /^\d{9}$/.test(ssn) && !/^((\d)\2{8}|123456789|00000.*)$/.test(ssn),
       'The SSN entered is not valid',
     );
     out.ssn = ssn;
   }
   const number = read('streetNumber'), direction = read('streetDirection').toUpperCase();
+  check('streetNumber', number, 'Please enter a street number');
   check(
     'streetNumber',
     /^\d+(?:-\d+)*$/.test(number) && number.length <= 16,
-    'Enter a street number using digits and optional hyphens.',
+    'Street number can only be numbers and hyphens',
   );
   out.streetNumber = number;
   if (direction) {
@@ -99,5 +108,5 @@ export function applicant(input, today = new Date().toISOString().slice(0, 10)) 
   );
   out.phone = read('phone');
   check('phone', /^\d{10}$/.test(out.phone), 'Enter a ten-digit phone number.');
-  return out;
+  return { errors, value: Object.keys(errors).length ? null : out };
 }

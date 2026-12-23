@@ -1,4 +1,4 @@
-import {applicant as validateApplicant, directions, suffixes, streetTypes} from './supabase/functions/red-trends/rules.js';
+import {validateApplicant, directions, suffixes, streetTypes} from './supabase/functions/red-trends/rules.js?v=b1';
 
 // Both portals use the same workflow. The server resolves identity, price and permissions.
 const el = (tag, text, cls) => {
@@ -46,7 +46,7 @@ function choice(label,name,options,required=false){
 }
 
 function identityFields(grid){
-  const ssn=field('SSN · nine digits without dashes','ssn','password',{inputMode:'numeric',maxLength:9});
+  const ssn=field('SSN · nine digits without dashes','ssn','password',{inputMode:'numeric'});
   const missing=field('I do not have a Social Security number','noSSN','checkbox',{required:false});
   missing.querySelector('input').onchange=e=>{
     const input=ssn.querySelector('input');
@@ -58,7 +58,7 @@ function identityFields(grid){
     field('Middle name (optional)','middlename','text',{required:false,maxLength:80}),
     choice('Suffix (optional)','suffix',suffixes),
     field('Date of birth','dob','date'),
-    field('Your phone · ten digits','phone','tel',{maxLength:10,inputMode:'numeric'}),
+    field('Your phone · ten digits','phone','tel',{inputMode:'numeric'}),
     ssn,missing,
     field('Street number','streetNumber','text',{maxLength:16}),
     choice('Direction (optional)','streetDirection',directions),
@@ -66,9 +66,51 @@ function identityFields(grid){
     choice('Street type','streetType',streetTypes,true),
     field('Suite or apartment (optional)','suite','text',{required:false,maxLength:20}),
     field('City','city','text',{maxLength:80}),
-    field('State or province code','state','text',{maxLength:2}),
-    field('ZIP or Canadian postal code','zip','text',{maxLength:7})
+    field('State or province code','state','text'),
+    field('ZIP or Canadian postal code','zip','text')
   );
+}
+
+// Use the same rules on blur and on submission. Keep errors next to each input.
+function tenantValidation(form, grid) {
+  const controls = [...grid.querySelectorAll('input,select')];
+  const hints = new Map();
+  const touched = new Set();
+  for (const control of controls) {
+    const hint = el('small');
+    hint.id = 'rt-error-' + control.name;
+    hint.hidden = true;
+    hint.style.color = '#9e2020';
+    hint.setAttribute('aria-live', 'polite');
+    const label = control.closest('label');
+    const wrapper = el('div');
+    label.before(wrapper);
+    wrapper.append(label, hint);
+    hints.set(control, hint);
+    control.setAttribute('aria-describedby', hint.id);
+    control.addEventListener('blur', () => { touched.add(control); validate(false); });
+  }
+  function validate(all) {
+    const values = Object.fromEntries(new FormData(form));
+    values.noSSN = values.noSSN === 'on';
+    const { errors } = validateApplicant(values);
+    let first;
+    for (const control of controls) {
+      if (all) touched.add(control);
+      if (!touched.has(control)) continue;
+      const message = errors[control.name] || '';
+      const hint = hints.get(control);
+      if (hint.textContent !== message) hint.textContent = message;
+      hint.hidden = !message;
+      control.setAttribute('aria-invalid', String(!!message));
+      if (message && !first) first = control;
+    }
+    if (all && first) first.focus();
+    return !first;
+  }
+  grid.addEventListener('input', () => validate(false));
+  grid.addEventListener('change', () => validate(false));
+  return () => validate(true);
 }
 
 function renderEntry(root, data, row, role, act, result) {
@@ -78,10 +120,12 @@ function renderEntry(root, data, row, role, act, result) {
   const form = el('form');
   form.autocomplete = 'off';
   form.onsubmit = (e) => e.preventDefault();
+  let validateIdentity;
   const action = (title, name, read = () => ({}), secondary = false) => {
     const button = el('button', title, secondary ? 'secondary' : '');
     button.type = 'button';
     button.onclick = () => {
+      if (name === 'submit' && validateIdentity && !validateIdentity()) return;
       if (secondary || form.reportValidity()) {
         const args = read(Object.fromEntries(new FormData(form)));
         if (args) void act(name, args);
@@ -207,22 +251,14 @@ function renderEntry(root, data, row, role, act, result) {
         'checkbox',
       ),
     );
+    if (data.fields.includes('v4')) validateIdentity = tenantValidation(form, grid);
     action(
       'Authorize and submit screening',
       'submit',
       ({ authorized, ...applicant }) => {
         if(data.fields.includes('v4')){
           applicant.noSSN=applicant.noSSN==='on';
-          try{validateApplicant(applicant);}
-          catch(error){
-            const control=form.elements.namedItem(error.field);
-            if(control){
-              control.setCustomValidity(error.message);
-              control.reportValidity();
-              control.setCustomValidity('');
-            }
-            return null;
-          }
+          if (applicant.noSSN) applicant.ssn = null;
           form.reset();
         }
         return { applicant, authorized:authorized==='on' };
