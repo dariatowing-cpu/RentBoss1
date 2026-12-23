@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../landlord.html'),'utf8');
+const source=html.slice(html.indexOf('let propertyDeleting=false'),html.indexOf('async function loadProperties(){')).replace("const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');","const deleteRecords=sendDelete;");
+const checks=[{dataset:{eligible:'false',archived:'false'},value:'linked',checked:false},{dataset:{eligible:'true',archived:'false'},value:'unlinked',checked:false}];
+const elements={properties:{querySelectorAll:()=>checks},checkAllProperties:{},deleteSelectedProperties:{},archiveSelectedProperties:{},showArchivedProperties:{},propertySelectionCount:{},propertyDeleteStatus:{}};
+const calls=[],prompts=[];let accept=true,eligible=['unlinked'],error=null;
+const ctx=vm.createContext({$:(id)=>elements[id],authorized:true,userId:'owner',properties:[{id:'linked',status:'available'},{id:'unlinked',status:'available'}],propertySaving:false,value:()=>'',mediaOpen:new Map(),notify(){},clearProperty(){},loadProperties:async()=>{},confirm(m){prompts.push(m);return accept;},rpc:async()=>{if(error)throw Error(error);return eligible.map(record_id=>({record_id}));},sendDelete:async(c,v,k,ids)=>{calls.push(['delete',Array.from(ids)]);return ids.length;},supabase:{from(){let status,ids;return {update(x){status=x.status;return this},eq(){return this},in(k,v){ids=Array.from(v);return this},select(){calls.push(['update',status,ids]);return Promise.resolve({data:ids.map(id=>({id,status}))})}}}}});
+vm.runInContext(source,ctx);
+(async()=>{
+ ctx.syncPropertySelection();
+ assert.equal(checks[0].disabled,false);assert.equal(checks[1].disabled,false);assert.equal(elements.checkAllProperties.disabled,false);
+ checks[0].checked=true;ctx.syncPropertySelection();assert.equal(elements.checkAllProperties.indeterminate,true);assert.equal(elements.deleteSelectedProperties.disabled,false);
+ await elements.deleteSelectedProperties.onclick();assert.equal(calls.length,0);assert.match(elements.propertyDeleteStatus.textContent,/Archive Selected/);
+ elements.checkAllProperties.checked=true;elements.checkAllProperties.onchange();assert.ok(checks.every(c=>c.checked));assert.equal(elements.archiveSelectedProperties.disabled,false);
+ accept=false;await elements.deleteSelectedProperties.onclick();assert.equal(calls.length,0);
+ accept=true;await elements.deleteSelectedProperties.onclick();assert.deepEqual(calls,[['delete',['unlinked']]]);assert.match(prompts.at(-1),/will NOT be deleted/);
+ checks[0].checked=true;ctx.syncPropertySelection();await elements.archiveSelectedProperties.onclick();assert.deepEqual(calls.at(-1),['update','archived',['linked']]);
+ error='Unavailable';await elements.deleteSelectedProperties.onclick();assert.equal(calls.length,2);assert.match(elements.propertyDeleteStatus.textContent,/not confirmed/);
+ assert.match(html,/checkbox.disabled=propertyDeleting\|\|!authorized/);
+ assert.match(html,/p.status!=='archived'/);
+ console.log('PASS: individual selection, check all, protected-only, mixed deletion, cancellation, archive, and fail-closed errors.');
+})().catch(e=>{console.error(e);process.exitCode=1});

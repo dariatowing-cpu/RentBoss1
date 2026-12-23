@@ -147,6 +147,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div class="property-selection-bar" aria-label="Property deletion controls">
   <label><input id="checkAllProperties" type="checkbox" disabled> Check All Properties</label>
   <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected Forever</button>
+  <button type="button" class="secondary" id="archiveSelectedProperties" disabled>Archive Selected</button>
+  <label><input id="showArchivedProperties" type="checkbox"> Show archived properties</label>
   <span id="propertySelectionCount" aria-live="polite">0 selected</span>
   <p id="propertyDeleteStatus" class="muted" role="status" aria-live="polite">Loading properties…</p>
 </div>
@@ -639,26 +641,55 @@ function propertyChecks(){
   return [...$('properties').querySelectorAll('input[data-property-select]')];
 }
 function syncPropertySelection(){
-  const checks=propertyChecks(), eligible=checks.filter(c=>c.dataset.eligible==='true');
-  const selected=eligible.filter(c=>c.checked).length;
+  const checks=propertyChecks(), selectedChecks=checks.filter(c=>c.checked);
+  const selected=selectedChecks.length, eligible=selectedChecks.filter(c=>c.dataset.eligible==='true').length;
   const checkAll=$('checkAllProperties'), removeSelected=$('deleteSelectedProperties');
   const blocked=propertyDeleting||!authorized;
-  for(const check of checks)check.disabled=blocked||check.dataset.eligible!=='true';
-  checkAll.checked=eligible.length>0&&selected===eligible.length;
-  checkAll.indeterminate=selected>0&&selected<eligible.length;
-  checkAll.disabled=blocked||eligible.length===0;
+  for(const check of checks)check.disabled=blocked;
+  checkAll.checked=checks.length>0&&selected===checks.length;
+  checkAll.indeterminate=selected>0&&selected<checks.length;
+  checkAll.disabled=blocked||checks.length===0;
   removeSelected.disabled=blocked||selected===0;
-  $('propertySelectionCount').textContent=selected+' selected of '+eligible.length+' deletable';
+  $('archiveSelectedProperties').disabled=blocked||!selectedChecks.some(c=>c.dataset.archived!=='true');
+  $('showArchivedProperties').disabled=blocked;
+  $('propertySelectionCount').textContent=selected+' selected of '+checks.length+' displayed · '+eligible+' eligible for permanent deletion';
 }
 $('checkAllProperties').onchange=()=>{
   if(propertyDeleting||!authorized)return;
-  for(const check of propertyChecks())if(check.dataset.eligible==='true')check.checked=$('checkAllProperties').checked;
+  for(const check of propertyChecks())check.checked=$('checkAllProperties').checked;
   syncPropertySelection();
 };
 $('deleteSelectedProperties').onclick=async()=>{
-  const ids=propertyChecks().filter(c=>c.checked&&c.dataset.eligible==='true').map(c=>c.value);
+  const ids=propertyChecks().filter(c=>c.checked).map(c=>c.value);
   await deleteSavedProperties(ids);
 };
+$('archiveSelectedProperties').onclick=()=>changePropertyListingStatus(propertyChecks().filter(c=>c.checked&&c.dataset.archived!=='true').map(c=>c.value),'archived');
+$('showArchivedProperties').onchange=()=>{if(authorized&&!propertyDeleting)void loadProperties().catch(e=>notify(e.message,true));};
+async function changePropertyListingStatus(ids,next){
+  if(!authorized||propertyDeleting||!ids.length||!['archived','available'].includes(next))return;
+  const status=$('propertyDeleteStatus'),owner=userId;
+  if(propertySaving||propertyMediaWrites){status.textContent='Wait for the property or photo update to finish, then try again.';return;}
+  const chosen=properties.filter(p=>ids.includes(String(p.id)));
+  if(chosen.length!==ids.length||chosen.some(p=>next==='archived'?p.status==='archived':p.status!=='archived')){status.textContent='Property list changed. Refresh and select again.';return;}
+  const description=next==='archived'?'Archive '+ids.length+' selected propert'+(ids.length===1?'y':'ies')+'? This removes the listing from public availability and keeps all linked records and signed leases.':'Publish this archived property as available again? Existing tenant and lease records will remain.';
+  if(!confirm(description))return;
+  propertyDeleting=true;syncPropertySelection();
+  status.textContent=next==='archived'?'Archiving selected properties…':'Publishing property…';
+  try{
+    // RLS and explicit owner filters protect other landlords' property records.
+    let req=supabase.from('properties').update({status:next}).eq('landlord_id',owner).in('id',ids);
+    if(next==='available')req=req.eq('status','archived');
+    const {data,error}=await req.select('id,status');
+    if(error)throw error;
+    if(!authorized||userId!==owner)return;
+    if(!Array.isArray(data)||data.length!==ids.length||new Set(data.map(r=>String(r.id))).size!==ids.length||data.some(r=>!ids.includes(String(r.id))||r.status!==next))throw Error('Supabase did not confirm all selected listing changes. Refresh to check the latest status.');
+    await loadProperties();
+    if(!authorized||userId!==owner)return;
+    status.textContent=next==='archived'?ids.length+' property/properties archived; linked records preserved.':'Property listing published.';
+    notify(status.textContent);
+  }catch(e){if(authorized&&userId===owner){status.textContent='Listing change not confirmed: '+(e.message||e);notify(status.textContent,true);}}
+  finally{propertyDeleting=false;syncPropertySelection();}
+}
 async function loadPropertyDeleteEligibility(){
   const ids=new Set();
   for(let offset=0;;offset+=100){
@@ -676,15 +707,27 @@ async function deleteSavedProperties(ids){
   const status=$('propertyDeleteStatus');
   if(propertySaving||propertyMediaWrites){status.textContent='Wait for the property or photo update to finish, then try again.';return;}
   if(ids.some(id=>!properties.some(p=>String(p.id)===id))){status.textContent='Property list changed. Refresh and select again.';return;}
-  const editing=ids.includes(value('propertyId'));
-  const prompt=ids.length===1?'Permanently delete this property?':'Permanently delete '+ids.length+' selected properties?';
-  if(!confirm(prompt+' This cannot be undone. Properties with linked records or protected leases cannot be deleted.'+(editing?' Unsaved changes and selected photos for the property being deleted will be discarded.':'')))return;
-  propertyDeleting=true;syncPropertySelection();status.textContent='Deleting selected properties…';
+  const owner=userId;
+  propertyDeleting=true;syncPropertySelection();status.textContent='Rechecking selected properties…';
   let deleted=0;
   try{
+    const eligible=await loadPropertyDeleteEligibility();
+    if(!authorized||userId!==owner)return;
+    const allowed=ids.filter(id=>eligible.has(id)),protectedCount=ids.length-allowed.length;
+    if(!allowed.length){
+      status.textContent='None of the selected properties can be permanently deleted because of linked records. Use Archive Selected to remove them from public listings while preserving leases and history.';
+      notify(status.textContent,true);return;
+    }
+    const editing=allowed.includes(value('propertyId'));
+    const prompt='Permanently delete '+allowed.length+' eligible propert'+(allowed.length===1?'y':'ies')+'? This cannot be undone.';
+    const warning=protectedCount?' '+protectedCount+' selected property/properties have linked records and will NOT be deleted. You can archive them separately.':'';
+    if(!confirm(prompt+warning+(editing?' Unsaved changes and selected photos for the property being deleted will be discarded.':''))){status.textContent='Deletion cancelled. No properties were deleted.';return;}
+    ids=allowed;
+    status.textContent='Deleting eligible properties…';
     const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');
+    if(!authorized||userId!==owner)return;
     deleted=await deleteRecords(supabase,'landlord','properties',ids);
-    if(!authorized)return;
+    if(!authorized||userId!==owner)return;
     const deletedIds=new Set(ids);
     for(const id of ids)mediaOpen.delete(id);
     properties=properties.filter(p=>!deletedIds.has(String(p.id)));
@@ -697,11 +740,10 @@ async function deleteSavedProperties(ids){
       status.textContent=deleted+' property/properties deleted. The list could not refresh; reload the dashboard.';
       notify(status.textContent,true);return;
     }
-    status.textContent=deleted+' '+(deleted===1?'property':'properties')+' permanently deleted.';
+    status.textContent=deleted+' '+(deleted===1?'property':'properties')+' permanently deleted.'+(protectedCount?' '+protectedCount+' linked property/properties retained; archive them if needed.':'');
     notify(status.textContent);
   }catch(e){
-    status.textContent='Deletion not confirmed: '+(e.message||e);
-    notify(status.textContent,true);
+    if(authorized&&userId===owner){status.textContent='Deletion not confirmed: '+(e.message||e);notify(status.textContent,true);}
   }finally{propertyDeleting=false;syncPropertySelection();}
 }
 async function loadProperties(){
@@ -719,26 +761,30 @@ async function loadProperties(){
   $('propertyAmenities').disabled=!amenitiesReady;
   $('amenitySetup').hidden=amenitiesReady;
   const root=$('properties');root.replaceChildren();
-  for(const p of properties){
+  const archivedCount=properties.filter(p=>p.status==='archived').length;
+  const displayed=properties.filter(p=>$('showArchivedProperties').checked||p.status!=='archived');
+  for(const p of displayed){
     const box=node('div',undefined,'item');
     const canDelete=eligibleIds.has(String(p.id));
     const checkbox=node('input');checkbox.type='checkbox';checkbox.value=String(p.id);
-    checkbox.dataset.propertySelect='true';checkbox.dataset.eligible=String(canDelete);
+    checkbox.dataset.propertySelect='true';checkbox.dataset.eligible=String(canDelete);checkbox.dataset.archived=String(p.status==='archived');
     checkbox.setAttribute('aria-label','Select '+p.property_name+' · #'+propertyReference(p.id)+' for deletion');
-    checkbox.disabled=!canDelete||propertyDeleting;checkbox.onchange=syncPropertySelection;
+    checkbox.disabled=propertyDeleting||!authorized;checkbox.onchange=syncPropertySelection;
     const selectLabel=node('label',undefined,'property-select-label');
     selectLabel.append(checkbox,node('span','Select property'));
     box.append(selectLabel);
-    if(!canDelete)box.append(node('small',eligibilityError?'Deletion eligibility unavailable.':'Protected or linked records prevent deletion.','muted'));
+    if(!canDelete)box.append(node('small',eligibilityError?'Deletion eligibility unavailable; select to review.':'Linked records: select to review, or archive instead of permanently deleting.','muted'));
     box.append(node('h3',p.property_name+' · #'+propertyReference(p.id)),node('p',propertyAddress(p)));
     const tenantMarker=node('div',undefined,'notice');tenantMarker.dataset.tenantProperty=p.id;tenantMarker.textContent='Checking signed tenant leases…';box.append(tenantMarker);
     box.append(node('p','Monthly rent: '+money(p.monthly_rent)),node('p','Listing status: '+(p.status||'Not set')),node('p',p.description||'No description added.','rb-pre'));
+    if(p.status!=='archived'){
     const link=node('a','Apply for '+propertyAddress(p));link.href=applicationLink(p);link.target='_blank';link.rel='noopener noreferrer';
     box.append(link,node('div'));
     box.append(action('Copy application link',()=>copy(applicationLink(p))));
     box.append(action('Copy public listing link',()=>copy(publicListingURL(p))));
     const listing=node('a','View property listing');listing.href=publicListingURL(p);listing.target='_blank';listing.rel='noopener noreferrer';
     box.append(listing);
+    }else box.append(node('p','Archived — not publicly listed. Linked records remain accessible.','notice'));
 
     box.append(action('Edit',()=>{
       if(propertyDeleting)return;
@@ -746,18 +792,17 @@ async function loadProperties(){
       editPropertyForm(p);
     }));
     const deleteButton=action('Delete',async()=>deleteSavedProperties([String(p.id)]),true);
-    if(!canDelete&&!eligibilityError)deleteButton.disabled=true;
     box.append(deleteButton);
+    box.append(action(p.status==='archived'?'Publish listing again':'Archive property',()=>changePropertyListingStatus([String(p.id)],p.status==='archived'?'available':'archived')));
     box.append(renderMedia(p));
     root.append(box);
   }
-  if(!properties.length)root.textContent='No properties yet.';
+  if(!displayed.length)root.textContent=archivedCount?'No active properties. Select Show archived properties to review archived records.':'No properties yet.';
   syncPropertySelection();
   $('propertyDeleteStatus').textContent=eligibilityError
-    ? 'Could not check bulk deletion eligibility: '+eligibilityError
-    : properties.some(p=>!eligibleIds.has(String(p.id)))
-      ? 'Check All selects every deletable property. Properties with linked records are protected.'
-      : properties.length?'Check individual properties or Check All, then Delete Selected.':'No saved properties to delete.';
+    ? 'Could not check permanent deletion eligibility. Selection and archiving remain available. '+eligibilityError
+    : displayed.length?'Select individual properties or Check All. Eligibility is checked again before permanent deletion. Archive linked properties to preserve their history.':'No displayed properties to select.';
+  if(archivedCount&&!$('showArchivedProperties').checked)$('propertyDeleteStatus').textContent+=' '+archivedCount+' archived properties hidden; select Show archived properties to review.';
   refreshPropertySelects();
   if(!propertySaving)updatePhotoQueue();
   void refreshTenantDirectory();
