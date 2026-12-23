@@ -33,7 +33,7 @@ async function handler(req:Request):Promise<Response>{
  try{
   const raw=await req.text();if(raw.length>2048)return out({error:'Request too large'},413);
   let body;try{body=JSON.parse(raw)}catch{return out({error:'Invalid JSON'},400);}
-  if(['run_test','status_test'].includes(body?.action)){
+  if(['run_test','status_test','provision_ui_test'].includes(body?.action)){
    const bearer=req.headers.get('authorization')||'';
    if(!serverKey(req.headers.get('apikey')||'')&&!(service&&bearer==='Bearer '+service))return out({error:'Server key required'},401);
    if(body.action==='status_test'){
@@ -41,6 +41,10 @@ async function handler(req:Request):Promise<Response>{
     const {data:row,error}=await table().select(fields).eq('id',body.run_id).maybeSingle();
     if(error||!row)return out({error:'Test unavailable'},404);
     return await poll(row,out);
+   }
+   if(body.action==='provision_ui_test'){
+    if(!exact(body,['action','run_id','public_key'])||typeof body.run_id!=='string'||!uuid.test(body.run_id)||typeof body.public_key!=='string'||body.public_key.length>1200)return out({error:'Invalid UI test parameters'},400);
+    return await provisionUITest(body.run_id,body.public_key,out);
    }
    if(!exact(body,['action','run_id','confirm_free'])||!uuid.test(body.run_id)||body.confirm_free!==true)return out({error:'Invalid fixed synthetic test'},400);
    return await runTest(body.run_id,out);
@@ -83,6 +87,37 @@ async function handler(req:Request):Promise<Response>{
   if(saved.error||!saved.data)return out({error:'Order may have been submitted. Do not retry; reconcile manually.'},503);
   return out({entry:safe(saved.data),notice:'Fictional order outcome recorded. No charge; never resubmit.'});
  }catch{return out({error:'Sandbox action unavailable; check existing status rather than retrying an order.'},500);}
+}
+// Admin-only provisioning; password ciphertext can only be opened by the test runner.
+// No provider request is made here, and the fixture receives no ordinary portal profile.
+async function provisionUITest(runId:string,publicKey:string,out:(v:Record<string,unknown>,s?:number)=>Response){
+ let key:CryptoKey;
+ try{
+  key=await crypto.subtle.importKey('spki',Uint8Array.from(atob(publicKey),c=>c.charCodeAt(0)),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+  if((key.algorithm as RsaKeyAlgorithm).modulusLength<2048)return out({error:'RSA key too short'},400);
+ }catch{return out({error:'Invalid RSA public key'},400);}
+ const reserve=await table().insert({id:runId,phase:'provisioning'});
+ if(reserve.error)return out({error:'Test ID already reserved; do not repeat'},409);
+ const identities:string[]=[];
+ try{
+  const make=async(role:'landlord'|'tenant')=>{
+   const email='rt52-'+role+'-'+runId+'@example.com';
+   const password=crypto.randomUUID()+crypto.randomUUID().slice(0,12)+'Aa1!';
+   const created=await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{rentboss_rt52_fixture:runId,rentboss_rt52_role:role}});
+   if(created.error||!created.data.user)throw Error('provision');
+   identities.push(created.data.user.id);
+   const cipher=await crypto.subtle.encrypt({name:'RSA-OAEP'},key,new TextEncoder().encode(password));
+   return {id:created.data.user.id,ciphertext:btoa(String.fromCharCode(...new Uint8Array(cipher)))};
+  };
+  const landlord=await make('landlord'),tenant=await make('tenant');
+  const linked=await cas(runId,0,'provisioning',{landlord_id:landlord.id,tenant_id:tenant.id,phase:'new'});
+  if(linked.error||!linked.data)throw Error('link');
+  return out({run_id:runId,landlord_ciphertext:landlord.ciphertext,tenant_ciphertext:tenant.ciphertext,notice:'Fictional UI test identities provisioned. No order submitted.'});
+ }catch{
+  // A failed fixture remains reserved; no automatic second provision or order.
+  for(const id of identities){try{await admin.auth.admin.deleteUser(id)}catch{/* isolated fixture only */}}
+  return out({error:'Test provisioning stopped; inspect the reserved run and do not retry its ID'},500);
+ }
 }
 async function runTest(runId:string,out:(v:Record<string,unknown>,s?:number)=>Response){
  // Separate ephemeral Auth identities: no requested_role in user metadata, so existing

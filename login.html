@@ -226,6 +226,19 @@ $('loginForm').addEventListener('submit', async event => {
 
     const user = data.user;
 
+    // Staging-only fixture route. This never grants access to production profiles.
+    if (user.app_metadata?.rentboss_rt52_fixture) {
+      const verified = await supabase.auth.getUser();
+      const metadata = verified.data?.user?.app_metadata;
+      if (verified.error || !/^[0-9a-f-]{36}$/i.test(metadata?.rentboss_rt52_fixture || '') ||
+          !['landlord', 'tenant'].includes(role) || metadata?.rentboss_rt52_role !== role) {
+        await supabase.auth.signOut({scope:'local'});
+        throw new Error('Choose the assigned fictional account role.');
+      }
+      window.location.replace('screening-sandbox.html?role=' + role);
+      return;
+    }
+
     if (role === 'admin') {
 
       const { data: admin, error: adminError } =
@@ -339,4 +352,5 @@ $('loginForm').addEventListener('submit', async event => {
 
 </body>
 </html>
+
 
