@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta name="viewport" content="width=device-width"><style>body {font-family:sans-serif;margin:12px}label{display:block;margin:8px 0}input:not([type=checkbox]),textarea {max-width:100%;width:100%;box-sizing:border-box}button{margin:4px}</style><div id="root"></div>
+<script type="module">
+import {mountRevisionDraft,mountTenantRevisions} from '../../lease-revision-draft.js';
+const root=document.querySelector('#root'), id='original-lease',revId='revision-id',hash='a'.repeat(64);
+const lease={id,status:'completed',tenant_name:'Tenant',tenant_email:'tenant@example.test',landlord_signature:'Landlord',landlord_signed_at:'2027-01-01',tenant_signed_at:'2027-01-02',monthly_rent:1200,lease_content:'Original agreement',custom_terms:'Original terms'};
+let draft=null,row=null,role='landlord';
+function snapshot(){return {format:'rentboss-amendment-v1',base_lease_id:id,revision_no:1,property_id:'property-fixture',property_address:'100 Example Street',original_sha256:'b'.repeat(64),prior_revision_id:null,prior_revision_sha256:null,landlord_name:'Landlord',tenant_name:'Tenant',proposal:structuredClone(draft)}}
+function preview(){return {snapshot:snapshot(),agreement_sha256:hash}}
+const pdfBytes=new TextEncoder().encode('%PDF-fixture');
+const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pdfBytes)),b=>b.toString(16).padStart(2,'0')).join('');
+const payload={pdf:btoa(String.fromCharCode(...pdfBytes)),sha256};
+const client={rpc:async(name,args)=>{
+ let data;
+ if(name==='rb_list_lease_revisions')data=row?[structuredClone(row)]:[];
+ else if(name==='rb_get_lease_revision_draft')data=draft?{proposal:structuredClone(draft),updated_at:'2027-01-01'}:null;
+ else if(name==='rb_save_lease_revision_draft'){draft=structuredClone(args.p_proposal);data=id;}
+ else if(name==='rb_landlord_sign_revision'){if(role!=='landlord'||args.p_review_sha256!==hash||!args.p_consent||args.p_signature!=='Landlord')return {error:{message:'Bad signature'}};row={...preview(),id:revId,revision_no:1,status:'sent',landlord_signature:'Landlord',landlord_signed_at:'2027-01-01',landlord_consent_version:'revision-consent-v1'};draft=null;data=revId;}
+ else if(name==='rb_tenant_sign_revision'){if(role!=='tenant'||args.p_review_sha256!==hash||!args.p_consent||args.p_signature!=='Tenant')return {error:{message:'Bad countersign'}};row={...row,status:'completed',tenant_signature:'Tenant',tenant_signed_at:'2027-01-02',tenant_consent_version:'revision-consent-v1'};data=revId;}
+ else return {error:{message:'Unexpected RPC '+name}};
+ return {data,error:null};
+},functions:{invoke:async(name,{body})=>{
+ if(name!=='lease-revision-pdf')throw Error('unexpected renderer');
+ return {data:{...payload,...(body.mode==='preview'?{record:preview()}:body.mode==='review'?{record:structuredClone(row)}:{})},error:null};
+}}};
+window.openTenant=async()=>{role='tenant';root.replaceChildren();await mountTenantRevisions(root,lease,client,()=>role==='tenant');};
+window.openLandlord=async()=>{role='landlord';root.replaceChildren();await mountRevisionDraft(root,lease,client,()=>role==='landlord');};
+window.getState=()=>({draft,row,role});await window.openLandlord();window.ready=true;
+</script>
