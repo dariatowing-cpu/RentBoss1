@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RentBoss1 | Landlord Dashboard</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="accessibility-features.css">
 <link rel="stylesheet" href="screening.css">
 <style>
 *{box-sizing:border-box}
@@ -127,6 +128,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label class="rb-check"><input type="checkbox" id="amenity_other">Other</label>
 <label for="amenity_other_text">Other amenities or information (visible to tenants)</label>
 <textarea id="amenity_other_text" rows="3" maxlength="1000" placeholder="Describe any other amenities."></textarea>
+<div id="propertyAccessibility"></div>
 </fieldset>
 <div class="property-upload-form">
   <h3>Property pictures</h3>
@@ -297,6 +299,7 @@ import { watchPortal } from './portal-session.js';
 import { db } from './config.js';
 import {leaseGmailDetails} from './lease-email.js';
 import {preferenceNotes,preferenceSummary,readPreferences} from './lease-options.js';
+import {mountAccessibility,updateAccessibilityAmenities} from './accessibility-features.js';
 import {mountRevisionDraft} from './lease-revision-draft.js';
 import {isMasterState,syncMaster,readPacket,withMaster,masterErrors,mountMasterFields} from './master-lease.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
@@ -312,9 +315,11 @@ let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues=
 let amenitiesReady = false;
 const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
 const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jacuzzi","hot_plate"];
+const propertyAccessibility=mountAccessibility($('propertyAccessibility'),{mode:'property'});
 function hasHeat(type){return typeof type==='string' && Boolean(type.trim()) && !/^(none|no|no heat|false)$/i.test(type.trim());}
 function populateAmenities(p){
   const extra=p.rb_amenities||{};
+  propertyAccessibility.setSelected(extra);
   for(const key of basicAmenityKeys)$('amenity_'+key).checked=p[key]===true;
   for(const key of additionalAmenityKeys)$('amenity_'+key).checked=extra[key]===true;
   $('amenity_heat').checked=hasHeat(p.heating_type);
@@ -330,7 +335,7 @@ function collectAmenities(previous={}){
   record.heating_type=$('amenity_heat').checked?(value('amenity_heating_type')||'Yes'):'None';
   extras.other=$('amenity_other').checked;
   extras.other_text=extras.other?value('amenity_other_text'):'';
-  record.rb_amenities=extras;
+  record.rb_amenities=updateAccessibilityAmenities(extras,propertyAccessibility.getSelected());
   return record;
 }
 $('amenity_heating_type').addEventListener('input',()=>{if(value('amenity_heating_type'))$('amenity_heat').checked=true;});
@@ -794,7 +799,7 @@ $('propertyPhotos').onchange=()=>{
   updatePhotoQueue();
 };
 function clearProperty(){
-  discardPendingPhotos();$('propertyForm').reset();$('propertyId').value='';
+  discardPendingPhotos();$('propertyForm').reset();propertyAccessibility.clear();$('propertyId').value='';
   $('propertyFormHeading').textContent='Add Property';
   $('propertyPhotoProgress').textContent='';updatePhotoQueue();
 }

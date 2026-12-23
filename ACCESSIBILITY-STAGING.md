@@ -1,0 +1,6 @@
+# Accessibility Features — staging
+- Both the public property rental application and the tenant portal rental application contain the same nine optional native checkboxes grouped by bedroom, bathroom and adaptive equipment.
+- The landlord's Add/Edit Property form advertises verified property attributes in the existing `rb_amenities` JSON. Unchecked or unverified attributes are not advertised; the public listing displays only explicitly selected features.
+- Listing application selections are a temporary private checklist, never sent with the application. Tenant portal selections can be restored from the existing private draft (`personal`), never shared in `answers`, applicant notes, screening, or leases. A property-code lookup shows published features without sending selections.
+- No new database columns or migration are required if the existing property amenities and tenant drafts installations are present. Confirm those existing installations and test on an isolated environment before deployment.
+- Run `node --test tests/accessibility-features.test.mjs`. Do not merge or enable production master lease signing; this branch inherits the release gates from lease-application-options-staging.
