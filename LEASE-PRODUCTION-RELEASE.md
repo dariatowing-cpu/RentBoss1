@@ -1,25 +1,39 @@
-# RentBoss1 production rollout (legal clearance confirmed by owner)
+# RentBoss1 production rollout
 
-This candidate includes the shared lease application options, the master lease template,
-and a separate revision workflow for signed leases. The existing signatures and documents
-are never edited or replaced. It integrates the current tenant directory, smoking rules,
-accessibility settings and portal navigation.
+The owner confirmed legal review for the NY lease and revision. The candidate retains the
+current tenant directory, smoking rules, accessibility settings and portal navigation.
+The existing signatures and documents are never edited or replaced. Additional signers
+or changed signing parties require an independent signing process. Master fixed-term
+and certain smoking selections are blocked from signing pending template support.
 
-Release safety: install the five new schema/gate scripts in dependency order, then the
-trusted PDF functions with JWT checking. Both release flags default to false; the
-existing signing flow remains available. Private revision drafts may be prepared.
-Do not enable the flags without a hosted test of authenticated landlord and tenant
-accounts, unauthorized access, verified PDF rendering/storage and downloads.
-No paid background screening or payment changes are included.
+## Verified release checks
+- 45 automated regression tests passed.
+- Chromium desktop and mobile revision review/signing with simulated client backend passed.
+- Isolated hosted PostgreSQL transaction (rolled back) tested revision roles and preservation.
+- The exact staged Edge renderer generated a 19-page master lease and amendment.
+- On the isolated Supabase staging project, three actual fictional Auth accounts signed in.
+  Disabled release flags blocked signing. Enabled staging flags permitted landlord-first
+  signing and tenant countersigning. Both signers downloaded byte-identical canonical
+  19-page master PDFs with verified SHA-256 and rendered Unicode text. An unrelated
+  authenticated user was denied. Signed lease tampering was rejected.
+- Hosted amendment preview, landlord signature, tenant review and signature, and final
+  canonical PDF download all passed. Review and final PDF hashes were verified, signers
+  received identical PDF bytes, and the original signed lease and PDF were unchanged.
+- Stage release flags were reset false; account-provisioning and public fixture-test
+  endpoints were closed. The test records exist only in the isolated staging project.
 
-Verification completed:
-- 44 local automated regression tests (including hosted-schema-compatible SQL fixtures).
-- Chromium revision review and signing with simulated backend, desktop and mobile.
-- PostgreSQL staging transaction: authenticated role simulations, revision signing,
-  outsider rejection, PDF digest using fixture bytes, and original-record preservation;
-  fixture transaction rolled back.
-- Both PDF functions deployed on staging with JWT verification; runtime E2E pending.
+## Production installation
+Supabase rejected/expired the connector's production migration authorization. No live
+database or website changes were made by the release task.
 
-Supported master lease signing is limited to one authenticated signer per party.
-Fixed-term, certain smoking choices and additional signers are deliberately blocked
-in the master template until a suitable reviewed template is implemented.
+Only the owner should approve/run `supabase/install-lease-production-release.sql`
+in the original RentBoss1 project `vuhavhknmgyiyqfakfyj`. The installation is a single
+transaction and checks the counts and content digest of pre-existing signed leases and
+the signature audit count. It refuses an already-installed release schema and leaves
+both signing flags disabled. Inspect the result before proceeding.
+
+Then deploy the two reviewed JWT-required Edge bundles, merge this gated pull request,
+verify the GitHub Pages deploy, confirm that the production renderers reject anonymous
+requests, verify original lease/audit preservation and access grants, and only then
+enable the reviewed live signing workflows. The previous signed PDFs are not overwritten.
+No payment/screening or plan changes are included.
