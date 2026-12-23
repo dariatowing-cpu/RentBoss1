@@ -13,7 +13,7 @@ accounts, unauthorized access, verified PDF rendering/storage and downloads.
 No paid background screening or payment changes are included.
 
 Verification completed:
-- 43 local automated regression tests (including hosted-schema-compatible SQL fixtures).
+- 44 local automated regression tests (including hosted-schema-compatible SQL fixtures).
 - Chromium revision review and signing with simulated backend, desktop and mobile.
 - PostgreSQL staging transaction: authenticated role simulations, revision signing,
   outsider rejection, PDF digest using fixture bytes, and original-record preservation;
