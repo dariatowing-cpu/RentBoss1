@@ -49,7 +49,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
  const alive=()=>!closed&&active()&&root.isConnected;
  const available=()=>getProperties().filter(p=>p?.id&&p.status==='available'&&listingReady(p));
  const current=()=>available().find(p=>String(p.id)===propertyId);
- const tabs=[['apartments','Apartments.com'],['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
+ const tabs=[['network','Advertise across sites'],['apartments','Apartments.com'],['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
  for(const [key,label] of tabs){const b=button(label,()=>{if(!alive())return;mode=key;status.textContent='';render();});b.dataset.mode=key;controls.append(b);}
  root.replaceChildren(heading,el('p','Prepare a listing once. Select one or more advertising websites, or choose Airbnb. No external ad is published or charged automatically.'),controls,pickerLabel,status,panel);
  picker.addEventListener('change',()=>{propertyId=picker.value;status.textContent='';render();});
@@ -73,6 +73,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   const scopeMode=mode,scopeProperty=propertyId;
   const stillCurrent=()=>alive()&&current()&&mode===scopeMode&&propertyId===scopeProperty;
   const apartments=()=>apartmentPanel({p,amenities:fields,photoURL,el,button,external,active:()=>stillCurrent()&&current()===p});
+  if(mode==='network'){panel.append(apartmentPanel({p,amenities:fields,photoURL,el,button,external,active:()=>stillCurrent()&&current()===p,network:{referenceSites,publicURL,nextdoorShareURL,address,money}}));return;}
   if(mode==='apartments'){panel.append(apartments());return;}
   const sites=scopeMode==='free'?freeSites:scopeMode==='paid'?paidSites:referenceSites;
   const scopeKey=id=>JSON.stringify([scopeProperty,scopeMode,id]);
@@ -193,7 +194,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   update();
  }
  render();
- return {refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();submissionPlans.clear();root.replaceChildren();}};
+ return {advertise:id=>{if(!alive())return;mode='network';propertyId=String(id);status.textContent='';render();root.scrollIntoView({block:'start'});},refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();submissionPlans.clear();root.replaceChildren();}};
 }
 
 const listingPage='https://www.apartments.com/rental-manager/list-property-for-rent';
@@ -210,24 +211,65 @@ export function apartmentFields(p,amenities){
  ].map(([label,value])=>[label,clean(value)]);
 }
 
-export function apartmentPanel({p,amenities,active,photoURL,el,button,external}){
+export function apartmentPanel({p,amenities,active,photoURL,el,button,external,network}){
  const box=el('section');box.className='item';
  const valid=()=>box.isConnected&&active()&&p.status==='available';
  const note=el('p');note.setAttribute('role','status');
  const open=external('Open Apartments.com listing form',listingPage);
  open.onclick=e=>{if(!valid())e.preventDefault();};
- box.append(el('h4','Apartments.com • '+p.property_name),
+ if(network)box.append(el('h4',p.property_name),el('p','Check the unit, rent, bathroom count, size and move-in date. Edits are temporary and apply only to this draft.'),note);
+ else box.append(el('h4','Apartments.com • '+p.property_name),
   el('p','Review these fields, then open the listing form in a second tab. Copy each value and paste it into the matching field. Edits here last until you change the selection or refresh.'),
   open,note);
  const grid=el('div');grid.className='grid';box.append(grid);
  const inputs=[];
- for(const [label,value] of apartmentFields(p,amenities)){
+ for(const [label,value] of rentalFields(p,amenities)){
   const row=el('div'),wrap=el('label',label),input=el(label==='Description'?'textarea':'input');
   if(label==='Description'){input.rows=6;row.style.gridColumn='1 / -1';}
   input.value=value;input.placeholder=label==='Unit'?'If applicable':'Check before posting';
   input.setAttribute('aria-label',label);
   wrap.append(input);row.append(wrap,button('Copy '+label,()=>copyField(inputs.indexOf(input))));
   inputs.push(input);grid.append(row);
+ }
+ if(network){
+  const {referenceSites,publicURL,nextdoorShareURL,address,money}=network;
+  const layout=el('div');layout.className='grid';
+  const groups=[
+   ['TurboTenant','https://rental.turbotenant.com/','Check Properties → Manage Marketing for an existing ad first. Turn on marketing once for eligible partners. Availability varies by building, region and plan.',referenceSites.slice(0,27)],
+   ['Zillow Rental Manager','https://www.zillow.com/rental-manager/post-a-listing/','Use one standard listing. Check for an existing feed first.',referenceSites.filter(([id])=>['Zillow','Trulia','HotPads'].includes(id))],
+   ['Zumper / PadMapper','https://www.zumper.com/','Check Zumper syndication before creating a second listing. PadMapper placement depends on eligibility.',referenceSites.filter(([id])=>id==='PadMapper')],
+   ['Facebook Marketplace','https://www.facebook.com/marketplace/create/rental','Create a rental listing manually if available in your account.',referenceSites.filter(([id])=>id==='Facebook Marketplace')]
+  ];
+  function route(name,url,help,sites){
+   const card=el('div');card.className='item';
+   const a=external(name,url);
+   a.onclick=e=>{if(!valid())e.preventDefault();};
+   card.append(a,el('p',help));
+   const details=el('details');details.append(el('summary',sites.length+' possible '+(sites.length===1?'destination':'destinations')),el('p',sites.map(s=>s[1]).join(' · ')));card.append(details);layout.append(card);
+  }
+  for(const group of groups)route(...group);
+  try{route('Share on Nextdoor',nextdoorShareURL(p,publicURL,address,money),'Uses the saved public property. Review on your Business Page before posting.',referenceSites.filter(([id])=>id==='Nextdoor'));}catch{}
+  const get=()=>inputs.map(n=>n.value.trim());
+  const download=button('Download UI.Vision macro',()=>{
+   if(!valid())return;
+   try{
+    const macro=createRentalMacro(get(),p.id);
+    const a=el('a');a.download=macro.Name+'.json';
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(macro,null,2)],{type:'application/json'}));a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    note.textContent='Import this snapshot in UI.Vision. Run it on the correct listing form only. Download a fresh copy after changes.';
+   }catch(e){note.textContent=e.message;}
+  });
+  const copyAd=button('Copy full ad',async()=>{
+   if(!valid())return;
+   try{await navigator.clipboard.writeText(inputs.map(n=>n.value.trim()?n.getAttribute('aria-label')+': '+n.value.trim():'').filter(Boolean).join('\n')+'\n'+publicURL(p));note.textContent='Ad copied. Review each site’s link rules.';}
+   catch{note.textContent='Use the individual copy buttons.';}
+  });
+  const tools=el('div');tools.className='rb-actions';tools.append(download,copyAd);
+  box.insertBefore(el('h4','1. Check your listing details'),grid);
+  box.append(el('h4','2. Fill your listing form'),tools,
+   el('p','Import the JSON into UI.Vision, open the correct rental editor and run it on each step where permitted. It tries to fill uniquely matched blank fields on TurboTenant, Zillow, Zumper, Rentler and Rentberry. Check all values and add photos yourself. Use Copy full ad for other sites.'),
+   el('h4','3. Review and publish with each provider'),el('p','Start with TurboTenant. Check existing ads before using another service. Each site decides where ads appear. No fees or publication are authorized by these buttons.'),layout);
  }
  let cursor=0;
  const next=button('Copy street address first',()=>copyField(cursor));
@@ -301,6 +343,79 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external})
    }catch{progress.textContent='Photo unavailable. Check the property photos.';}
   }
  }));
- box.append(el('p','Check for an existing listing, verify availability, fees and contact details, upload your photos, then review and publish on Apartments.com. This tool does not submit or pay for an ad.'));
+ if(!network)box.append(el('p','Check for an existing listing, verify availability, fees and contact details, upload your photos, then review and publish on Apartments.com. This tool does not submit or pay for an ad.'));
  return box;
+}
+
+// This function runs in UI.Vision on the current form, without RentBoss1 credentials.
+function fillRentalForm(data){
+ const allowed=['rental.turbotenant.com','www.zillow.com','www.zumper.com','www.rentler.com','rentberry.com'];
+ if(location.protocol!=='https:'||!allowed.includes(location.hostname)||window.top!==window.self)throw Error('Open an approved rental listing editor in the main tab.');
+ if(document.querySelector('input[type=password],input[autocomplete^="cc-"]'))throw Error('Leave login and payment pages first.');
+ const aliases=[
+  ['street address','address line 1','property address','street','address','streetAddress','address1'],
+  ['unit number','apartment number','unit','unitNumber','apt'],
+  ['city','property city'],['state','property state'],['zip','zip code','postal code','zipcode'],
+  ['property type','propertyType'],['monthly rent','rent','rent amount','monthlyRent','rent price'],
+  ['beds','bedrooms','number of bedrooms','bedroom count'],['baths','bathrooms','number of bathrooms','bathroom count'],
+  ['sqft','square feet','square footage','sq ft'],['available date','available from','date available','available on','availability date'],
+  ['listing title','listing headline','property name','ad title'],['listing description','description','property description','rental description']
+ ];
+ const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const inputs=Array.from(document.querySelectorAll('input,textarea,select')).filter(n=>n.getClientRects().length&&!n.disabled&&!n.readOnly&&!n.closest('[hidden],[inert],[aria-hidden=true]')&&['text','number','textarea','select-one','date','tel'].includes(n.type));
+ const identify=n=>{
+  const names=[...Array.from(n.labels||[],l=>l.innerText),n.getAttribute('aria-label'),n.name,n.id,n.placeholder].map(norm);
+  const matches=aliases.map((a,i)=>a.some(s=>names.includes(norm(s)))?i:-1).filter(i=>i>=0);
+  return matches.length===1?matches[0]:-1;
+ };
+ const keys=inputs.map(identify);
+ if(!keys.some(i=>[0,6,7,8,9,11,12].includes(i))||!/(rent|listing|property|unit details|add a home)/i.test(document.body.innerText))throw Error('No matching rental fields. Open the listing editor.');
+ for(const i of [0,1,4]){
+  if(data[i]&&inputs.some((n,k)=>keys[k]===i&&n.value.trim()&&norm(n.value)!==norm(data[i])))throw Error('Address or unit differs. Verify the listing.');
+ }
+ const filled=[];
+ for(let i=0;i<data.length;i++){
+  if(!data[i]||keys.indexOf(i)<0||keys.lastIndexOf(i)!==keys.indexOf(i))continue;
+  const n=inputs[keys.indexOf(i)];
+  if(!n.isConnected||n.value.trim()||n.disabled||!n.getClientRects().length)continue;
+  let v=data[i];
+  if(n.type==='select-one'){
+   const option=Array.from(n.options).find(o=>!o.disabled&&o.value&&[o.value,o.text].some(s=>s.trim().toLowerCase()===v.toLowerCase()));
+   if(!option)continue;
+   v=option.value;
+  }
+  if(n.maxLength>0&&v.length>n.maxLength)continue;
+  const proto=n.type==='textarea'?HTMLTextAreaElement.prototype:n.type==='select-one'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto,'value').set.call(n,v);
+  if(n.value!==v){Object.getOwnPropertyDescriptor(proto,'value').set.call(n,'');continue;}
+  for(const name of ['input','change'])n.dispatchEvent(new Event(name,{bubbles:true}));
+  if(n.value===v)filled.push(aliases[i][0]);
+ }
+ return filled.length?'Filled '+filled.join(', ')+'. Review all fields before publishing.':'No unique empty fields matched. Use the copy buttons.';
+}
+export function createRentalMacro(values,id){
+ if(values.length!==13||!values[0]||!(Number(values[6])>0))throw Error('Enter the street address and monthly rent.');
+ // Keep user text out of executable code and UI.Vision variable expansion.
+ const payload=encodeURIComponent(JSON.stringify(values)).replace(/'/g,'%27');
+ return {Name:'RentBoss1-'+String(id).replace(/[^a-z0-9-]/gi,'').slice(-12),Commands:[
+  {Command:'executeScript',Target:'return ('+fillRentalForm.toString()+')(JSON.parse(decodeURIComponent("'+payload+'")));',Value:'rbResult',Description:'Fill blank fields on the current listing step'},
+  {Command:'echo',Target:'$'+'{rbResult}',Value:'blue',Description:'Review the result'}
+ ]};
+}
+function rentalFields(p,amenities){
+ const rows=apartmentFields(p,amenities);
+ const original=rows[0][1];
+ let street=original;
+ const zip=street.match(/\b\d{5}(?:-\d{4})?$/);
+ if(zip&&street.length>zip[0].length+4){
+  if(!rows[4][1])rows[4][1]=zip[0];
+  if(rows[4][1]===zip[0])street=street.slice(0,zip.index).replace(/[,\s]+$/,'');
+ }
+ for(const key of [3,2]){
+  const suffix=rows[key][1];
+  if(suffix&&street.toLowerCase().endsWith(' '+suffix.toLowerCase()))street=street.slice(0,-suffix.length).replace(/[,\s]+$/,'');
+ }
+ if(street)rows[0][1]=street;
+ if(!rows[7][1]&&/^studio$/i.test(rows[5][1]))rows[7][1]='0';
+ return rows;
 }
