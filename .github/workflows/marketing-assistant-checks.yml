@@ -1,0 +1,26 @@
+name: Marketing assistant checks
+on:
+  pull_request:
+    paths:
+      - 'marketing-assistant.js'
+      - 'marketing.js'
+      - 'landlord.html'
+      - 'tests/marketing-assistant.test.mjs'
+      - '.github/workflows/marketing-assistant-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check module syntax
+        run: |
+          node --input-type=module --check < marketing-assistant.js
+          node --input-type=module --check < marketing.js
+      - name: Test marketing options and Airbnb pricing
+        run: node tests/marketing-assistant.test.mjs
