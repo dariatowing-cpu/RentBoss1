@@ -1,4 +1,4 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=3';
+import {mountMarketAssistant} from './marketing-assistant.js?v=4';
 // Marketing destinations are a directory, not authenticated feed integrations.
 // Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
