@@ -1,3 +1,4 @@
+import {mountMarketAssistant} from './marketing-assistant.js?v=1';
 // Marketing destinations are a directory, not authenticated feed integrations.
 // Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
@@ -79,6 +80,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  const stop=B('Stop Marketing Selected',()=>apply('archived'),'secondary');
  const clear=B('Clear Selection',()=>{selected.clear();render();},'secondary');
  toolbar.append(allLabel,start,stop,clear);
+ const assistantRoot=E('section',null,'item');
  const directory=E('section',null,'item');
  directory.append(E('h3','Rental advertising websites'),E('p','All destinations listed in TurboTenant’s self-managed rental advertising directory. These are reference links, not connected RentBoss1 syndication feeds. Open a site to check its listing requirements or post manually. Never pay a fee without reviewing it.'));
  function addSites(title,sites){
@@ -91,7 +93,8 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  addSites('Additional independent listing options',optionalMarketingSites);
  directory.append(link('Nextdoor Publishing API application','https://developer.nextdoor.com/reference/applying-for-access'),E('p','Nextdoor: use a Business Page for promotional posts. API-based publishing requires approval and account authorization. Facebook Marketplace: post and remove your own listings manually.','muted'));
  directory.append(link('Source: TurboTenant advertising partner list','https://support.turbotenant.com/en/articles/4004016-where-does-turbotenant-advertise-my-rental-listing'));
- root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: automatic posting and removal require authorized partner integrations. Until connected, use the links below and remove any separately posted ads manually.','notice'),summary,toolbar,status,list,directory);
+ root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: automatic posting and removal require authorized partner integrations. Until connected, use the links below and remove any separately posted ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
+ const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL});
  function rows(){return (getProperties()||[]).filter(p=>p?.id);}
  function eligible(p){return ['available','archived'].includes(p.status);}
  function sync(){
@@ -131,6 +134,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
    list.append(row);
   }
   sync();
+  assistant.refresh();
  }
  checkAll.onchange=()=>{if(busy||!alive())return;selected=checkAll.checked?new Set(rows().filter(eligible).map(p=>String(p.id))):new Set();render();};
  async function apply(target){
@@ -149,5 +153,5 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
   finally{busy=false;if(alive())render();}
  }
  render();
- return {refresh:render,close:()=>{closed=true;selected.clear();root.replaceChildren();}};
+ return {refresh:render,close:()=>{closed=true;selected.clear();assistant.close();root.replaceChildren();}};
 }
