@@ -10,8 +10,6 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
-header{background:#103b40;color:white;padding:18px 24px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-header a{color:white}
 main{max-width:1000px;margin:auto;padding:22px}
 .card{background:white;border:1px solid #dce5eb;border-radius:15px;padding:24px;margin:16px 0}
 .hero{display:grid;grid-template-columns:1.5fr 1fr;gap:22px;align-items:start}
@@ -51,9 +49,17 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 .honey{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 </style>
 <link rel="stylesheet" href="portal-nav.css?v=1">
+<link rel="stylesheet" href="public-header.css">
 </head>
 <body>
-<header><strong>RentBoss1</strong><a href="index.html">Home</a></header>
+<header class="public-header">
+  <a class="brand" href="index.html">RentBoss1</a>
+  <nav aria-label="Main">
+    <a href="index.html#features">Features</a>
+    <a href="login.html">Sign In</a>
+    <a href="register.html">Register</a>
+  </nav>
+</header>
 <main>
 <p id="notice" role="status">Loading rental listing...</p>
 <div id="listing" hidden>

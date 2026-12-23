@@ -10,10 +10,8 @@
 body{margin:0;background:#f2f7f7;color:#173a3c;font:16px/1.5 system-ui,sans-serif}
 *{box-sizing:border-box}
 main{margin:0 auto;max-width:940px;padding:16px clamp(14px,4vw,36px)}
-header{background:#103b40;color:white}
-header main,.tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-header main strong{font-size:1.38rem;letter-spacing:-.04em}
-header small{color:#b8ece1;font-weight:700}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sample-notice{color:#075d55;font-weight:700}
 h1{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.04em;margin:14px 0 10px}
 p{margin:6px 0}
 button{background:#08796b;color:white;padding:10px 14px;border-radius:9px;font:inherit;cursor:pointer;border:0;margin:5px 3px}
@@ -30,10 +28,19 @@ label{font-weight:600;margin:10px 0}
 #footer{font-size:.9rem;color:#546c6b}
 </style>
 <link rel="stylesheet" href="portal-nav.css?v=1">
+<link rel="stylesheet" href="public-header.css">
 </head>
 <body>
-<header><main><strong>RentBoss1</strong><small>SAMPLE SCREENING &nbsp; / &nbsp; NO REAL CHARGES</small></main></header>
+<header class="public-header">
+  <a class="brand" href="index.html">RentBoss1</a>
+  <nav aria-label="Main">
+    <a href="index.html#features">Features</a>
+    <a href="login.html">Sign In</a>
+    <a href="register.html">Register</a>
+  </nav>
+</header>
 <main>
+<small class="sample-notice">SAMPLE SCREENING &nbsp; / &nbsp; NO REAL CHARGES</small>
 <h1>Try a tenant screening</h1>
 <p>Use the sample details. No information goes to Stripe or Red Trends. No payment is made. Choose a scenario to restart.</p>
 <div class="tools"><select id="scenario" aria-label="Example scenario"><option value="NY">New York · landlord pays</option><option value="other">Example with both payer options</option></select><button id="reset">Start over</button></div>
