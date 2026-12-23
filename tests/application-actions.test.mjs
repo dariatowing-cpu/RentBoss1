@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {landlordRequests} from '../rentals.js';
 import {landlordInbox} from '../applicant-inbox.js';
+import {packPreferences} from '../lease-options.js';
 class Element {
-  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.value='';this.textContent='';this.disabled=false;this.checked=false;this.hidden=false;this.attributes={};this.classList={add:cls=>{this.className=(this.className||'')+' '+cls}}}
+  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.value='';this.textContent='';this.disabled=false;this.checked=false;this.hidden=false;this.attributes={};this.style={};this.classList={add:cls=>{this.className=(this.className||'')+' '+cls}}}
   append(...children){for(const child of children){this.children.push(child);if(child instanceof Element){child.parentElement=this;}}}
+  prepend(...children){for(const child of children){if(child instanceof Element)child.parentElement=this;}this.children.unshift(...children);}
+  insertBefore(child,before){if(child instanceof Element)child.parentElement=this;this.children=this.children.filter(x=>x!==child);const index=this.children.indexOf(before);this.children.splice(index<0?this.children.length:index,0,child);}
   replaceChildren(...children){this.children=[];this.textContent='';this.append(...children);}
   setAttribute(key,value){this.attributes[key]=value;}
   add(option){this.append(option);}
@@ -33,12 +36,16 @@ const db={rpc:async(name,params)=>{
   if(name==='rb_inbox_api'&&params.op==='list')return{data:[{id:'request1',folder:'inbox'}]};
   throw Error('Unexpected RPC '+name+' '+params.op);
 }};
-for(const enhanced of [false,true]){
+for(const withPreferences of [false,true])for(const enhanced of [false,true]){
+  if(withPreferences)answers.lease_preferences=packPreferences('',{61:'Tenant',125:true});else delete answers.lease_preferences;
   calls=[];decision='pending';opened=[];
   const root=new Element('div'),openPortalLease=async id=>opened.push(id);
   if(enhanced)await landlordInbox(db,root,{properties:[property],openPortalLease});
   else await landlordRequests(db,root,[property],openPortalLease);
   assert(card(root),'Applicant card is visible');
+  const options=card(root).querySelectorAll('details').find(d=>d.dataset.leasePreferences);
+  assert.equal(!!options,withPreferences,'Only submitted lease preferences should appear');
+  if(withPreferences){assert.equal(options.querySelectorAll('select').find(x=>x.attributes['aria-label']==='Electric').value,'Tenant');assert.equal(options.querySelectorAll('input').find(x=>x.attributes['aria-label']==='Venmo').checked,true);}
   for(const label of ['Approve Tenant','Deny','Sign Lease'])assert(btn(card(root),label),label+' is on applicant card');
   assert.equal(card(root).querySelector('details').open,undefined,'Actions are not inside a collapsed application');
   assert.equal(card(root).querySelectorAll('[data-private]').length,0,'Private applicant fields not rendered');
