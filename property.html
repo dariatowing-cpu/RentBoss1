@@ -6,6 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>RentBoss1 | Rental Listing</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="accessibility-features.css?v=1">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f8fc;color:#172b40;font:16px/1.5 Arial,sans-serif}
@@ -102,6 +103,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <label>Monthly income ($)<input id="appIncome" type="number" min="0" step=".01"></label>
 <label>Desired move-in date<input id="appMoveIn" type="date"></label>
 <label>Number of occupants<input id="appOccupants" type="number" min="1" step="1" value="1" required></label>
+<div id="applicationAccessibility"></div>
 <label>Additional information<textarea id="appNotes" rows="4" maxlength="3000"></textarea></label>
 <button id="sendApplication" type="submit">Submit full application</button>
 </form><p id="applicationStatus" role="status" aria-live="polite"></p>
@@ -113,6 +115,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <script type="module">
 import {db} from './config.js';
 import { smokingPolicy, smokingPolicies } from './smoking-policy.js';
+import {mountAccessibility,listedAccessibility} from './accessibility-features.js';
 const $=id=>document.getElementById(id);
 const bucket='rentboss-property-photos';
 const slots=Array.from({length:10},(_,i)=>i+1);
@@ -163,6 +166,7 @@ function render(p){
  const policy=smokingPolicy(p);
  if(policy)values.push(['Smoking policy',smokingPolicies[policy]]);
   for(const [key,label] of [["kitchen","Kitchen"],["washer","Washer"],["dryer","Dryer"],["dishwasher","Dishwasher"],["pool","Pool"],["jacuzzi","Jacuzzi"],["hot_plate","Hot plate"]])values.push([label,typeof extra[key]==='boolean'?extra[key]:null]);
+  for(const [,label] of listedAccessibility(p.accessibility_features))values.push([label,'Listed by landlord']);
   if(extra.other===true||extra.other_text)values.push(['Other',extra.other_text||'Yes']);
   amenities.replaceChildren();
   for(const [label,v] of values){if(v===null||v===undefined||v==='')continue;amenities.append(make('div',undefined));const d=amenities.lastChild;d.className='amenity';d.append(make('strong',label),make('div',typeof v==='boolean'?(v?'Yes':'No'):v));}
@@ -225,6 +229,7 @@ async function wirePropertyForms(client,p){
     $('appName').value=user.user_metadata?.full_name||'';
     $('appEmail').value=user.email||'';
     $('appPhone').value=user.user_metadata?.phone||'';
+    mountAccessibility($('applicationAccessibility'),{offered:p.accessibility_features||{}});
     $('fullApplicationForm').onsubmit=async e=>{
       e.preventDefault();const b=$('sendApplication');if(b.disabled)return;b.disabled=true;text('applicationStatus','Submitting application...');
       try{

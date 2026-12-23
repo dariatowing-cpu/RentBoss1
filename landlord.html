@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RentBoss1 | Landlord Dashboard</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="accessibility-features.css?v=1">
 <link rel="stylesheet" href="screening.css">
 <style>
 *{box-sizing:border-box}
@@ -132,6 +133,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label class="rb-check"><input type="checkbox" id="amenity_other">Other</label>
 <label for="amenity_other_text">Other amenities or information (visible to tenants)</label>
 <textarea id="amenity_other_text" rows="3" maxlength="1000" placeholder="Describe any other amenities."></textarea>
+<div id="propertyAccessibility"></div>
 </fieldset>
 <div class="property-upload-form">
   <h3>Property pictures</h3>
@@ -307,6 +309,7 @@ import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeas
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';
+import {mountAccessibility,updateAccessibilityAmenities} from './accessibility-features.js';
 const $ = id => document.getElementById(id);
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
@@ -314,9 +317,11 @@ let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues=
 let amenitiesReady = false;
 const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
 const additionalAmenityKeys=["kitchen","washer","dryer","dishwasher","pool","jacuzzi","hot_plate"];
+const propertyAccessibility=mountAccessibility($('propertyAccessibility'),{mode:'property'});
 function hasHeat(type){return typeof type==='string' && Boolean(type.trim()) && !/^(none|no|no heat|false)$/i.test(type.trim());}
 function populateAmenities(p){
   const extra=p.rb_amenities||{};
+  propertyAccessibility.setSelected(extra);
   $('smokingNone').checked=smokingPolicy(p)==='none';
   $('smokingOutside').checked=smokingPolicy(p)==='outside';
   for(const key of basicAmenityKeys)$('amenity_'+key).checked=p[key]===true;
@@ -336,7 +341,7 @@ function collectAmenities(previous={}){
   extras.other_text=extras.other?value('amenity_other_text'):'';
   const policy=selectSmokingPolicy($('smokingNone').checked,$('smokingOutside').checked);
   if(policy)extras.smoking_policy=policy;else delete extras.smoking_policy;
-  record.rb_amenities=extras;
+  record.rb_amenities=updateAccessibilityAmenities(extras,propertyAccessibility.getSelected());
   return record;
 }
 bindSmokingPolicy($('smokingNone'),$('smokingOutside'));
@@ -804,7 +809,7 @@ $('propertyPhotos').onchange=()=>{
   updatePhotoQueue();
 };
 function clearProperty(){
-  discardPendingPhotos();$('propertyForm').reset();$('propertyId').value='';
+  discardPendingPhotos();$('propertyForm').reset();propertyAccessibility.clear();$('propertyId').value='';
   $('propertyFormHeading').textContent='Add Property';
   $('propertyPhotoProgress').textContent='';updatePhotoQueue();
 }
