@@ -43,7 +43,8 @@ function parseRow(row){
  if(!p||!m)fail('Property or verified metadata missing');
  const id=bounded(p.id,'Stable listing ID',1,50);
  if(!/^[a-zA-Z0-9_-]+$/.test(id))fail('Invalid listing ID');
- const type=propertyTypes[clean(p.property_type).toLowerCase()];
+ const typeKey=clean(p.property_type).toLowerCase();
+ const type=Object.hasOwn(propertyTypes,typeKey)?propertyTypes[typeKey]:null;
  if(!type||m.longTermResidential!==true||m.legalAuthorityConfirmed!==true)fail('Unsupported or unverified rental type');
  const street=bounded(p.address,'Street address',1,45),unit=clean(p.unit_number);
  if(!/^\d/.test(street)||unit.length>20||street.length+(unit?1+unit.length:0)>45)fail('Street or unit invalid');
