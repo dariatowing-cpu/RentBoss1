@@ -490,6 +490,9 @@ async function loadTenants() {
     : data.length ? data.length+' account(s) · '+data.filter(r=>r.status==='pending').length+' pending · '+data.filter(r=>r.status==='Unassigned').length+' unassigned (verify identity before approval).' : 'No registered tenants.';
   if(data?.some(row=>!row.status)) el('tenantNote').textContent='Some tenant statuses are unavailable. Approval actions require the installed tenant review RPC.';
   if(error){el('tenantBulk')?.remove();return false;}
+  const checks=await supabase.rpc('rb_check_marks');
+  const checkedTenants=new Set(Object.values(checks.data||{}));
+  if(checks.error)el('tenantNote').textContent+=' Background check status unavailable.';
   const addTenant=await controls('tenant',body);
   for (const row of data || []) {
     if(protectedAdminIds.has(String(row.id))||(el('tenantFilter').value!=='all'&&el('tenantFilter').value!==row.status))continue;
@@ -505,6 +508,11 @@ async function loadTenants() {
     }
     action.append(editButton('tenant',row,direct));
     tr.append(cell(row.full_name || 'Name not provided'),cell(row.email || '—'),cell(row.phone || '—'),cell(row.created_at?new Date(row.created_at).toLocaleDateString():'—'),cell(row.status || 'Setup required'),action);
+    if(checkedTenants.has(row.id)){
+      const mark=document.createElement('div');
+      mark.textContent='Background check completed';
+      tr.cells[0].append(mark);
+    }
     addTenant(tr,row,action);
     Array.from(tr.cells).forEach((td,i)=>td.dataset.label=['Name','Email','Phone','Registered','Status','Actions'][i]);
     body.append(tr);

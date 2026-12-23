@@ -1435,7 +1435,9 @@ async function openApplicationLease(a){
 }
 async function loadApplications(){
   $('listingApplicationGroup').hidden=false;
-  applications=await query('applications');
+  const [loaded,checks]=await Promise.all([query('applications'),supabase.rpc('rb_check_marks')]);
+  if(!authorized||!userId)return;
+  applications=loaded;
   const root=$('applications');root.replaceChildren();
   refreshApplicationSelect();
   const owner=userId;
@@ -1444,6 +1446,9 @@ async function loadApplications(){
     const box=node('div',undefined,'item');
     const p=propertyById(a.property_id);
     box.append(node('h3',a.applicant_name||'Applicant'));
+    if(checks.error)box.append(node('p','Background check status unavailable.'));
+    else if(a.tenant_id && checks.data?.[a.id]===a.tenant_id)
+      box.append(node('strong','Background check completed'));
 
 
 
