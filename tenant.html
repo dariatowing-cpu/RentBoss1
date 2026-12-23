@@ -6,6 +6,7 @@
 <title>RentBoss1 | Tenant Portal</title>
 
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="accessibility-features.css?v=1">
 <link rel="stylesheet" href="screening.css">
 
 <style>
@@ -891,7 +892,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if (!loaded) {
         loaded=true;
         void refreshShared();
-        import('./rentals.js?v=smoking-policy1').then(m=>m.tenantRequests(client)).catch(e=>{
+        import('./rentals.js?v=accessibility-production1').then(m=>m.tenantRequests(client)).catch(e=>{
           loaded=false;
           access.hidden=false;
           access.textContent=e.message;

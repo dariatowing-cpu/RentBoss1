@@ -1,5 +1,6 @@
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 import { smokingPolicy, smokingPolicies } from './smoking-policy.js';
+import {mountAccessibility} from './accessibility-features.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
   const n=document.createElement(tag);
@@ -101,7 +102,7 @@ export function renderFields(root,values={},options={}) {
   const add=node('button','+ Add previous residence');
   add.type='button';
   add.className='secondary';
-  add.onclick=()=>{previous(); root.lastChild.open=true;root.append(add);add.disabled=count>=20;};
+  add.onclick=()=>{previous();const added=root.lastChild;added.open=true;root.insertBefore(added,add);add.disabled=count>=20;};
   root.append(add);
 }
 export function saveDraft(db,root,contact,code) {
@@ -135,6 +136,30 @@ export async function tenantRequests(db) {
   form.elements.code.value=new URLSearchParams(location.search).get('property')||draft?.property_code||'';
   const answerRoot=byId('answers');
   renderFields(answerRoot,{...values,...draft?.personal});
+  const accessibilityRoot=node('div');
+  answerRoot.append(accessibilityRoot);
+  const checklist=mountAccessibility(accessibilityRoot,{initial:draft?.personal,privateDraft:true});
+  const lookupButton=node('button','Check listed accessibility features');
+  lookupButton.type='button';lookupButton.className='secondary';
+  const lookupStatus=node('p');lookupStatus.setAttribute('role','status');
+  accessibilityRoot.append(lookupButton,lookupStatus);
+  let accessVersion=0;
+  const clearAccessibility=()=>{accessVersion++;checklist.setOffered(null);lookupStatus.textContent='';lookupButton.disabled=false;};
+  lookupButton.onclick=async()=>{
+    const version=++accessVersion,code=form.elements.code.value.trim();
+    if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(code)){
+      lookupStatus.textContent='Enter the full property code to check the public listing.';return;
+    }
+    lookupButton.disabled=true;lookupStatus.textContent='Checking listing…';
+    try{
+      const {data,error}=await db.from('rentboss_public_listings').select('accessibility_features').eq('id',code).maybeSingle();
+      if(version!==accessVersion)return;
+      if(error||!data)throw Error('Accessibility features are not available from this listing. Confirm details with the landlord.');
+      checklist.setOffered(data.accessibility_features||{});lookupStatus.textContent='Listing details shown below each feature.';
+    }catch(e){
+      if(version===accessVersion){checklist.setOffered(null);lookupStatus.textContent=e.message;}
+    }finally{if(version===accessVersion)lookupButton.disabled=false;}
+  };
   let lookupVersion=0;
   const showPolicy=async()=>{
     const version=++lookupVersion,code=form.elements.code.value.trim();
@@ -154,7 +179,7 @@ export async function tenantRequests(db) {
       apply(policy,policy?'':'Smoking policy not specified. Ask your landlord.');
     }catch{apply('','Smoking policy unavailable. Ask your landlord.');}
   };
-  form.elements.code.oninput=showPolicy;
+  form.elements.code.oninput=()=>{clearAccessibility();void showPolicy();};
   void showPolicy();
   form.onsubmit=async e=>{
     e.preventDefault();
