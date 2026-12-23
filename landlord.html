@@ -269,6 +269,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </form>
 <div id="paymentDeleteControls"></div><div id="paymentList"></div>
 </section>
+<section class="card" id="marketingSection" hidden><h2>Marketing</h2><div id="marketingRoot" aria-live="polite">Loading properties…</div></section>
 <section class="card" id="unpaidRentSection" hidden>
 <h2>Report Unpaid Rent</h2><button type="button" class="secondary" id="refreshUnpaidRent">Refresh unpaid rent</button>
 <style>#unpaidRentRoot pre{white-space:pre-wrap;overflow-wrap:anywhere}#unpaidRentRoot textarea{width:100%;box-sizing:border-box}#unpaidRentRoot input[type=checkbox]{width:auto;margin-right:.5rem}#unpaidRentRoot .item{overflow-wrap:anywhere}#unpaidRentRoot a.button{display:inline-block;margin:.25rem}</style>
@@ -301,7 +302,8 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=unpaid-rent1';
+import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=marketing1';
+import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=1';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
 import { db } from './config.js';
@@ -318,6 +320,7 @@ const $ = id => document.getElementById(id);
 const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('rbFallbackHeader'),refreshButton:$('refresh'),onSignOut:()=>$('logout').click()});
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
+let marketingPanel=null,marketingPropertiesReady=false;
 let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
 let amenitiesReady = false;
 const basicAmenityKeys=["furnished","parking","wifi","private_entrance","utilities_included","pets_allowed","air_conditioning"];
@@ -691,6 +694,41 @@ async function changePropertyListingStatus(ids,next){
   }catch(e){if(authorized&&userId===owner){status.textContent='Listing change not confirmed: '+(e.message||e);notify(status.textContent,true);}}
   finally{propertyDeleting=false;syncPropertySelection();}
 }
+async function changeMarketingStatus(ids,next){
+  if(!authorized||propertyDeleting||propertySaving||propertyMediaWrites)return {ok:false,message:'Wait for the current property update, or sign in again.'};
+  if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||!['available','archived'].includes(next))return {ok:false,message:'Select eligible properties first.'};
+  const owner=userId,expected=next==='available'?'archived':'available';
+  const chosen=properties.filter(p=>ids.includes(String(p.id)));
+  if(chosen.length!==ids.length||chosen.some(p=>!marketingTransition(p,next)||(next==='available'&&!listingReady(p))))return {ok:false,message:'The property list has changed or the listing details are incomplete. Refresh and select again.'};
+  const prompt=next==='available'?'Publish '+ids.length+' selected rental listing(s) on RentBoss1? Confirm each rental is lawfully available and its advertising information is accurate. External advertising websites are not connected.':'Stop marketing '+ids.length+' selected listing(s)? This archives them and removes their public listing and application page from RentBoss1. Existing leases, tenants and property records remain. Remove any external ads separately.';
+  if(!confirm(prompt))return {ok:false,message:'Marketing change cancelled. No properties changed.'};
+  propertyDeleting=true;syncPropertySelection();
+  try{
+    const {data:current,error:checkError}=await supabase.from('properties').select('*').eq('landlord_id',owner).eq('status',expected).in('id',ids);
+    if(checkError)throw checkError;
+    if(!authorized||userId!==owner)return {ok:false,message:'Session changed. Sign in again.'};
+    if(!Array.isArray(current)||current.length!==ids.length||current.some(p=>next==='available'&&!listingReady(p)))throw Error('The listings changed or are incomplete. Refresh and try again.');
+    const {data,error}=await supabase.from('properties').update({status:next}).eq('landlord_id',owner).eq('status',expected).in('id',ids).select('id,status');
+    if(error)throw error;
+    if(!authorized||userId!==owner)return {ok:false,message:'Session changed. Sign in again.'};
+    const confirmed=Array.isArray(data)&&data.length===ids.length&&new Set(data.map(r=>String(r.id))).size===ids.length&&data.every(r=>ids.includes(String(r.id))&&r.status===next);
+    await loadProperties();
+    if(!authorized||userId!==owner)return {ok:false,message:'Session changed. Sign in again.'};
+    if(!confirmed)return {ok:false,message:'Not all changes were confirmed. Review refreshed listing statuses before trying again.'};
+    return {ok:true,message:next==='available'?ids.length+' listing(s) published on RentBoss1. External posting remains manual.':ids.length+' listing(s) removed from RentBoss1 public marketing. External ads must be removed separately.'};
+  }catch(e){
+    if(authorized&&userId===owner){try{await loadProperties();}catch{}}
+    return {ok:false,message:'Marketing change not confirmed: '+(e.message||String(e))};
+  }finally{propertyDeleting=false;syncPropertySelection();}
+}
+function refreshMarketing(){
+  if(!authorized||!marketingPropertiesReady)return;
+  if(!marketingPanel){const owner=userId;marketingPanel=mountMarketing($('marketingRoot'),{
+    getProperties:()=>authorized&&userId===owner?properties:[],active:()=>authorized&&userId===owner&&marketingPropertiesReady,
+    changeStatus:changeMarketingStatus,address:propertyAddress,money,publicURL:publicListingURL,copy
+  });}
+  else marketingPanel.refresh();
+}
 async function loadPropertyDeleteEligibility(){
   const ids=new Set();
   for(let offset=0;;offset+=100){
@@ -807,6 +845,8 @@ async function loadProperties(){
   refreshPropertySelects();
   if(!propertySaving)updatePhotoQueue();
   void refreshTenantDirectory();
+  marketingPropertiesReady=true;
+  if(!$('marketingSection').hidden)refreshMarketing();
 }
 // Always-visible photo and video controls in the property creation/edit form.
 let pendingPropertyPhotos=[];
@@ -2200,7 +2240,7 @@ async function runSection(id,work){
   try{await work();return true;}
   catch(e){
     $(id).textContent='Could not load this section: '+e.message;
-    if(id==='properties'){syncPropertySelection();$('propertyDeleteStatus').textContent='Could not load properties. Refresh first.';}
+    if(id==='properties'){syncPropertySelection();$('propertyDeleteStatus').textContent='Could not load properties. Refresh first.';marketingPropertiesReady=false;marketingPanel?.close();marketingPanel=null;$('marketingRoot').textContent='Could not load properties. Refresh the dashboard before marketing.';}
     return false;
   }
 }
@@ -2227,7 +2267,7 @@ function lock(message){
   portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
-  authorized=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
+  authorized=false;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
   for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
@@ -2262,6 +2302,7 @@ function showDashboardTab(id,scroll=true,ref){
   }
   portalNav.setActive(id);
   if(id==='unpaidRentSection'&&authorized)void refreshUnpaidRent();
+  if(id==='marketingSection'&&authorized)refreshMarketing();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
 }
 for(const id of dashboardTabs){
@@ -2344,7 +2385,7 @@ async function initialize(){
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
   portalNav.hide();
-  closeScreening?.();closeUnpaid();unpaidVersion++;
+  closeScreening?.();closeUnpaid();unpaidVersion++;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;
   $('dashboard').hidden=true;
   authorized=false;
 });

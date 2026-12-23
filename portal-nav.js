@@ -5,7 +5,7 @@ export const PORTAL_NAV = Object.freeze({
   ['propertySection','My Properties'],['applicationSection','Tenant Applications'],
   ['messageSection','Messages'],['leaseSection','Leases'],['screeningSection','Background Checks'],
   ['paymentSection','Rent Payments'],['unpaidRentSection','Report Unpaid Rent'],['subscriptionSection','Subscription'],
-  ['tenantSection','Tenants'],['cleanupSection','Manage & Delete Records']]},
+  ['tenantSection','Tenants'],['cleanupSection','Manage & Delete Records'],['marketingSection','Marketing']]},
  tenant:{label:'Tenant',page:'tenant.html',tabs:[
   ['dashboard','Dashboard'],['application','Rental Application'],['messages','Messages'],
   ['messageHistory','Message History'],['leases','My Lease'],['screening','Background Checks'],
@@ -56,13 +56,13 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  actions.append(signout);top.append(account,actions);
  const nav=node('nav',undefined,'rb-portal-tabs');inner.append(top,nav);root.replaceChildren(inner);
  if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>setHeight(root)).observe(root);
- let links=new Map();
+ let links=new Map(),topMarketing=null;
  function setActive(id){
   active=id;
   for(const [key,a] of links){a.classList.toggle('active-tab',key===id);if(key===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
   // Keep the selected item in sight on narrow, horizontally scrolling menus.
   const a=links.get(id);
-  if(a&&!root.hidden&&nav.scrollWidth>nav.clientWidth){
+  if(a&&nav.contains(a)&&!root.hidden&&nav.scrollWidth>nav.clientWidth){
    const rect=a.getBoundingClientRect(),container=nav.getBoundingClientRect();
    if(rect.left<container.left)nav.scrollLeft+=rect.left-container.left;
    else if(rect.right>container.right)nav.scrollLeft+=rect.right-container.right;
@@ -70,6 +70,7 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  }
  function build(next){
   role=next;links=new Map();nav.replaceChildren();
+  if(topMarketing){topMarketing.remove();topMarketing=null;}
   const model=PORTAL_NAV[role];
   nav.hidden=!model;
   if(!model)return;
@@ -78,7 +79,8 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
    const a=link(label,model.page+'#'+id,'rb-portal-tab');a.dataset.portalSection=id;
    if(localIds){a.id=role==='tenant'&&id==='messageHistory'?'messageHistoryTab':'tab-'+id;a.setAttribute('aria-controls',id);}
    if(onNavigate)a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(id);};
-   links.set(id,a);nav.append(a);
+   links.set(id,a);
+   if(role==='landlord'&&id==='marketingSection'){topMarketing=a;actions.append(a);}else nav.append(a);
   }
   setActive(active);
  }
