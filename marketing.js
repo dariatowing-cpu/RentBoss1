@@ -78,8 +78,8 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
   const count=selectable.filter(p=>selected.has(String(p.id))).length;
   checkAll.checked=selectable.length>0&&count===selectable.length;checkAll.indeterminate=count>0&&count<selectable.length;
   checkAll.disabled=busy||!alive()||!selectable.length;
-  start.disabled=busy||!alive()||!selectedRows.length||!selectedRows.every(p=>marketingTransition(p,'available')&&listingReady(p));
-  stop.disabled=busy||!alive()||!selectedRows.length||!selectedRows.every(p=>marketingTransition(p,'archived'));
+  start.disabled=busy||!alive()||!selectedRows.some(p=>marketingTransition(p,'available')&&listingReady(p));
+  stop.disabled=busy||!alive()||!selectedRows.some(p=>marketingTransition(p,'archived'));
   clear.disabled=busy||!selectedRows.length;
  }
  function render(){
@@ -108,14 +108,15 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  checkAll.onchange=()=>{if(busy||!alive())return;selected=checkAll.checked?new Set(rows().filter(eligible).map(p=>String(p.id))):new Set();render();};
  async function apply(target){
   if(busy||!alive())return;
-  const chosen=rows().filter(p=>selected.has(String(p.id)));
-  if(!chosen.length||!chosen.every(p=>marketingTransition(p,target)&&(target!=='available'||listingReady(p)))){status.textContent='Select properties with the same eligible marketing status. Complete the listing details before starting marketing.';return;}
+  const chosen=rows().filter(p=>selected.has(String(p.id))&&marketingTransition(p,target)&&(target!=='available'||listingReady(p)));
+  if(!chosen.length){status.textContent='No selected properties are eligible for this action. Complete listing details before starting marketing.';return;}
+  const skipped=selected.size-chosen.length;
   busy=true;sync();
   for(const el of list.querySelectorAll('input,button'))el.disabled=true;
   try{
    const result=await changeStatus(chosen.map(p=>String(p.id)),target);
    if(!alive())return;
-   if(result?.ok){selected.clear();status.textContent=result.message;}
+   if(result?.ok){selected.clear();status.textContent=result.message+(skipped?' '+skipped+' selected properties were already in the requested state or were not eligible.':'');}
    else status.textContent=result?.message||'No marketing change was confirmed.';
   }catch(e){if(alive())status.textContent=e.message||'Marketing update failed.';}
   finally{busy=false;if(alive())render();}
