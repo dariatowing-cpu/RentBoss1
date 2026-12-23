@@ -33,7 +33,8 @@ export const optionalMarketingSites=Object.freeze([
  ['Zillow','https://www.zillow.com/rental-manager/','Direct listing option; not a direct TurboTenant DIY feed partner'],
  ['HotPads','https://hotpads.com/','Zillow network; publication subject to network rules'],
  ['Trulia','https://www.trulia.com/','Zillow network; publication subject to network rules'],
- ['Facebook Marketplace','https://www.facebook.com/marketplace/','Independent manual option; availability varies']
+ ['Facebook Marketplace','https://www.facebook.com/marketplace/','Manual housing listing; third-party rental feeds are not supported'],
+ ['Nextdoor','https://nextdoor.com/','Official ShareKit for business posts; sign in and review before posting']
 ]);
 const E=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const B=(label,fn,cls)=>{const b=E('button',label,cls);b.type='button';b.onclick=fn;return b;};
@@ -47,6 +48,25 @@ export function listingReady(p){
 export function listingText(p,url,address,money){
  const lines=[p.property_name||'Rental property',address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',p.description||'', 'Details and rental application: '+url(p)];
  return lines.filter(Boolean).join('\n');
+}
+// Official Nextdoor ShareKit (no API credentials). Keep the URL-encoded body
+// within its documented 3500-character limit, and preserve the public listing link.
+export function nextdoorShareURL(p,url,address,money){
+ if(p?.status!=='available')throw Error('Publish the property on RentBoss1 before sharing.');
+ const publicLink=new URL(url(p));
+ if(publicLink.protocol!=='https:'||!['rentboss1.com','www.rentboss1.com'].includes(publicLink.hostname)||publicLink.username||publicLink.password||!publicLink.pathname.endsWith('/property.html'))throw Error('A valid RentBoss1 public listing link is required.');
+ const intro=listingText({...p,description:''},()=>publicLink.href,address,money).split('\n').filter(line=>!line.startsWith('Details and rental application: ')).join('\n');
+ const text=Array.from((intro+'\n'+String(p.description||'')).trim());
+ const suffix='\nDetails and rental application: '+publicLink.href;
+ const out=new URL('https://nextdoor.com/sharekit/');
+ out.searchParams.set('source','rentboss1');
+ // Truncate by Unicode code point, using the actual URL parameter encoding.
+ function bodyValue(value){return new URLSearchParams({body:value}).toString().slice(5);}
+ let prefix='';
+ for(const ch of text){if(bodyValue(prefix+ch+suffix).length>3500)break;prefix+=ch;}
+ if(bodyValue(suffix).length>3500)throw Error('The listing link is too long to share.');
+ out.searchParams.set('body',prefix.trim()+suffix);
+ return out.href;
 }
 export function mountMarketing(root,{getProperties,active,changeStatus,address,money,publicURL,copy}){
  let busy=false,selected=new Set(),closed=false;
@@ -64,11 +84,12 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  function addSites(title,sites){
   directory.append(E('h4',title));
   const group=E('div',null,'grid');
-  for(const [name,url,note] of sites){const item=E('div',null,'item');item.append(link(name,url),E('p','Manual posting / integration not connected','muted'));if(note)item.append(E('small',note));group.append(item);}
+  for(const [name,url,note] of sites){const item=E('div',null,'item');item.append(link(name,url),E('p',name==='Nextdoor'?'Official ShareKit — user reviews and posts':'Manual posting / integration not connected','muted'));if(note)item.append(E('small',note));group.append(item);}
   directory.append(group);
  }
  addSites('TurboTenant advertising destinations ('+marketingPartners.length+')',marketingPartners);
  addSites('Additional independent listing options',optionalMarketingSites);
+ directory.append(link('Nextdoor Publishing API application','https://developer.nextdoor.com/reference/applying-for-access'),E('p','Nextdoor: use a Business Page for promotional posts. API-based publishing requires approval and account authorization. Facebook Marketplace: post and remove your own listings manually.','muted'));
  directory.append(link('Source: TurboTenant advertising partner list','https://support.turbotenant.com/en/articles/4004016-where-does-turbotenant-advertise-my-rental-listing'));
  root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: automatic posting and removal require authorized partner integrations. Until connected, use the links below and remove any separately posted ads manually.','notice'),summary,toolbar,status,list,directory);
  function rows(){return (getProperties()||[]).filter(p=>p?.id);}
@@ -100,6 +121,12 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
    if(!listingReady(p))row.append(E('small','Before starting marketing, add a complete address, description, positive rent and at least one photo.','muted'));
    if(p.status==='available'){
     row.append(link('View public listing',publicURL(p)),B('Copy public link',async()=>{if(alive())try{await copy(publicURL(p));status.textContent='Listing link copied.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'),B('Copy listing for external websites',async()=>{if(alive())try{await copy(listingText(p,publicURL,address,money));status.textContent='Listing text copied. Review and post it on the external website yourself.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'));
+    if(listingReady(p)){
+     try{
+      row.append(link('Share on Nextdoor',nextdoorShareURL(p,publicURL,address,money)));
+     }catch(e){row.append(E('small','Nextdoor sharing is unavailable for this listing: '+e.message,'muted'));}
+     row.append(link('Open Facebook Marketplace','https://www.facebook.com/marketplace/'),E('small','Nextdoor: choose your Business Page and review the prefilled post before publishing. Facebook: copy the listing above, then create your rental listing and add photos manually. Remove external posts separately when marketing stops.','muted'));
+    }
    }
    list.append(row);
   }
