@@ -178,7 +178,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="applicationMessages"></div>
 </section>
 <section class="card" id="leaseSection">
-<h2>Leases</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
+<h2>Leases</h2><div id="leaseManagement" aria-label="Manage lease agreements"></div>
 <h3>Electronic lease</h3><p>Approve an application to start. Review the prefilled details and complete the terms before signing.</p>
 
 
@@ -306,6 +306,7 @@ import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
+import {mountLeaseManagement,groupArchivedLeases,unsigned as isUnsignedManagementDraft} from './lease-management-tabs.js?v=1';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
@@ -1479,7 +1480,7 @@ async function openApplicationLease(a){
   await loadLeases();
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',lease.id).eq('landlord_id',userId).single());
   if(row.status==='draft'&&!row.landlord_signed_at&&!row.tenant_signed_at){fillLeaseEditor(row);}
-  else{const card=document.getElementById('linked-lease-'+lease.id);if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.querySelector('details')?.setAttribute('open','');}}
+  else{const card=document.getElementById('linked-lease-'+lease.id);if(card){card.closest('details[data-rb-lease-archive]')?.setAttribute('open','');card.scrollIntoView({behavior:'smooth',block:'start'});card.querySelector('details')?.setAttribute('open','');}}
   notify(lease.created?'Prefilled lease created. Review and edit the agreement, then sign as landlord. Nothing was sent.':'Opened the existing agreement for this applicant.');
   return lease;
 }
@@ -1916,6 +1917,23 @@ function renderLease(root,l,ny,selection=null){
   if(l.status==='completed')box.append(node('p','Both signatures recorded. Print or save a copy.','notice'));
   root.append(box);return box;
 }
+let leaseManagement=null;
+function setupLeaseManagement(){
+  const owner=userId;
+  if(!authorized||!owner)return;
+  leaseManagement?.close();
+  leaseManagement=mountLeaseManagement(supabase,$('leaseManagement'),{
+    owner,active:()=>authorized&&userId===owner,propertyLabel,landlordName,
+    openEditor:async l=>{
+      const row=await result(supabase.from('lease_drafts').select('*').eq('id',l.id).eq('landlord_id',owner).single());
+      if(!authorized||userId!==owner||!isUnsignedManagementDraft({...row,source:'draft'}))throw Error('This draft changed or is no longer editable. Refresh first.');
+      if((value('leaseId')||value('leaseContent')||value('leaseTerms'))&&value('leaseId')!==row.id&&!confirm('Replace the current unsaved lease editor?'))return;
+      fillLeaseEditor(row);
+    },
+    openLease:l=>openTenantLease({source:l.source,leaseId:l.id}),
+    onChanged:async()=>{if(!authorized||userId!==owner)return;await Promise.all([loadLeases(),loadNyLeases()]);}
+  });
+}
 async function loadLeases(){
   const rows=await query('lease_drafts'),root=$('leases');root.replaceChildren();
   const owner=userId;
@@ -1929,11 +1947,13 @@ async function loadLeases(){
   }
   if(!rows.length)root.textContent='No lease drafts yet.';
   await deletion.loadEligibility();
+  await groupArchivedLeases(supabase,root,'draft',owner,()=>authorized&&userId===owner);
 }
 async function loadNyLeases(){
-  const rows=await query('lease_agreements'),root=$('nyLeases');root.replaceChildren();
+  const owner=userId,rows=await query('lease_agreements'),root=$('nyLeases');root.replaceChildren();
   for(const lease of rows)renderLease(root,lease,true);
   if(!rows.length)root.textContent='No New York electronic agreements yet.';
+  await groupArchivedLeases(supabase,root,'ny',owner,()=>authorized&&userId===owner);
 }
 
 let tenantDirectoryVersion=0;
@@ -1955,6 +1975,7 @@ async function openTenantLease(lease){
     const card=$(target);
     if(!card)throw Error('The signed lease is no longer accessible. Refresh the tenant directory.');
     history.replaceState(null,'','#leaseSection');showDashboardTab('leaseSection',false);
+    card.closest('details[data-rb-lease-archive]')?.setAttribute('open','');
     const paper=card.querySelector('details');if(paper)paper.open=true;
     card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){if(authorized&&userId===owner)notify(e.message,true);}
@@ -2195,6 +2216,7 @@ async function refresh(){
     runSection('nyLeases',loadNyLeases),runSection('screeningList',loadScreening),
     runSection('rentLedger',rentLedger),runSection('paymentList',loadPayments),...($('unpaidRentSection').hidden?[]:[runSection('unpaidRentRoot',refreshUnpaidRent)])
   ]);
+  if(!leaseManagement)setupLeaseManagement();else await leaseManagement.refresh();
   const ok=propertyOk&&applicationOk&&results.every(Boolean);
   notify(ok?'Dashboard loaded.':'Some dashboard sections could not load. See the section for details.',!ok);
 }
@@ -2205,7 +2227,7 @@ function lock(message){
   portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
-  authorized=false;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
+  authorized=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
   for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
