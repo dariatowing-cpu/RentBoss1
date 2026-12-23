@@ -1,6 +1,7 @@
 // RentBoss1 revision 3 master. The submitted PDF is a filled export of ny-lease.pdf.
 // Never commit the filled copy (contains personal data). Pin the blank template.
 import {layout} from './combined-lease-v1.js';
+import {readPreferences,mountLeaseOptions} from './lease-options.js';
 export const MARKER='[RentBoss1 NY PDF v1] ';
 export const MASTER_SHA='b7115a5b1ab4e46c68f003d5ada5d8eba1e0d53c938bacca6e548d0d77c890d7';
 // Proposed superseding rider: counsel review still required before release.
@@ -17,8 +18,7 @@ export const NY_PROTECTIVE_RIDER = [
 const clean=v=>String(v??'').trim();
 const amount=v=>v==null||v===''?'':clean(v);
 const locked=[18,28,32,33,34,35,37,46,113];
-const derived=[45,48,103,104,105,106,107,108,109,110,111,114,115,117,118];
-const unsupported=[21,22,23,24,25,26,38,39,40,41,42,81,82,83,116];
+
 export function isMasterState(p){return ['NY','NEW YORK'].includes(clean(p?.state).toUpperCase());}
 export function prefillMaster(a,p,l,start,rent) {
   if(!a?.id||a.property_id!==p?.id||a.landlord_id!==p.landlord_id||!isMasterState(p))throw Error('A matching New York application and property are required.');
@@ -30,6 +30,10 @@ export function prefillMaster(a,p,l,start,rent) {
   if(p.utilities_included===true)for(const k of [61,65,66,67,68])f[k]='Landlord';
   if(p.wifi===true&&p.utilities_included===true)f[62]='Landlord';
   if(p.pets_allowed===false)f[75]=true;
+  // Application choices are proposals; existing landlord edits take precedence in syncMaster.
+  const proposed=readPreferences(a.applicant_notes);
+  for(const [k,v] of Object.entries(proposed))if(!locked.includes(Number(k)))f[k]=v;
+  for(const pair of [[75,76],[84,85],[39,40],[41,42],[81,82,83]])if(pair.some(k=>Object.hasOwn(proposed,k)))for(const k of pair)if(!Object.hasOwn(proposed,k))delete f[k];
   return Object.fromEntries(Object.entries(f).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>[k,typeof v==='boolean'?v:clean(v)]));
 }
 export function readPacket(text,app){
@@ -66,7 +70,8 @@ export function masterErrors(packet){
   if([57,58,59].some(k=>clean(f[k])&&!/^0(?:\.0{1,2})?$/.test(clean(f[k]))))errors.push('Remove extra deposits and move-in fees pending legal review');
   if(clean(f[119])&&(!Number.isFinite(money(119))||money(119)>20))errors.push('Returned payment fee requires legal review');
   if(f[75]&&f[76]||f[84]&&f[85]||f[91]&&f[92]||f[94]&&f[95])errors.push('Choose only one option in each conflicting checkbox pair');
-  if([21,24,116,104,107,110,114,117].some(k=>clean(f[k])))errors.push('Only one authenticated signer per party is supported');
+  if([21,22,23,24,25,26,116,104,107,110,114,117].some(k=>clean(f[k])))errors.push('Only one authenticated signer per party is supported');
+  if(f[40]||f[38]||f[41]||f[42]||f[82]||f[83])errors.push('Fixed-term or changed smoking policy requires an updated PDF template before signing');
   if(f[89]&&(!/^\d+(\.\d{1,2})?$/.test(clean(f[89]))||Number(f[89])>Math.min(50,money(46)*.05)))errors.push('Late fee requires legal review (five-day grace period and statutory cap)');
   if(!f[91]&&!f[92])errors.push('Sprinkler disclosure');
   if(f[91]&&!clean(f[93]))errors.push('Sprinkler maintenance/inspection date');
@@ -76,25 +81,9 @@ export function masterErrors(packet){
 export function mountMasterFields(root,packet,onChange){
   root.replaceChildren();root.hidden=!packet?.master;
   if(root.hidden)return;
-  const details=document.createElement('details'); root.append(details);
+  const details=document.createElement('details'); root.append(details);details.open=true;
   const summary=document.createElement('summary');summary.textContent='Edit the 18-page master lease fields';details.append(summary);
-  const note=document.createElement('p');note.textContent='Identity and property come from the linked application; edit rent and start date above. Verify every other field, including disclosures, before signing.';details.append(note);
-  const fields={...packet.fields};
-  for(const [k,[label,page,,,,,check]] of Object.entries(layout)){
-    const n=Number(k);
-    if(n<=16||locked.includes(n)||derived.includes(n)||unsupported.includes(n))continue;
-    const wrap=document.createElement('label');wrap.textContent='Page '+(page+1)+' — '+label;
-    const input=document.createElement(n===88||n===89?'textarea':'input');
-    if(n>=61&&n<=71){
-      const select=document.createElement('select');
-      for(const value of ['','Landlord','Tenant','Not applicable']){const opt=document.createElement('option');opt.value=value;opt.textContent=value||'Choose responsibility';select.append(opt);}
-      select.value=fields[k]??'';select.onchange=()=>{fields[k]=select.value;onChange({...fields});};wrap.append(select);
-    }else{
-      if(check){input.type='checkbox';input.checked=fields[k]===true;}
-      else{input.value=fields[k]??'';input.maxLength=n===88?10000:500;}
-      input.oninput=()=>{fields[k]=check?input.checked:input.value;onChange({...fields});};
-      wrap.append(input);
-    }
-    details.append(wrap);
-  }
+  const note=document.createElement('p');note.textContent='Rent and start date are editable above. Extra signer, fixed-term and alternate smoking options can be drafted but cannot be signed until the matching signing support and PDF template are ready.';details.append(note);
+  const fields=document.createElement('div');details.append(fields);
+  mountLeaseOptions(fields,packet.fields,onChange,{mode:'landlord',locked});
 }

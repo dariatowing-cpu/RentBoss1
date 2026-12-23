@@ -102,6 +102,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <label>Monthly income ($)<input id="appIncome" type="number" min="0" step=".01"></label>
 <label>Desired move-in date<input id="appMoveIn" type="date"></label>
 <label>Number of occupants<input id="appOccupants" type="number" min="1" step="1" value="1" required></label>
+<details><summary>Proposed lease terms and options</summary><div id="leaseApplicationOptions"></div></details>
 <label>Additional information<textarea id="appNotes" rows="4" maxlength="3000"></textarea></label>
 <button id="sendApplication" type="submit">Submit full application</button>
 </form><p id="applicationStatus" role="status" aria-live="polite"></p>
@@ -112,6 +113,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 </main>
 <script type="module">
 import {db} from './config.js';
+import {mountLeaseOptions,packPreferences} from './lease-options.js';
 const $=id=>document.getElementById(id);
 const bucket='rentboss-property-photos';
 const slots=Array.from({length:10},(_,i)=>i+1);
@@ -222,6 +224,7 @@ async function wirePropertyForms(client,p){
     $('appName').value=user.user_metadata?.full_name||'';
     $('appEmail').value=user.email||'';
     $('appPhone').value=user.user_metadata?.phone||'';
+    const leaseOptions=mountLeaseOptions($('leaseApplicationOptions'));
     $('fullApplicationForm').onsubmit=async e=>{
       e.preventDefault();const b=$('sendApplication');if(b.disabled)return;b.disabled=true;text('applicationStatus','Submitting application...');
       try{
@@ -230,7 +233,7 @@ async function wirePropertyForms(client,p){
           p_property_id:p.id,p_name:formValue('appName'),p_email:user.email||formValue('appEmail'),
           p_phone:formValue('appPhone'),p_address:formValue('appAddress'),
           p_employer:formValue('appEmployer'),p_income:income===''?null:Number(income),
-          p_move_in:formValue('appMoveIn')||null,p_occupants:occupants,p_notes:formValue('appNotes')
+          p_move_in:formValue('appMoveIn')||null,p_occupants:occupants,p_notes:packPreferences(formValue('appNotes'),leaseOptions.getFields())
         };
         if(!args.p_name||!args.p_email||!args.p_phone||!Number.isInteger(occupants)||occupants<1|| (income!==''&&(!Number.isFinite(args.p_income)||args.p_income<0)))throw Error('Check all application details.');
         if(!confirm('Submit your full application for '+label+'?')){text('applicationStatus','Application not submitted.');return;}

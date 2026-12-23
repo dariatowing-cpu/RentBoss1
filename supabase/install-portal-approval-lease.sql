@@ -61,10 +61,10 @@ begin
       exception when invalid_datetime_format or datetime_field_overflow then move_date := null; end;
     end if;
     insert into public.applications
-      (id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone,move_in_date,status)
+      (id,landlord_id,tenant_id,property_id,applicant_name,applicant_email,applicant_phone,move_in_date,applicant_notes,status)
     values
       (req.id,me,req.applicant,prop.id,trim(req.answers->>'full_name'),
-       nullif(trim(req.answers->>'email'),''),nullif(trim(req.answers->>'phone'),''),move_date,'pending')
+       nullif(trim(req.answers->>'email'),''),nullif(trim(req.answers->>'phone'),''),move_date,case when length(req.answers->>'lease_preferences')<=3000 then req.answers->>'lease_preferences' end,'pending')
     returning * into linked;
   end if;
   if linked.status is distinct from 'approved' then

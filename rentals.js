@@ -1,3 +1,4 @@
+import {mountLeaseOptions,packPreferences,readPreferences} from './lease-options.js';
 import { propertyCode, propertyInfo } from './guest-inquiries.js';
 const byId = id => document.getElementById(id);
 function node(tag,text) {
@@ -75,8 +76,11 @@ export function renderFields(root,values={}) {
   const add=node('button','+ Add previous residence');
   add.type='button';
   add.className='secondary';
-  add.onclick=()=>{previous(); root.lastChild.open=true;root.append(add);add.disabled=count>=20;};
+  add.onclick=()=>{previous(); root.lastChild.open=true;root.insertBefore(root.lastChild,add);add.disabled=count>=20;};
   root.append(add);
+  const terms=node('details');terms.dataset.leasePreferences='true';terms.append(node('summary','Proposed lease terms and options'));const container=node('div');terms.append(container);root.append(terms);
+  const form=mountLeaseOptions(container,readPreferences(values.lease_preferences),()=>{});
+  root.leaseOptions=form;
 }
 export function saveDraft(db,root,contact,code) {
   const answers_in={...contact},personal_in={};
@@ -84,6 +88,7 @@ export function saveDraft(db,root,contact,code) {
     const value=input.type==='checkbox'?input.checked:input.value.trim();
     if(value) (input.dataset.private?personal_in:answers_in)[input.dataset.answer]=value;
   }
+  if(root.leaseOptions)answers_in.lease_preferences=packPreferences('',root.leaseOptions.getFields());
   return api(db,'draft',{answers_in,personal_in,code:code.trim()||null});
 }
 function action(root,label,task) {
@@ -170,6 +175,7 @@ export async function landlordRequests(db,root,properties=[],openPortalLease=nul
       shared.disabled=true;
       renderFields(shared,r.answers);
       for(const item of shared.querySelectorAll('details')){
+        if(item.dataset.leasePreferences){if(!r.answers.lease_preferences)item.remove();continue;}
         if(item.querySelector('[data-private]') || ![...item.querySelectorAll('[data-answer]')].some(i=>r.answers[i.dataset.answer])) item.remove();
         else for(const i of item.querySelectorAll('[data-answer]')) if(!r.answers[i.dataset.answer]) i.parentElement.remove();
       }
