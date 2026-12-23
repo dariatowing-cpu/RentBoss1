@@ -1,0 +1,20 @@
+import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const moduleText=await readFile(new URL('../screening-connected.js',import.meta.url),'utf8');
+const pageText=`<!doctype html><div id="landlord"></div><div id="tenant"></div><script type="module">
+import {mountScreening} from '/screening-connected.js';
+const ref='00000000-0000-4000-8000-000000000052';let phase='new',version=0;window.orders=0;
+const client={functions:{invoke:async(name,{body})=>{if(name!=='red-trends-premier-workflow')throw Error('Unexpected function');const out={mode:'sandbox',package_id:52,paid_orders_enabled:false,fictional_only:true};const {role,action}=body;const entry=()=>({application_id:ref,phase,version,application_status:phase==='completed'?'Completed':'Processing',report_count:9,completed_count:phase==='completed'?9:0});if(action==='list')return {data:{...out,entries:phase==='new'&&role==='tenant'?[]:[entry()]}};if(body.version!==version)throw Error('Stale');if(action==='invite'&&role==='landlord'&&phase==='new'&&body.confirmed)phase='invited';else if(action==='consent'&&role==='tenant'&&phase==='invited'&&body.confirmed)phase='consented';else if(action==='submit'&&role==='landlord'&&phase==='consented'&&body.confirm_free){phase='submitted';window.orders++}else if(action==='refresh'&&phase==='submitted')phase='completed';else throw Error('Denied');version++;return {data:{...out,entry:entry(),notice:'Fictional sandbox'}};}}};
+mountScreening(client,document.querySelector('#landlord'),'landlord');mountScreening(client,document.querySelector('#tenant'),'tenant');
+</script>`;
+const server=createServer((req,res)=>{if(req.url==='/screening-connected.js'){res.writeHead(200,{'content-type':'text/javascript'});res.end(moduleText);}else {res.writeHead(200,{'content-type':'text/html'});res.end(pageText);}});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
+try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);page.on('dialog',d=>d.accept());await page.goto('http://127.0.0.1:'+server.address().port);
+const l=page.locator('#landlord'),t=page.locator('#tenant');await l.getByRole('button',{name:'Request fictional tenant consent'}).waitFor({state:'attached'});assert.equal(await l.getByRole('button',{name:'Submit free Premier #52 test'}).count(),0);
+await l.getByRole('button',{name:'Request fictional tenant consent'}).evaluate(e=>e.click());await l.getByText('Awaiting tenant consent',{exact:true}).waitFor({state:'attached'});await t.getByRole('button',{name:'Refresh fictional screening list'}).evaluate(e=>e.click());const agree=t.getByRole('button',{name:'Give test consent'});await agree.waitFor({state:'attached'});assert.equal(await agree.isEnabled(),false);await t.getByRole('checkbox').evaluate(e=>e.click());await agree.evaluate(e=>e.click());await t.getByText(/Waiting for landlord/).waitFor({state:'attached'});
+await l.getByRole('button',{name:'Refresh fictional screening list'}).evaluate(e=>e.click());await l.getByRole('button',{name:'Submit free Premier #52 test'}).evaluate(e=>e.click());await l.getByText('0 of 9 fictional reports completed.').waitFor({state:'attached'});assert.equal(await l.getByRole('button',{name:'Submit free Premier #52 test'}).count(),0);assert.equal(await page.evaluate(()=>window.orders),1);
+await l.getByRole('button',{name:'Refresh RedTrends status'}).evaluate(e=>e.click());await l.getByText('9 of 9 fictional reports completed.').waitFor({state:'attached'});await t.getByRole('button',{name:'Refresh fictional screening list'}).evaluate(e=>e.click());await t.getByText('9 of 9 fictional reports completed.').waitFor({state:'attached'});assert.equal(await page.evaluate(()=>window.orders),1);
+console.log('PASS: mock-backed UI invitation, consent gating, submit once, both roles see provider status, refresh to completion.');
+}finally{await browser?.close();server.close()}

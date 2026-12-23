@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {sandboxRequest,checkSandboxAuth,describeConnection} from '../screening-trial.js';
+const calls=[];
+const client={functions:{invoke:async(name,opts)=>{calls.push([name,opts.body]);return {data:{mode:'simulation',package_id:52,paid_orders_enabled:false,entries:[],state:'authenticated'}}}}};
+await sandboxRequest(client,'landlord','list');
+await sandboxRequest(client,'tenant','consent',{ref:'00000000-0000-4000-8000-000000000001',version:1,confirmed:true,applicant:{name:'Do not transmit'}});
+await checkSandboxAuth(client);
+assert.deepEqual(calls.map(c=>c[0]),['red-trends-premier-trial','red-trends-premier-trial','red-trends-premier-trial']);
+assert.deepEqual(calls[2][1],{role:'landlord',action:'vendor_status'});
+for(const action of ['checkout','submit','order','report','verify'])await assert.rejects(sandboxRequest(client,'landlord',action));
+assert.equal(calls.length,3);assert.equal(calls[1][1].applicant,undefined);
+await assert.rejects(sandboxRequest({functions:{invoke:async()=>({data:{mode:'production',paid_orders_enabled:true}})}},'landlord','list'));
+assert.match(describeConnection({state:'verified',application_status:'Processing',report_count:9,completed_count:0}),/0 of 9/);
+assert.match(describeConnection({state:'inconclusive',controlStatus:422,providerStatus:422}),/422/);
+console.log('PASS: sandbox UI invokes only deployed trial/diagnostic functions, blocks paid actions, rejects unsafe responses, and reports incomplete authentication accurately.');
