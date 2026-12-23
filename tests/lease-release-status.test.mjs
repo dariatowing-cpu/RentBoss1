@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {leaseReleaseStatus,disabledLeaseRelease} from '../lease-release-status.js';
+const client=(data,error=null)=>({rpc:async name=>{assert.equal(name,'rb_lease_release_status');return {data,error};}});
+test('missing SQL and non-boolean flags fail closed without disabling the original workflow',async()=>{
+ assert.deepEqual(await leaseReleaseStatus(client(null,{code:'PGRST202'})),disabledLeaseRelease());
+ assert.deepEqual(await leaseReleaseStatus(client({master_enabled:'true',revision_enabled:true,revision_available:'true'})),disabledLeaseRelease());
+ assert.deepEqual(await leaseReleaseStatus(client({master_enabled:false,revision_available:true,revision_enabled:true})),{masterEnabled:false,revisionAvailable:true,revisionEnabled:false});
+ assert.deepEqual(await leaseReleaseStatus(client({master_enabled:true,revision_available:true,revision_enabled:true})),{masterEnabled:true,revisionAvailable:true,revisionEnabled:true});
+ assert.deepEqual(await leaseReleaseStatus({rpc:()=>{throw Error('offline');}}),disabledLeaseRelease());
+});

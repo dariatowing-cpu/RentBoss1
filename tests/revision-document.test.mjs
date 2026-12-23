@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import * as pdfLib from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import {revisionText,buildRevisionPDF,verifiedRevisionBlob} from '../revision-document.js';
+const fontBytes=await readFile(new URL('../assets/lease-unicode.ttf',import.meta.url));
+const snapshot={format:'rentboss-amendment-v1',base_lease_id:'original-test-lease',revision_no:2,original_sha256:'a'.repeat(64),prior_revision_id:'revision-one',prior_revision_sha256:'c'.repeat(64),property_id:'property-1',property_address:'1 Example Street, NY',landlord_name:'José Example',tenant_name:'María Example',proposal:{fields:{61:'Landlord',62:'Tenant',71:'Not applicable',83:true,125:true},content:'Revised rent terms.',terms:'Example clause.'}};
+const record={snapshot,agreement_sha256:'b'.repeat(64),status:'completed',landlord_signature:'José Example',tenant_signature:'María Example',landlord_signed_at:'2027-01-01T01:00:00Z',tenant_signed_at:'2027-01-02T01:00:00Z',landlord_consent_version:'revision-consent-v1',tenant_consent_version:'revision-consent-v1'};
+test('canonical amendment PDF includes snapshot and both signatures, verified bytes',async()=>{
+ const txt=revisionText(record);assert.match(txt,/Revision number: 2/);assert.match(txt,/José Example/);assert.match(txt,/María Example/);assert.match(txt,/HOA or condo dues.*Not applicable/);assert.match(txt,/Outdoors|outdoors/);assert.match(txt,/Example clause/);
+ const options={pdfLib,fontkit,fontBytes};const first=await buildRevisionPDF(record,options);const second=await buildRevisionPDF(record,options);
+ assert.deepEqual(first,second);
+ const doc=await pdfLib.PDFDocument.load(first);assert.ok(doc.getPageCount()>=1);assert.equal(doc.getTitle(),'RentBoss1 lease revision 2');
+ const sha256=createHash('sha256').update(first).digest('hex');const payload={pdf:Buffer.from(first).toString('base64'),sha256};
+ const blob=await verifiedRevisionBlob(payload);assert.equal(blob.size,first.length);
+ await assert.rejects(verifiedRevisionBlob({...payload,sha256:'0'.repeat(64)}),/integrity/);
+ await assert.rejects(buildRevisionPDF({...record,tenant_signature:null},options),/Incomplete signatures/);
+ await assert.rejects(buildRevisionPDF({...record,snapshot:{...snapshot,proposal:{...snapshot.proposal,terms:'Unsupported \u200b'}}},options),/invisible control/);
+ await assert.rejects(buildRevisionPDF(record,{...options,fontBytes:new Uint8Array([1,2])}),/font integrity/);
+});

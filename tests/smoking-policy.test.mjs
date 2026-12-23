@@ -3,8 +3,9 @@ import {readFile} from 'node:fs/promises';
 import {smokingPolicy,selectSmokingPolicy,bindSmokingPolicy} from '../smoking-policy.js';
 import {renderFields,saveDraft,tenantRequests} from '../rentals.js';
 class Element extends EventTarget {
-  constructor(tag){super();this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.value='';this.checked=false;this.disabled=false;this.textContent='';}
+  constructor(tag){super();this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.value='';this.checked=false;this.disabled=false;this.textContent='';this.style={};}
   append(...children){for(const c of children){this.children.push(c);c.parentElement=this;}}
+  prepend(...children){for(const c of children)c.parentElement=this;this.children.unshift(...children);}
   replaceChildren(...children){this.children=[];this.append(...children);}
   add(c){this.append(c);}
   setAttribute(){}

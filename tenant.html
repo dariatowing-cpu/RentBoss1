@@ -493,6 +493,8 @@ async function openScreening(client) {
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=1';
+import {mountTenantRevisions} from './lease-revision-draft.js';
+import {leaseReleaseStatus} from './lease-release-status.js';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -690,6 +692,7 @@ async function loadLinkedActions(client){
             }
             if(lease.tenant_signature)linkedLine(entry,'p','Tenant signature: '+lease.tenant_signature+' · '+linkedDate(lease.tenant_signed_at));
             if(lease.landlord_signature)linkedLine(entry,'p','Landlord signature: '+lease.landlord_signature+' · '+linkedDate(lease.landlord_signed_at));
+            let masterPreviewOpened=false;
             function pdfButton(title,text){
               const b=linkedLine(entry,'button',title);b.type='button';
               const target=linkedLine(entry,'div','');target.setAttribute('role','status');
@@ -697,7 +700,9 @@ async function loadLinkedActions(client){
               b.onclick=async()=>{
                 if(!current())return;
                 b.disabled=true;
-                try{await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(lease,text,target,true,current);}
+                try{await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(lease,text,target,true,current);
+                  if(target.querySelector('a[data-lease-pdf]'))masterPreviewOpened=true;
+                }
                 catch(e){alert(e.message||'Unable to generate the lease PDF.');}
                 finally{b.disabled=false;}
               };
@@ -724,6 +729,8 @@ function completedLeaseText(lease){
 
 
               pdfButton('Download signed PDF',documentText);
+              const leaseRelease=await leaseReleaseStatus(client);
+              if(current()&&leaseRelease.revisionAvailable)await mountTenantRevisions(entry,lease,client,current,()=>leaseRelease.revisionEnabled);
             }
             if(location.hash==='#lease-'+lease.id){agreement.open=true;requestAnimationFrame(()=>{if(current())entry.scrollIntoView({block:'start'});});}
             if(lease.status!=='sent')continue;
@@ -747,7 +754,12 @@ function completedLeaseText(lease){
               sign.disabled=true;
               try{
                 if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
-                const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
+                const master=lease.lease_content.includes('"master":3');
+                if(master&&!masterPreviewOpened)throw Error('Open the complete combined PDF before signing.');
+                if(master)await (await import('./combined-lease-v1.js?v=lease-unicode1')).buildLeasePDF(lease,lease.lease_content+'\n'+(lease.custom_terms||'')+'\n'+signature);
+                const {error}=master
+                  ? await client.rpc('rb_sign_master_lease',{p_lease_id:lease.id,p_role:'tenant',p_signature:signature,p_consent:true,p_content:lease.lease_content,p_terms:lease.custom_terms||''})
+                  : await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
                 if(error)throw error;
                 if(current())await loadLinkedActions(client);
               }catch(error){
