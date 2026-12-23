@@ -72,13 +72,24 @@ async function handler(req:Request):Promise<Response>{
   if(body.action==='refresh')return await poll(row,out);
   const patch=transition(body.role,row,body);if(!patch)return out({error:'Action not allowed in this phase'},409);
   if(body.action==='submit'&&!token)return out({error:'Sandbox token missing; no order sent'},503);
+  let hook: {url:string,reference:string}|undefined;
+  if(body.action==='submit'){
+   // Per-order 256-bit token; only its SHA-256 digest is stored. The vendor
+   // echoes the reference; never expose the URL to portal clients.
+   const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+   const secret=hex(crypto.getRandomValues(new Uint8Array(32)));
+   patch.webhook_token_hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret))));
+   const endpoint=new URL('https://vuhavhknmgyiyqfakfyj.supabase.co/functions/v1/red-trends-premier-reports');
+   endpoint.searchParams.set('run',row.id);endpoint.searchParams.set('hook',secret);
+   hook={url:endpoint.href,reference:row.id};
+  }
   const locked=await cas(row.id,row.version,row.phase,patch);
   if(locked.error||!locked.data)return out({error:'Refresh first'},409);
   if(body.action!=='submit')return out({entry:safe(locked.data),notice:'Fictional workflow updated; no payment or order sent.'});
   // Atomic compare-and-set reservation before POST. On uncertain outcomes NEVER retry.
   let update:Record<string,unknown>={phase:'unknown'};
   try{
-   const res=await vendor(token!,'POST');
+   const res=await vendor(token!,'POST',undefined,fetch,hook);
    update.create_http_status=res.status;
    if(res.status===201){const meta=summary(await res.json());if(meta)update={...update,...meta,phase:reportPhase(meta)};}
    else if([400,401,403,422].includes(res.status))update.phase='rejected';
@@ -169,3 +180,4 @@ async function runTest(runId:string,out:(v:Record<string,unknown>,s?:number)=>Re
  finally{for(const client of sessions){try{await client.auth.signOut()}catch{/* never return session credentials */}}}
 }
 Deno.serve(handler);
+
