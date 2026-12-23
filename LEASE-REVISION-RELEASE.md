@@ -21,3 +21,5 @@ This implements a separate, numbered amendment PDF for an original agreement alr
 - Isolated PostgreSQL tests cover private drafts, disabled release flags, unauthorized parties, review attestation, stale review hash, signer name and consent, duplicate publication/countersigning, audit snapshots, unmodifiable history, canonical PDF role checks, identical readback and next revision linkage.
 - Real PDF-lib tests cover deterministic output, Unicode font hash, both signatures, integrity verification and unsupported glyph/control rejection.
 - Chromium fixture with mocked RPC/Edge responses exercises the landlord and tenant UI on desktop and mobile (typed signature field values simulated). This does not establish live Auth/PostgREST behavior.
+
+Full branch regression: `npm test` — 26 passed, 0 failed. Applicant action fixture now checks both existing applications and submitted lease preferences. Desktop and mobile mocked revision flows also passed.
