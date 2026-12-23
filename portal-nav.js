@@ -11,10 +11,10 @@ export const PORTAL_NAV = Object.freeze({
   ['messageHistory','Message History'],['leases','My Lease'],['screening','Background Checks'],
   ['payments','Pay Rent'],['maintenance','Maintenance'],['cleanup','Manage & Delete Records']]},
  admin:{label:'Administrator',page:'admin.html',tabs:[
-  ['adminOverview','Dashboard'],['adminLandlords','Landlord Accounts'],['adminProperties','Properties'],
+  ['adminOverview','Dashboard'],['adminLandlords','Landlord Accounts'],['adminTenants','Tenant Accounts'],['adminProperties','Properties'],
   ['adminApplications','Tenant Applications'],['adminMessages','Messages'],['adminLeases','Leases'],
   ['adminScreenings','Background Checks'],['adminPayments','Payment Instructions'],
-  ['adminSubscriptions','Subscriptions'],['adminTenants','Tenant Accounts'],
+  ['adminSubscriptions','Subscriptions'],
   ['adminCleanup','Manage & Delete Records']]}
 });
 const roleKey='rb_verified_portal_role';

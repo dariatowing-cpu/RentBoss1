@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../admin.html'),'utf8');
+const nav=fs.readFileSync(path.join(__dirname,'../portal-nav.js'),'utf8');
+let calls=[],responses=[];
+const client={rpc:async(name,args)=>{calls.push({name,args});return responses.shift()},from(){throw Error('Tenant listing must never query landlord tenancies')}};
+const ctx=vm.createContext({supabase:client});
+vm.runInContext(html.slice(html.indexOf('async function profiles(kind)'),html.indexOf('async function loadTenants()')),ctx);
+(async()=>{
+ const sample=Array.from({length:100},(_,i)=>({id:'tenant-'+i,status:'pending'}));
+ responses=[{data:sample},{data:[{id:'unassigned',status:'Unassigned'}]}];
+ const result=await ctx.profiles('tenant');
+ assert.equal(result.data.length,101);assert.equal(result.data.at(-1).status,'Unassigned');
+ assert.equal(calls[0].name,'rb_admin_tenant_accounts');assert.equal(calls[1].args.page_offset,100);
+ responses=[{error:{code:'PGRST202',message:'RPC missing'}}];
+ assert.equal((await ctx.profiles('tenant')).error.message,'RPC missing');
+ responses=[{data:null}];assert.match((await ctx.profiles('tenant')).error.message,/Invalid/);
+ assert.match(nav,/\['adminLandlords','Landlord Accounts'\],\['adminTenants','Tenant Accounts'\]/);
+ assert.match(html,/id="openTenantAccounts"/);assert.match(html,/id="tenantFilter"/);
+ assert.match(html,/Delete access.*retains the account, applications and signed leases/);
+ assert.match(html,/rb_admin_tenant_accounts'\s*,\s*\{target:row.id,changes\}/);
+ console.log('PASS: verified roster RPC, 100-row pagination, unassigned visibility, empty/error separation, navigation, edit and access-only deletion.');
+})().catch(e=>{console.error(e);process.exitCode=1});
