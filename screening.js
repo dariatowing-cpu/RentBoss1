@@ -1,3 +1,5 @@
+import {applicant as validateApplicant, directions, suffixes, streetTypes} from './supabase/functions/red-trends/rules.js';
+
 // Both portals use the same workflow. The server resolves identity, price and permissions.
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -30,6 +32,43 @@ function field(label, name, type = 'text', opts = {}) {
     wrap.prepend(input);
   } else wrap.append(input);
   return wrap;
+}
+
+function choice(label,name,options,required=false){
+  const wrap=el('label',label);
+  const select=el('select');
+  select.name=name;
+  select.required=required;
+  select.add(new Option(required?'Select one':'None',''));
+  for(const option of options)select.add(new Option(option,option));
+  wrap.append(select);
+  return wrap;
+}
+
+function identityFields(grid){
+  const ssn=field('SSN · nine digits without dashes','ssn','password',{inputMode:'numeric',maxLength:9});
+  const missing=field('I do not have a Social Security number','noSSN','checkbox',{required:false});
+  missing.querySelector('input').onchange=e=>{
+    const input=ssn.querySelector('input');
+    input.value='';
+    input.disabled=e.target.checked;
+    input.required=!input.disabled;
+  };
+  grid.append(
+    field('Middle name (optional)','middlename','text',{required:false,maxLength:80}),
+    choice('Suffix (optional)','suffix',suffixes),
+    field('Date of birth','dob','date'),
+    field('Your phone · ten digits','phone','tel',{maxLength:10,inputMode:'numeric'}),
+    ssn,missing,
+    field('Street number','streetNumber','text',{maxLength:16}),
+    choice('Direction (optional)','streetDirection',directions),
+    field('Street name','streetName','text',{maxLength:100}),
+    choice('Street type','streetType',streetTypes,true),
+    field('Suite or apartment (optional)','suite','text',{required:false,maxLength:20}),
+    field('City','city','text',{maxLength:80}),
+    field('State or province code','state','text',{maxLength:2}),
+    field('ZIP or Canadian postal code','zip','text',{maxLength:7})
+  );
 }
 
 function renderEntry(root, data, row, role, act, result) {
@@ -91,7 +130,7 @@ function renderEntry(root, data, row, role, act, result) {
     const details = el('div', null, 'rt-grid');
     details.append(
       field('Rental ZIP', 'zip', 'text', { pattern: '[0-9]{5}', inputMode: 'numeric', maxLength: 5 }),
-      field('Property contact phone', 'phone', 'tel', { maxLength: 22 }),
+      field('Property contact phone · ten digits', 'phone', 'tel', { pattern:'[0-9]{10}', maxLength: 10 }),
     );
     form.append(
       set,
@@ -149,6 +188,7 @@ function renderEntry(root, data, row, role, act, result) {
       field('Legal first name', 'firstname', 'text', { maxLength: 80 }),
       field('Legal last name', 'lastname', 'text', { maxLength: 80 }),
     );
+    if (data.fields.includes('v4')) identityFields(grid);
     if (data.fields.includes('dob')) grid.append(field('Date of birth', 'dob', 'date'));
     if (data.fields.includes('address')) {
       grid.append(
@@ -170,7 +210,23 @@ function renderEntry(root, data, row, role, act, result) {
     action(
       'Authorize and submit screening',
       'submit',
-      ({ authorized, ...applicant }) => ({ applicant, authorized: authorized === 'on' }),
+      ({ authorized, ...applicant }) => {
+        if(data.fields.includes('v4')){
+          applicant.noSSN=applicant.noSSN==='on';
+          try{validateApplicant(applicant);}
+          catch(error){
+            const control=form.elements.namedItem(error.field);
+            if(control){
+              control.setCustomValidity(error.message);
+              control.reportValidity();
+              control.setCustomValidity('');
+            }
+            return null;
+          }
+          form.reset();
+        }
+        return { applicant, authorized:authorized==='on' };
+      },
     );
   } else if (['pending', 'processing', 'report_error'].includes(phase)) {
     if (phase === 'report_error') note('Contact RentBoss1 about the report. Do not start another check.');
@@ -185,10 +241,10 @@ function renderEntry(root, data, row, role, act, result) {
     action('Check provider status', 'refresh');
   } else if (phase === 'completed') {
     note(
-      'The provider finished the reports. This does not determine the rental decision. Contact RentBoss1 for report access.',
+      'The provider finished the reports. This does not determine the rental decision. Only the requesting landlord can open available reports.',
     );
   } else note('Please contact RentBoss1 if this status persists. Do not order or pay again.');
-  if (owner && ['completed', 'report_error'].includes(phase)) {
+  if (owner && phase==='completed') {
     if (report) {
       form.append(
         el(
@@ -198,11 +254,23 @@ function renderEntry(root, data, row, role, act, result) {
       );
       if (report.expires) note('Report expires ' + report.expires);
       if (report.disclaimer) note('The provider requires a disclaimer before releasing full results.');
+      if(report.text&&!report.disclaimer){
+        const view=el('pre',report.text);
+        report.text='';
+        view.style.whiteSpace='pre-wrap';
+        view.style.overflowWrap='anywhere';
+        const close=el('button','Close report','secondary');
+        close.type='button';
+        const clear=()=>{view.textContent='';view.remove();close.remove();};
+        close.onclick=clear;
+        form.append(close,view);
+        setTimeout(clear,120000);
+      }else if(!report.disclaimer)note('No report content is available.');
       if (position > 0) action('Previous report', 'report', () => ({ position: position - 1 }), true);
       if (position + 1 < report.count) {
         action('Next report', 'report', () => ({ position: position + 1 }), true);
       }
-    } else action('View report status', 'report', () => ({ position: 0 }), true);
+    } else action('View report', 'report', () => ({ position: 0 }), true);
   }
 }
 
@@ -353,7 +421,19 @@ export function mountScreening(client, root, role, initialRef = '') {
     body.append(label, card);
     show();
   }
+  let generation=0;
+  function clearPrivateView(){
+    generation++;
+    body.replaceChildren();
+    message.textContent='Refresh the list to continue.';
+  }
+  function onVisibility(){
+    if(document.hidden && body.querySelector('pre,input[name=ssn]'))clearPrivateView();
+  }
+  window.addEventListener('pagehide',clearPrivateView);
+  document.addEventListener('visibilitychange',onVisibility);
   async function load(change) {
+    const current=generation;
     if (busy || stopped) return;
     busy = true;
     refresh.disabled = true;
@@ -361,7 +441,7 @@ export function mountScreening(client, root, role, initialRef = '') {
     message.textContent = change ? 'Confirming…' : 'Loading screening requests…';
     try {
       const result = change ? await request(change) : {};
-      if (stopped) return;
+      if (stopped||current!==generation) return;
       if (result.checkout) {
         if (new URL(result.checkout).origin !== 'https://checkout.stripe.com') {
           throw Error('Check the payment URL.');
@@ -370,12 +450,13 @@ export function mountScreening(client, root, role, initialRef = '') {
         return;
       }
       const list = await request({ action: 'list' });
-      if (stopped) return;
+      if (stopped||current!==generation) return;
+      if(change?.action==='report'&&document.hidden)return clearPrivateView();
       render(list, { ...result, ref: change?.ref, position: change?.position });
       message.textContent = result.notice ||
         (change?.action === 'invite' ? 'Request posted in the tenant portal.' : '');
     } catch (e) {
-      if (stopped) return;
+      if (stopped||current!==generation) return;
       if (!change) {
         message.textContent = '';
         renderUnavailable(client, body, role, selected);
@@ -392,6 +473,8 @@ export function mountScreening(client, root, role, initialRef = '') {
   refresh.onclick = () => load();
   void load();
   return () => {
+    window.removeEventListener('pagehide',clearPrivateView);
+    document.removeEventListener('visibilitychange',onVisibility);
     stopped = true;
     root.replaceChildren();
   };
