@@ -529,6 +529,7 @@ async function openScreening(client) {
   }
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
+import {mountTenantRevisions} from './lease-revision-draft.js';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -752,6 +753,7 @@ function completedLeaseText(lease){
 
 
               pdfButton('Download signed PDF',documentText);
+              await mountTenantRevisions(entry,lease,client,current);
             }
             if(location.hash==='#lease-'+lease.id){agreement.open=true;requestAnimationFrame(()=>{if(current())entry.scrollIntoView({block:'start'});});}
             if(lease.status!=='sent')continue;
