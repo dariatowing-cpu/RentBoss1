@@ -1,3 +1,4 @@
+import {apartmentPanel} from './apartments-posting.js?v=1';
 // RentBoss1 guided advertising assistant. No third-party login, payment or submission automation.
 export function estimateStay(nightly,nights,weeklyDiscount,monthlyDiscount,hostFee){
  const vals=[nightly,nights,weeklyDiscount,monthlyDiscount,hostFee];
@@ -39,7 +40,7 @@ function details(p,address,money){
  const amenities=fields.filter(k=>p[k]===true||p.rb_amenities?.[k]===true).map(k=>k.replaceAll('_',' '));
  return [p.property_name,address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',amenities.length?'Amenities: '+amenities.join(', '):'',p.description||''].filter(Boolean).join('\n');
 }
-export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,referenceSites=[]}){
+export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites=[]}){
  let mode='free',propertyId='',closed=false;const marks=new Set(),destinations=new Set(),submissionPlans=new Map();
  const controls=el('div');controls.className='rb-actions';
  const heading=el('h3','Marketing Assistant');
@@ -49,7 +50,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
  const alive=()=>!closed&&active()&&root.isConnected;
  const available=()=>getProperties().filter(p=>p?.id&&p.status==='available'&&listingReady(p));
  const current=()=>available().find(p=>String(p.id)===propertyId);
- const tabs=[['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
+ const tabs=[['apartments','Apartments.com'],['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
  for(const [key,label] of tabs){const b=button(label,()=>{if(!alive())return;mode=key;status.textContent='';render();});b.dataset.mode=key;controls.append(b);}
  root.replaceChildren(heading,el('p','Prepare a listing once. Select one or more advertising websites, or choose Airbnb. No external ad is published or charged automatically.'),controls,pickerLabel,status,panel);
  picker.addEventListener('change',()=>{propertyId=picker.value;status.textContent='';render();});
@@ -72,6 +73,8 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   panel.append(button('Copy full property draft',()=>copyText(draft)),external('View property and photos',publicURL(p)));
   const scopeMode=mode,scopeProperty=propertyId;
   const stillCurrent=()=>alive()&&current()&&mode===scopeMode&&propertyId===scopeProperty;
+  const apartments=()=>apartmentPanel({p,amenities:fields,photoURL,el,button,external,active:()=>stillCurrent()&&current()===p});
+  if(mode==='apartments'){panel.append(apartments());return;}
   const sites=scopeMode==='free'?freeSites:scopeMode==='paid'?paidSites:referenceSites;
   const scopeKey=id=>JSON.stringify([scopeProperty,scopeMode,id]);
   const planKey=JSON.stringify([scopeProperty,scopeMode]);
@@ -108,6 +111,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
    const pending=chosen.filter(e=>!marks.has(scopeKey(e.id)));
    const next=pending[0];
    queue.replaceChildren(heading,el('p',chosen.length+' selected destinations. Automatic publishing is not connected. Use each provider’s own posting form, and confirm publication only after it succeeds.'),list);
+   if(chosen.some(e=>e.id==='apartments'||e.name==='Apartments.com'))queue.append(apartments());
    if(next){queue.append(el('p','Next destination: '+next.name),makeOpen(next));}
    queue.append(button('Copy property draft again',()=>{if(stillCurrent())copyText(draft);}));
   }

@@ -1,4 +1,4 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=2';
+import {mountMarketAssistant} from './marketing-assistant.js?v=3';
 // Marketing destinations are a directory, not authenticated feed integrations.
 // Source: TurboTenant DIY advertising help, updated October 22, 2026.
 export const marketingPartners=Object.freeze([
@@ -70,7 +70,7 @@ export function nextdoorShareURL(p,url,address,money){
  out.searchParams.set('body',prefix.trim()+suffix);
  return out.href;
 }
-export function mountMarketing(root,{getProperties,active,changeStatus,address,money,publicURL,copy}){
+export function mountMarketing(root,{getProperties,active,changeStatus,address,money,publicURL,copy,photoURL}){
  let busy=false,selected=new Set(),closed=false;
  const alive=()=>!closed&&active()&&root.isConnected;
  const summary=E('div',null,'grid'),toolbar=E('div',null,'rb-actions'),list=E('div'),status=E('p');
@@ -96,7 +96,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  directory.append(link('Source: TurboTenant advertising partner list','https://support.turbotenant.com/en/articles/4004016-where-does-turbotenant-advertise-my-rental-listing'));
  root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: choose a property in Marketing Assistant, then use Check All Advertising Websites or select individual sites. Automatic posting and removal require authorized partner integrations; until connected, use the guided posting checklist and remove external ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
  const referenceSites=[...marketingPartners,...optionalMarketingSites].map(([name,url,note])=>[name,name,url,note||'Check eligibility, fees and listing access.']);
- const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,referenceSites});
+ const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites});
  function rows(){return (getProperties()||[]).filter(p=>p?.id);}
  function eligible(p){return ['available','archived'].includes(p.status);}
  function sync(){
