@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RentBoss1 | Landlord Dashboard</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="portal-nav.css?v=1">
 <link rel="stylesheet" href="accessibility-features.css?v=1">
 <link rel="stylesheet" href="screening.css">
 <style>
@@ -67,28 +68,22 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 .photo-slot button{font-size:14px;padding:7px 10px}
 .photo-slot input[type=file]{padding:6px;font-size:13px}
 
-.dashboard-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.dashboard-tabs a{display:inline-block;margin:0;padding:10px 14px;border-radius:8px;border:1px solid #b6c9cd;text-decoration:none;color:#103b40;font-weight:bold;background:#fff}
-.dashboard-tabs a.active-tab{background:#08796b;color:white;border-color:#08796b}
 .inquiry-body{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#edf7f5;border-radius:9px;margin:12px 0}
 .inquiry-item>a{display:inline-block;margin-right:12px}
 </style>
 </head>
 <body>
-<header>
+<header id="rbFallbackHeader">
 <h1>RentBoss1 Landlord Dashboard</h1>
 <a href="index.html">Home</a>
 <a href="login.html?role=landlord">Sign In</a>
 <button type="button" id="logout">Sign Out</button>
 </header>
+<div id="rbPortalNav" hidden></div>
 <main>
 <div id="message" class="notice" role="status" aria-live="polite">Checking your account...</div>
 <div id="dashboard" hidden>
-<section class="card">
-<h2>Welcome, <span id="landlordName">Landlord</span></h2>
-<nav class="dashboard-tabs" aria-label="Dashboard sections"><a id="tab-propertySection" href="#propertySection">My Properties</a><a id="tab-applicationSection" href="#applicationSection">Tenant Applications</a><a id="tab-messageSection" href="#messageSection">Messages</a><a id="tab-leaseSection" href="#leaseSection">Leases</a><a id="tab-screeningSection" href="#screeningSection">Background Checks</a><a id="tab-paymentSection" href="#paymentSection">Rent Payments</a><a id="tab-subscriptionSection" href="#subscriptionSection">Subscription</a><a id="tab-tenantSection" href="#tenantSection">Tenants</a><a id="tab-cleanupSection" href="#cleanupSection">Manage &amp; Delete Records</a></nav>
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
-</section>
 
 <section class="card" id="propertySection">
 <h2>My Properties</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
@@ -300,6 +295,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
+import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=1';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
@@ -311,6 +307,7 @@ import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from '.
 import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';
 import {mountAccessibility,updateAccessibilityAmenities} from './accessibility-features.js';
 const $ = id => document.getElementById(id);
+const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('rbFallbackHeader'),refreshButton:$('refresh'),onSignOut:()=>$('logout').click()});
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
 let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
@@ -2140,6 +2137,7 @@ $('refresh').onclick=async()=>{
   $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
 };
 function lock(message){
+  portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
   authorized=false;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
@@ -2159,7 +2157,7 @@ function propertyReference(id){
 function propertyContext(p,id){
   return p?propertyAddress(p)+' · Property #'+propertyReference(p.id):'Property #'+propertyReference(id);
 }
-const dashboardTabs=['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','subscriptionSection','tenantSection','cleanupSection'];
+const dashboardTabs=PORTAL_NAV.landlord.tabs.map(([id])=>id);
 function screenApplication(ref){
   if(!authorized)return;
   history.replaceState(null,'','#screeningSection');
@@ -2175,11 +2173,12 @@ function showDashboardTab(id,scroll=true,ref){
     const link=$('tab-'+tab);
     if(link){link.classList.toggle('active-tab',tab===id);if(tab===id)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
   }
-  if(scroll)$(id)?.scrollIntoView({behavior:'smooth',block:'start'});
+  portalNav.setActive(id);
+  if(scroll)window.scrollTo({top:0,behavior:'auto'});
 }
 for(const id of dashboardTabs){
   const link=$('tab-'+id);
-  if(link)link.onclick=e=>{e.preventDefault();showDashboardTab(id);history.replaceState(null,'','#'+id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();};
+  if(link)link.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();showDashboardTab(id);history.replaceState(null,'','#'+id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();};
 }
 window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);showDashboardTab(id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();});
 showDashboardTab(location.hash.slice(1),false);
@@ -2238,8 +2237,8 @@ async function initialize(){
     const meta=verified.user.user_metadata||{};
     landlordNoticeContact=leaseNoticeContact({email:landlordContact,phone:meta.phone,address:meta.address});
     landlordNoticeValues={'landlord mailing address':meta.address,'landlord email or phone':landlordContact||meta.phone};
-    $('landlordName').textContent=landlordName;
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
+    portalNav.show({name:accountName(verified.user,profile)});
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
     signup.searchParams.set('client_reference_id',userId);
@@ -2256,6 +2255,7 @@ async function initialize(){
 // A restored browser-history page must not display data from an old session.
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
+  portalNav.hide();
   closeScreening?.();
   $('dashboard').hidden=true;
   authorized=false;

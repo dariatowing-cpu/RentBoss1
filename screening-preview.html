@@ -29,6 +29,7 @@ label{font-weight:600;margin:10px 0}
 #scenario{width:auto;max-width:100%;margin:4px 0}
 #footer{font-size:.9rem;color:#546c6b}
 </style>
+<link rel="stylesheet" href="portal-nav.css?v=1">
 </head>
 <body>
 <header><main><strong>RentBoss1</strong><small>SAMPLE SCREENING &nbsp; / &nbsp; NO REAL CHARGES</small></main></header>
@@ -88,4 +89,5 @@ $('scenario').onchange=$('reset').onclick=()=>{phase='new';payer='landlord';show
 $('next').onclick=()=>show(suggested());
 for(const id of ['landlord','tenant'])$(id).onclick=()=>show(id);
 show('landlord');
-</script></body></html>
+</script><script type="module" src="public-portal-nav.js?v=1"></script>
+</body></html>
