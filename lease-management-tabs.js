@@ -154,7 +154,7 @@ export function mountLeaseManagement(client,root,{owner,active,propertyLabel,lan
       setBusy(true);submit.disabled=true;
       try{
        const payload=proposalPayload(l,view,{effective:effective.value,start:start.value,end:end.value,rent:rent.value,terms:terms.value,recordedEnd});
-       const saved=await data(client.from('rb_tenant_management_events').insert({...payload,landlord_id:owner}).select('id').single());
+       const saved=await data(client.from('rb_tenant_management_events').insert(payload).select('id').single());
        if(!saved?.id)throw Error('Database did not confirm proposal.');
        if(!current(token))return;
        setBusy(false);await load();if(alive())status.textContent='Unsigned proposal saved. It has not been signed or sent.';
