@@ -1,0 +1,20 @@
+name: Syndication foundation checks
+on:
+  pull_request:
+    paths:
+      - 'syndication/**'
+      - 'tests/rentalsource-feed.test.mjs'
+      - '.github/workflows/syndication-foundation-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check syndication/rentalsource-feed.mjs
+      - run: node tests/rentalsource-feed.test.mjs
