@@ -235,9 +235,11 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
   const {referenceSites,publicURL,nextdoorShareURL,address,money}=network;
   const layout=el('div');layout.className='grid';
   const groups=[
-   ['TurboTenant','https://rental.turbotenant.com/','Check Properties → Manage Marketing for an existing ad first. Turn on marketing once for eligible partners. Availability varies by building, region and plan.',referenceSites.slice(0,27)],
+   ['Apartments.com',listingPage,'Use the Apartments.com tab for guided entry and photo downloads.',referenceSites.filter(([id])=>id==='Apartments.com')],
+   ['Rentler','https://www.rentler.com/','Check the listing limit before posting.',referenceSites.filter(([id])=>id==='Rentler.com')],
+   ['Rentberry','https://rentberry.com/rental-property-listing','Review the basic listing and optional upgrades.',referenceSites.filter(([id])=>id==='Rentberry.com')],
    ['Zillow Rental Manager','https://www.zillow.com/rental-manager/post-a-listing/','Use one standard listing. Check for an existing feed first.',referenceSites.filter(([id])=>['Zillow','Trulia','HotPads'].includes(id))],
-   ['Zumper / PadMapper','https://www.zumper.com/','Check Zumper syndication before creating a second listing. PadMapper placement depends on eligibility.',referenceSites.filter(([id])=>id==='PadMapper')],
+   ['Zumper / PadMapper','https://www.zumper.com/','Check Zumper syndication before creating a second listing. PadMapper placement depends on eligibility.',referenceSites.filter(([id])=>['Zumper.com','PadMapper'].includes(id))],
    ['Facebook Marketplace','https://www.facebook.com/marketplace/create/rental','Create a rental listing manually if available in your account.',referenceSites.filter(([id])=>id==='Facebook Marketplace')]
   ];
   function route(name,url,help,sites){
@@ -249,6 +251,16 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
   }
   for(const group of groups)route(...group);
   try{route('Share on Nextdoor',nextdoorShareURL(p,publicURL,address,money),'Uses the saved public property. Review on your Business Page before posting.',referenceSites.filter(([id])=>id==='Nextdoor'));}catch{}
+  const grouped=new Set([...groups.flatMap(group=>group[3].map(site=>site[0])),'Nextdoor']);
+  const more=el('details');
+  more.append(el('summary','Other rental sites and eligibility'));
+  for(const [id,name,url,help] of referenceSites){
+   if(grouped.has(id))continue;
+   const row=el('p'),a=external(name,url);
+   a.onclick=e=>{if(!valid())e.preventDefault();};
+   row.append(a,el('span',' — '+help));more.append(row);
+  }
+  layout.append(more);
   const get=()=>inputs.map(n=>n.value.trim());
   const download=button('Download UI.Vision macro',()=>{
    if(!valid())return;
@@ -268,8 +280,8 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
   const tools=el('div');tools.className='rb-actions';tools.append(download,copyAd);
   box.insertBefore(el('h4','1. Check your listing details'),grid);
   box.append(el('h4','2. Fill your listing form'),tools,
-   el('p','Import the JSON into UI.Vision, open the correct rental editor and run it on each step where permitted. It tries to fill uniquely matched blank fields on TurboTenant, Zillow, Zumper, Rentler and Rentberry. Check all values and add photos yourself. Use Copy full ad for other sites.'),
-   el('h4','3. Review and publish with each provider'),el('p','Start with TurboTenant. Check existing ads before using another service. Each site decides where ads appear. No fees or publication are authorized by these buttons.'),layout);
+   el('p','Import the JSON into UI.Vision, open the correct rental editor and run it on each step where permitted. It tries to fill uniquely matched blank fields on Zillow, Zumper, Rentler and Rentberry. Check all values and add photos yourself. Use Copy full ad for other sites.'),
+   el('h4','3. Review and publish with each provider'),el('p','Check for an existing ad before publishing on each site. Each site decides where ads appear. No fees or publication are authorized by these buttons.'),layout);
  }
  let cursor=0;
  const next=button('Copy street address first',()=>copyField(cursor));
@@ -349,7 +361,7 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
 
 // This function runs in UI.Vision on the current form, without RentBoss1 credentials.
 function fillRentalForm(data){
- const allowed=['rental.turbotenant.com','www.zillow.com','www.zumper.com','www.rentler.com','rentberry.com'];
+ const allowed=['www.zillow.com','www.zumper.com','www.rentler.com','rentberry.com'];
  if(location.protocol!=='https:'||!allowed.includes(location.hostname)||window.top!==window.self)throw Error('Open an approved rental listing editor in the main tab.');
  if(document.querySelector('input[type=password],input[autocomplete^="cc-"]'))throw Error('Leave login and payment pages first.');
  const aliases=[

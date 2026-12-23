@@ -12,10 +12,10 @@ class Input{
  getClientRects(){return [1]}closest(){return null}getAttribute(){return null}dispatchEvent(){}
 }
 let fields=['streetAddress','unit','monthlyRent','beds','bathrooms','description','phone','city','city'].map(s=>new Input(s));
-const ctx={window:{},location:{protocol:'https:',hostname:'rental.turbotenant.com'},document:{querySelector:()=>null,querySelectorAll:()=>fields,body:{innerText:'Listing editor'}},HTMLInputElement:Input,Event};
+const ctx={window:{},location:{protocol:'https:',hostname:'www.zillow.com'},document:{querySelector:()=>null,querySelectorAll:()=>fields,body:{innerText:'Listing editor'}},HTMLInputElement:Input,Event};
 const run=()=>vm.runInNewContext(src,ctx);
 ctx.location.hostname='wrong.example';assert.throws(run,/approved/);
-for(const host of ['rental.turbotenant.com','www.zillow.com','www.zumper.com','www.rentler.com','rentberry.com']){
+for(const host of ['www.zillow.com','www.zumper.com','www.rentler.com','rentberry.com']){
  ctx.location.hostname=host;fields.forEach(x=>x.value='');fields[1].value='B';assert.throws(run,/differs/);
  fields[1].value='A';fields[2].value='1900';assert.match(run(),/Filled/);
  assert.deepEqual(fields.map(x=>x.value),['12 Test St','A','1900','0','',values[12],'','','']);
