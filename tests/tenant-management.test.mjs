@@ -1,0 +1,15 @@
+import { strict as assert } from 'node:assert';
+import { applyTenantManagement,managementPayload } from '../tenant-management.js';
+const lease={source:'draft',leaseId:'l1',tenantId:'t1',start:'2026-01-01',end:'2026-12-31',period:'Active signed lease'};
+const group={key:'t1',leases:[lease]},model={groups:[group]};
+const event=(id,action,state,effective_date,confirmed=true)=>({id,lease_source:'draft',lease_id:'l1',tenant_id:'t1',action,state,effective_date,confirmed,created_at:'2026-12-'+id+'T00:00:00Z'});
+applyTenantManagement(model,[event('01','extend','draft','2027-12-31'),event('02','end','recorded','2026-12-10'),event('03','archive','recorded',null,false)],'2026-12-23');
+assert.equal(group.archived,true);assert.equal(lease.recordedEnd,'2026-12-10');assert.equal(lease.end,'2026-12-31');assert.equal(lease.period,'Lease ended — review occupancy');
+applyTenantManagement(model,[event('01','end','recorded','2026-12-10'),event('02','extend','recorded','2027-12-31'),event('03','archive','recorded',null,false),event('04','restore','recorded',null,false)],'2026-12-23');
+assert.equal(group.archived,false);assert.equal(lease.recordedEnd,'2027-12-31');
+assert.equal(managementPayload(group,lease,'comment','test',null,'recorded',false,'').confirmed,false);
+assert.equal(managementPayload(group,lease,'edit','new terms','2027-01-01','draft',false,'').state,'draft');
+assert.throws(()=>managementPayload(group,lease,'end','end','2026-12-23','recorded',false,''));
+assert.throws(()=>managementPayload(group,lease,'extend','extend','2027-01-01','draft',false,''));
+assert.equal(managementPayload(group,lease,'edit','agreed changes','2027-01-01','recorded',true,'signed amendment').confirmed,true);
+console.log('PASS: tenant management records, archive/restore, amendment confirmation, original lease dates and validation');

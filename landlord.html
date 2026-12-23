@@ -273,7 +273,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <h2>Report Unpaid Rent</h2><button type="button" class="secondary" id="refreshUnpaidRent">Refresh unpaid rent</button>
 <style>#unpaidRentRoot pre{white-space:pre-wrap;overflow-wrap:anywhere}#unpaidRentRoot textarea{width:100%;box-sizing:border-box}#unpaidRentRoot input[type=checkbox]{width:auto;margin-right:.5rem}#unpaidRentRoot .item{overflow-wrap:anywhere}#unpaidRentRoot a.button{display:inline-block;margin:.25rem}</style>
 <div id="unpaidRentRoot" aria-live="polite"></div></section>
-<section class="card" id="tenantSection" hidden><h2>Tenants</h2><p>Tenant records are linked automatically after both parties sign. Lease history stays here even after a lease ends.</p><button type="button" class="secondary" id="refreshTenantDirectory">Refresh tenants</button><div id="tenantDirectory" aria-live="polite">Loading tenants…</div></section>
+<section class="card" id="tenantSection" hidden><h2>Tenants</h2><p>Tenant records are linked automatically after both parties sign. Manage lease endings, extensions, amendments, tenant visibility and private comments here. Signed lease history remains protected.</p><button type="button" class="secondary" id="refreshTenantDirectory">Refresh tenants</button><div id="tenantDirectory" aria-live="polite">Loading tenants…</div></section>
 <section class="card" id="cleanupSection" hidden><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section class="card" id="subscriptionSection">
 <h2>My Subscription</h2>
@@ -303,7 +303,7 @@ async function openScreening(client,ref) {
 import { watchPortal } from './portal-session.js';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=unpaid-rent1';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
-import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=1';
+import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
 import { db } from './config.js';
 import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
@@ -1942,7 +1942,7 @@ function openTenantRecord(key){
   history.replaceState(null,'','#tenantSection');
   showDashboardTab('tenantSection',false);
   const card=$('tenant-record-'+key);
-  if(card){card.focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});}
+  if(card){const archive=card.closest('details[data-rb-archived-tenants]');if(archive)archive.open=true;card.focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});}
   else void refreshTenantDirectory(key);
 }
 async function openTenantLease(lease){
@@ -1964,13 +1964,13 @@ async function refreshTenantDirectory(focusKey=null){
   const owner=userId,version=++tenantDirectoryVersion,root=$('tenantDirectory');
   const active=()=>authorized&&userId===owner&&version===tenantDirectoryVersion;
   try{
-    const model=await fetchDirectory(supabase,owner);
+    const model=await fetchDirectory(supabase,owner,{management:true});
     if(!active())return;
-    renderDirectory(root,model,{propertyLabel:id=>propertyById(id)?propertyById(id).property_name+' · '+propertyAddress(propertyById(id)):'Property record unavailable',money,openLease:openTenantLease});
+    renderDirectory(root,model,{propertyLabel:id=>propertyById(id)?propertyById(id).property_name+' · '+propertyAddress(propertyById(id)):'Property record unavailable',money,openLease:openTenantLease,management:{landlordName,active,saveEvent:async payload=>{if(!active())throw Error('Session or directory changed. Refresh tenants.');const {data,error}=await supabase.from('rb_tenant_management_events').insert(payload).select('id').single();if(error)throw error;if(!data?.id)throw Error('Database did not confirm the saved record.');return data.id;},refresh:async(key,message)=>{await refreshTenantDirectory(key);if(authorized&&userId===owner)notify(message);}}});
     for(const marker of $('properties').querySelectorAll('[data-tenant-property]'))
       renderPropertyTenant(marker,model,marker.dataset.tenantProperty,openTenantRecord);
     if(focusKey&&!$('tenantSection').hidden){
-      const card=$('tenant-record-'+focusKey);if(card){card.focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});}
+      const card=$('tenant-record-'+focusKey);if(card){const archive=card.closest('details[data-rb-archived-tenants]');if(archive)archive.open=true;card.focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});}
     }
   }catch(e){
     if(!active())return;
