@@ -12,8 +12,10 @@ assert(!freeSites.some(x=>['craigslist','rentalsource'].includes(x[0])));
 assert(paidSites.some(x=>x[0]==='craigslist'));
 assert(paidSites.some(x=>x[0]==='rentalsource'));
 class Element{
- constructor(tag){this.tagName=tag;this.children=[];this.textContent='';this.value='';this.checked=false;this.disabled=false;this.dataset={};this.events={};this.attrs={};this.isConnected=true;}
+ scrollIntoView(){}
+ constructor(tag){this.style={};this.tagName=tag;this.children=[];this.textContent='';this.value='';this.checked=false;this.disabled=false;this.dataset={};this.events={};this.attrs={};this.isConnected=true;}
  append(...nodes){this.children.push(...nodes);}
+ insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);}
  prepend(...nodes){this.children.unshift(...nodes);}
  replaceChildren(...nodes){this.children=nodes;}
  setAttribute(k,v){this.attrs[k]=v;}
@@ -73,5 +75,22 @@ assert(marketing.includes('assistant.close()'));
 assert(marketing.includes('Check All Properties'));
 assert(marketing.includes('referenceSites=[...marketingPartners,...optionalMarketingSites]'));
 assert(marketing.includes('PadMapper'));
-assert((await fs.readFile('landlord.html','utf8')).includes('./marketing.js?v=4'));
+assert.match(await fs.readFile('landlord.html','utf8'),/from '\.\/marketing\.js\?v=\d+'/);
+const saved=new Map();
+globalThis.localStorage={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)};
+const {removalChecklist}=await load('marketing-assistant.js');
+props=[property,second];
+const postings=mountMarketAssistant(root,{owner:'one',address:p=>p.address,active:()=>true,getProperties:()=>props,listingReady:()=>true,publicURL:()=> 'https://rentboss1.com/property.html',money:String});
+const craigslistMark=()=>all(root).find(n=>n.attrs['aria-label']==='Confirmed live on Craigslist');
+postings.advertise(property.id,'post');
+assert.equal(find(root,'a','Open Craigslist').href,'https://post.craigslist.org/');
+assert.match(find(root,'a','Open Apartments.com').href,/^https:\/\/www\.apartments\.com\//);
+assert.equal(saved.size,0);
+craigslistMark().checked=true;craigslistMark().fire('change');
+assert.equal(saved.size,1);
+postings.advertise(second.id,'post');assert(!craigslistMark().checked);
+postings.advertise(property.id,'post');assert(craigslistMark().checked);
+assert.equal(removalChecklist('two',property.id,()=>true).children.length,0);
+assert(find(removalChecklist('one',property.id,()=>true),'button','I removed the ad on Craigslist'));
+props=[];postings.refresh();assert(!craigslistMark());postings.close();
 console.log('Marketing assistant calculations, simulated interactions, and integration checks passed.');

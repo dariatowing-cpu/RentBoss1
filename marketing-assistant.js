@@ -39,7 +39,7 @@ function details(p,address,money){
  const amenities=fields.filter(k=>p[k]===true||p.rb_amenities?.[k]===true).map(k=>k.replaceAll('_',' '));
  return [p.property_name,address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',amenities.length?'Amenities: '+amenities.join(', '):'',p.description||''].filter(Boolean).join('\n');
 }
-export function mountMarketAssistant(root,{getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites=[]}){
+export function mountMarketAssistant(root,{owner,getProperties,active,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites=[]}){
  let mode='free',propertyId='',closed=false;const marks=new Set(),destinations=new Set(),submissionPlans=new Map();
  const controls=el('div');controls.className='rb-actions';
  const heading=el('h3','Marketing Assistant');
@@ -49,7 +49,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
  const alive=()=>!closed&&active()&&root.isConnected;
  const available=()=>getProperties().filter(p=>p?.id&&p.status==='available'&&listingReady(p));
  const current=()=>available().find(p=>String(p.id)===propertyId);
- const tabs=[['network','Advertise across sites'],['apartments','Apartments.com'],['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
+ const tabs=[['post','Post a rental'],['network','Advertise across sites'],['apartments','Apartments.com'],['free','Free Advertising'],['paid','Paid Advertising'],['all','All Advertising Websites'],['airbnb','Airbnb']];
  for(const [key,label] of tabs){const b=button(label,()=>{if(!alive())return;mode=key;status.textContent='';render();});b.dataset.mode=key;controls.append(b);}
  root.replaceChildren(heading,el('p','Prepare a listing once. Select one or more advertising websites, or choose Airbnb. No external ad is published or charged automatically.'),controls,pickerLabel,status,panel);
  picker.addEventListener('change',()=>{propertyId=picker.value;status.textContent='';render();});
@@ -67,6 +67,10 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   if(mode==='free')panel.append(el('p','Choose the standard/free posting route only; stop if a provider asks for payment. Free listing quotas and eligibility can vary. These are guided posting routes, not automatic feeds.'));
   const p=current();
   if(!p){panel.append(el('p','Choose a complete, currently available RentBoss1 property first.'));return;}
+  if(mode==='post'){
+   panel.append(postRental({p,owner,photoURL,publicURL,money,address,nextdoorShareURL,active:()=>alive()&&mode==='post'&&current()===p}));
+   return;
+  }
   if(mode==='airbnb'){airbnb(p);return;}
   const draft=details(p,address,money)+'\n\nProperty details and application: '+publicURL(p);
   panel.append(button('Copy full property draft',()=>copyText(draft)),external('View property and photos',publicURL(p)));
@@ -194,7 +198,7 @@ export function mountMarketAssistant(root,{getProperties,active,address,money,pu
   update();
  }
  render();
- return {advertise:id=>{if(!alive())return;mode='network';propertyId=String(id);status.textContent='';render();root.scrollIntoView({block:'start'});},refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();submissionPlans.clear();root.replaceChildren();}};
+ return {advertise:(id,tab='network')=>{if(!alive())return;mode=tab;propertyId=String(id);status.textContent='';render();root.scrollIntoView({block:'start'});},refresh:render,close:()=>{closed=true;marks.clear();destinations.clear();submissionPlans.clear();root.replaceChildren();}};
 }
 
 const listingPage='https://www.apartments.com/rental-manager/list-property-for-rent';
@@ -298,6 +302,12 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
   next.textContent='Copy next • '+inputs[cursor].getAttribute('aria-label');
  }
  box.insertBefore(next,grid);
+ appendPhotos(box,p,valid,photoURL);
+ if(!network)box.append(el('p','Check for an existing listing, verify availability, fees and contact details, upload your photos, then review and publish on Apartments.com. This tool does not submit or pay for an ad.'));
+ return box;
+}
+
+function appendPhotos(box,p,valid,photoURL){
  const slots=Array.from({length:10},(_,i)=>i+1).filter(i=>clean(p['photo_'+i]));
  const photos=el('div');photos.className='rb-actions';
  const progress=el('p');progress.setAttribute('role','status');
@@ -333,7 +343,7 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
       await writer.write(blob);await writer.close();count++;
      }catch{if(!valid())return;}
     }
-    progress.textContent='Saved '+count+' of '+slots.length+' in '+dir.name+'. '+(count<slots.length?'Open any missing photos individually.':'Choose these files on Apartments.com.');
+    progress.textContent='Saved '+count+' of '+slots.length+' in '+dir.name+'. '+(count<slots.length?'Open any missing photos individually.':'Choose these files on the listing site.');
    }catch(e){progress.textContent=e.name==='AbortError'?'Folder selection cancelled.':'Use the individual photo buttons below.';}
    finally{save.disabled=false;}
   });
@@ -355,8 +365,7 @@ export function apartmentPanel({p,amenities,active,photoURL,el,button,external,n
    }catch{progress.textContent='Photo unavailable. Check the property photos.';}
   }
  }));
- if(!network)box.append(el('p','Check for an existing listing, verify availability, fees and contact details, upload your photos, then review and publish on Apartments.com. This tool does not submit or pay for an ad.'));
- return box;
+
 }
 
 // This function runs in UI.Vision on the current form, without RentBoss1 credentials.
@@ -430,4 +439,170 @@ function rentalFields(p,amenities){
  if(street)rows[0][1]=street;
  if(!rows[7][1]&&/^studio$/i.test(rows[5][1]))rows[7][1]='0';
  return rows;
+}
+
+const direct='Listing tools',network='Partner distribution',review='Check access or fees';
+const zillowPage=freeSites.find(([id])=>id==='zillow')[2];
+const zumperPage='https://advertise.zumper.com/';
+const apartmentsHelp='Check coverage with Apartments.com before creating another ad. Placement depends on the listing and plan.';
+export const postingSites=[
+ ['apartments','Apartments.com',listingPage,'Choose the basic listing if eligible. Larger buildings may need a sales representative.',direct],
+ ['craigslist','Craigslist','https://post.craigslist.org/','Choose your area and housing category. Apartment ads cost $5 in the Boston, Chicago and NYC areas.',direct],
+ ['zillow','Zillow',zillowPage,'Check standard listing eligibility. Look for your ad on Trulia and HotPads before posting again.',direct],
+ ['facebook','Facebook Marketplace','https://www.facebook.com/marketplace/create/rental','Use an eligible account and skip paid boosts.',direct],
+ ['nextdoor','Nextdoor','https://nextdoor.com/','Share the saved public listing from your Business Page. Review the original property details before posting. Draft edits above are separate.',direct],
+ ['rentberry','Rentberry','https://rentberry.com/rental-property-listing','Review the basic listing and skip paid distribution.',direct],
+ ['rentler','Rentler','https://www.rentler.com/','Use the landlord tools and check your free listing limit.',direct],
+ ['zumper','Zumper',zumperPage,'Check the free quota in your market and whether PadMapper is included.',direct],
+ ['spareroom','SpareRoom','https://www.spareroom.com/','Choose the appropriate room or eligible small rental category. Skip upgrades.',direct],
+ ['finder','ApartmentFinder.com',listingPage,apartmentsHelp,network,'Apartments.com'],
+ ['homeliving','ApartmentHomeLiving.com',listingPage,apartmentsHelp,network,'Apartments.com'],
+ ['apartamentos','Apartamentos.com',listingPage,'Check Spanish-language distribution with Apartments.com.',network,'Apartments.com'],
+ ['after55','After55.com','https://www.apartments.com/advertise/','Confirm senior housing eligibility and any advertising charges.',network,'Apartments.com advertising'],
+ ['forrent','ForRent.com',listingPage,apartmentsHelp,network,'Apartments.com'],
+ ['university','ForRentUniversity.com','https://www.forrentuniversity.com/advertise','Check student housing eligibility and plan requirements.',network],
+ ['corporate','CorporateHousing.com','https://www.corporatehousing.com/','Check furnished corporate housing requirements and distribution options.',network],
+ ['westside','WestsideRentals.com',listingPage,'Check Southern California coverage through Apartments.com.',network,'Apartments.com'],
+ ['trulia','Trulia',zillowPage,'Check if your Zillow rental is already displayed on Trulia.',network,'Zillow Rental Manager'],
+ ['hotpads','HotPads',zillowPage,'Check if your Zillow listing already appears on HotPads.',network,'Zillow Rental Manager'],
+ ['padmapper','PadMapper',zumperPage,'Verify distribution through Zumper before creating another listing.',network,'Zumper'],
+ ['guide','ApartmentGuide.com','https://www.apartmentguide.com/','Check advertising plans and overlap with Rent.com.',review],
+ ['advisor','ApartmentAdvisor.com','https://www.apartmentadvisor.com/','Check whether a landlord account or listing feed is needed in your market.',review],
+ ['realtor','Realtor.com','https://www.realtor.com/','Check rental advertising access, partner feeds and current fees.',review],
+ ['redfin','Redfin','https://www.redfin.com/','Check rental distribution options and whether a feed already supplies this listing.',review],
+ ['rent','Rent.com','https://www.rent.com/','Check advertising packages and pricing before signing up.',review],
+ ['rentals','Rentals.com','https://www.rentals.com/','Check owner listing eligibility and any required plan.',review],
+ ['dwellsy','Dwellsy','https://dwellsy.com/advertise','Ask about listing feed access and distinguish free listings from paid promotions.',review],
+ ['beast','RentalBeast.com','https://www.rentalbeast.com/','Check property manager access and market eligibility.',review],
+ ['source','RentalSource.com','https://www.rentalsource.com/advertise-with-us/','Review listing charges before proceeding.',review],
+ ['roomsurf','Roomsurf.com','https://www.roomsurf.com/','Roommate matching service. No direct landlord posting route verified.',review],
+ ['uloop','Uloop','https://www.uloop.com/','Review student housing advertising options and fees.',review],
+ ['uwire','UWire.com','https://www.uwire.com/','College news service. No direct landlord posting route verified.',review],
+ ['college','CollegeStudentApartments.com','https://www.collegestudentapartments.com/','Check campus coverage and student housing listing plans.',review]
+];
+
+const postingKey=(owner,id,site)=>JSON.stringify(['rb-posted',owner,id,site]);
+
+export function removalChecklist(owner,id,active){
+ const box=el('div');box.className='notice';
+ if(!owner)return box;
+ for(const [site,name] of postingSites){
+  const key=postingKey(owner,id,site);
+  try{if(!Number(localStorage.getItem(key)))continue;}catch{continue;}
+  if(!box.children.length)box.append(el('strong','Remove ads at their source and verify partner removals before clearing reminders.'));
+  const row=el('div');
+  row.append(button('I removed the ad on '+name,()=>{
+   if(!active()||!row.isConnected)return;
+   try{localStorage.removeItem(key);}catch{row.append(el('p','Could not clear this reminder.'));return;}
+   row.remove();
+   if(box.children.length===1)box.remove();
+  }));
+  box.append(row);
+ }
+ return box;
+}
+
+// Keep the draft in memory. Only landlord-confirmed dates are stored locally.
+function postRental({p,owner,photoURL,publicURL,money,address,nextdoorShareURL,active}){
+ const box=el('section');
+ const valid=()=>box.isConnected&&active();
+ const title=el('input'),body=el('textarea');
+ const beds=String(p.bedrooms)==='0'?'Studio':p.bedrooms?p.bedrooms+' BR':'';
+ const location=[p.city,p.state].filter(Boolean).join(', ');
+ title.value=[beds,p.bathrooms?p.bathrooms+' BA':'',p.property_type].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' ')||p.property_name;
+ title.value+=' in '+location+' • '+money(p.monthly_rent)+'/month';
+ body.rows=7;
+ body.value=[location,'Monthly rent: '+money(p.monthly_rent),p.square_feet?p.square_feet+' sq ft':'',
+  p.available_from?'Available from '+p.available_from:'',apartmentFields(p,fields).at(-1)[1]].filter(Boolean).join('\n');
+ const message=el('p');message.setAttribute('role','status');
+ box.append(el('h4','1. Prepare your ad'),el('p','Review the wording and remove private details. Edits last until you switch properties, change tabs or refresh.'));
+ function copyButton(label,input){
+  return button(label,async()=>{
+   if(!valid())return;
+   if(!input.value.trim()){input.focus();message.textContent='Enter a value first.';return;}
+   try{await navigator.clipboard.writeText(input.value.trim());if(valid())message.textContent='Copied. Paste into the matching field on the listing site.';}
+   catch{if(valid()){input.focus();input.select();message.textContent='Copy the selected text manually.';}}
+  });
+ }
+ const link=el('input');link.value=publicURL(p);link.readOnly=true;
+ for(const [name,input] of [['Ad title',title],['Description',body],['Application link (where allowed)',link]]){
+  const label=el('label',name);label.append(input);
+  box.append(label,copyButton('Copy '+name.toLowerCase(),input));
+ }
+ const save=button('Download ad text',()=>{
+  if(!valid())return;
+  if(!title.value.trim()||!body.value.trim()){message.textContent='Complete the title and description first.';return;}
+  const a=el('a');a.download='rental-ad.txt';
+  a.href=URL.createObjectURL(new Blob([title.value.trim()+'\n\n'+body.value.trim()],{type:'text/plain;charset=utf-8'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ });
+ box.append(save,message);
+ appendPhotos(box,p,valid,photoURL);
+ const summary=el('p');summary.className='notice';summary.setAttribute('role','status');
+ const cards=el('div');cards.className='grid';
+ box.append(el('h4','2. Choose listing sites'),el('p','Open a site, paste the ad, upload photos and review before publishing. Choose a free option and stop if payment is required. Partner sites may display an existing ad. Mark each only after you verify it is live. Some sites provide information only.'),summary,cards);
+ const sites=postingSites;
+ const checks=[];
+ const filter=el('select'),search=el('input'),matches=el('small');
+ search.type='search';search.placeholder='Search by website';search.setAttribute('aria-label','Search by website');
+ filter.setAttribute('aria-label','Filter websites');
+ for(const group of ['All websites',direct,network,review,'Marked live']){
+  const option=el('option',group);option.value=group;filter.append(option);
+ }
+ const filters=el('div');filters.className='grid';filters.append(search,filter);
+ box.insertBefore(filters,cards);box.insertBefore(matches,cards);
+ function narrow(){
+  let count=0;
+  checks.forEach((check,i)=>{
+   const [,name,,,group]=sites[i];
+   const include=(!filter.value||filter.value==='All websites'||filter.value===group||(filter.value==='Marked live'&&check.checked))
+    &&name.toLowerCase().includes(search.value.trim().toLowerCase().replace(/\.(com|org)$/,''));
+   cards.children[i].hidden=!include;
+   if(include)count++;
+  });
+  matches.textContent=count+(count===1?' matching site':' matching sites');
+ }
+ search.addEventListener('input',narrow);filter.addEventListener('change',narrow);
+ function update(){
+  narrow();
+  summary.textContent=checks.filter(c=>c.checked).length+' of '+sites.length+' marked live by you. This checklist is local to this browser. Update or remove ads on each site separately.';
+ }
+ for(const [id,name,url,help,group,provider] of sites){
+  const card=el('article');card.className='item';
+  let destination=url;
+  if(id==='nextdoor'){
+   try{destination=nextdoorShareURL(p,publicURL,address,money);}catch{destination=url;}
+  }
+  const open=external('Open '+(provider||name),destination);
+  open.addEventListener('click',event=>{if(!valid())event.preventDefault();});
+  card.append(el('small',group),el('h4',name),el('p',help));
+  if(id==='craigslist')card.append(external('Check current fees','https://www.craigslist.org/about/help/posting_fees'),el('br'));
+  card.append(open);
+  if(provider){
+   const domain=name.includes('.')?name.toLowerCase():name.toLowerCase()+'.com';
+   card.append(el('br'),external('Check '+name,'https://'+(name==='HotPads'?'':'www.')+domain+'/'));
+  }
+  const mark=el('input'),label=el('label'),date=el('small');
+  mark.type='checkbox';mark.setAttribute('aria-label','Confirmed live on '+name);
+  checks.push(mark);label.append(mark,el('span','I verified this ad is live'));
+  const key=postingKey(owner,p.id,id);
+  function show(timestamp){
+   mark.checked=Number.isFinite(timestamp)&&timestamp>0;
+   date.textContent=mark.checked?'Marked '+new Date(timestamp).toLocaleDateString():'';
+  }
+  try{if(owner)show(Number(localStorage.getItem(key)));}catch{}
+  mark.addEventListener('change',()=>{
+   if(!valid())return;
+   const timestamp=mark.checked?Date.now():0;
+   show(timestamp);update();
+   try{
+    if(!owner)throw Error();
+    if(timestamp)localStorage.setItem(key,String(timestamp));
+    else localStorage.removeItem(key);
+   }catch{date.textContent='Could not save this change. Keep a separate record.';}
+  });
+  card.append(label,date);cards.append(card);
+ }
+ update();
+ return box;
 }

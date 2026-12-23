@@ -45,3 +45,16 @@ test('Nextdoor uses documented ShareKit URL and preserves listing link',()=>{
  assert.throws(()=>nextdoorShareURL(rental,()=>publicLink,p=>p.address,n=>'$'+n));
  assert.throws(()=>nextdoorShareURL(rentalLive,()=> 'https://untrusted.example/property.html',p=>p.address,n=>'$'+n));
 });
+
+import {postingSites} from '../marketing-assistant.js';
+test('posting checklist covers all 33 directory sites once with secure routes',()=>{
+ const canonical=name=>name.toLowerCase().replace(/\.(com|org)$/,'');
+ const names=rows=>rows.map(row=>canonical(row)).sort();
+ assert.equal(postingSites.length,33);
+ assert.equal(new Set(postingSites.map(([id])=>id)).size,33);
+ assert.deepEqual(names(postingSites.map(row=>row[1])),names([...marketingPartners,...optionalMarketingSites].map(row=>row[0])));
+ for(const [,,url,help,category] of postingSites){
+  assert.equal(new URL(url).protocol,'https:');
+  assert.ok(help&&category);
+ }
+});

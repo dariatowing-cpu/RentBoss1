@@ -1,4 +1,4 @@
-import {mountMarketAssistant} from './marketing-assistant.js?v=6';
+import {mountMarketAssistant,removalChecklist} from './marketing-assistant.js?v=7';
 // Marketing destinations are a directory, not authenticated feed integrations.
 export const marketingPartners=Object.freeze([
  ['After55.com','https://www.after55.com/','Senior housing eligibility'],
@@ -69,7 +69,7 @@ export function nextdoorShareURL(p,url,address,money){
  out.searchParams.set('body',prefix.trim()+suffix);
  return out.href;
 }
-export function mountMarketing(root,{getProperties,active,changeStatus,address,money,publicURL,copy,photoURL}){
+export function mountMarketing(root,{owner,getProperties,active,changeStatus,address,money,publicURL,copy,photoURL}){
  let busy=false,selected=new Set(),closed=false;
  const alive=()=>!closed&&active()&&root.isConnected;
  const summary=E('div',null,'grid'),toolbar=E('div',null,'rb-actions'),list=E('div'),status=E('p');
@@ -92,9 +92,9 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
  addSites('Rental websites ('+marketingPartners.length+')',marketingPartners);
  addSites('Additional independent listing options',optionalMarketingSites);
  directory.append(link('Nextdoor Publishing API application','https://developer.nextdoor.com/reference/applying-for-access'),E('p','Nextdoor: use a Business Page for promotional posts. API-based publishing requires approval and account authorization. Facebook Marketplace: post and remove your own listings manually.','muted'));
- root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','External websites: choose a property in Marketing Assistant, then use Check All Advertising Websites or select individual sites. Automatic posting and removal require authorized partner integrations; until connected, use the guided posting checklist and remove external ads manually.','notice'),summary,toolbar,status,list,assistantRoot,directory);
+ root.replaceChildren(E('p','Choose one or more properties below. Market Selected publishes eligible properties on RentBoss1; Stop Marketing Selected removes them from the public listing and application page while preserving leases, tenants, messages and property records.'),E('p','Choose Post a rental beside an available property to prepare an ad for Craigslist, Apartments.com and other sites. Publish and remove each ad on the site where you posted it.','notice'),summary,toolbar,status,list,assistantRoot,directory);
  const referenceSites=[...marketingPartners,...optionalMarketingSites].map(([name,url,note])=>[name,name,url,note||'Check eligibility, fees and listing access.']);
- const assistant=mountMarketAssistant(assistantRoot,{getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites});
+ const assistant=mountMarketAssistant(assistantRoot,{owner,getProperties,active:alive,address,money,publicURL,copy,listingReady,nextdoorShareURL,photoURL,referenceSites});
  function rows(){return (getProperties()||[]).filter(p=>p?.id);}
  function eligible(p){return ['available','archived'].includes(p.status);}
  function sync(){
@@ -123,7 +123,7 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
    row.append(label,E('p',address(p)),E('p',money(p.monthly_rent)+' / month'),E('p',p.status==='available'?'Published on RentBoss1':p.status==='archived'?'Not marketed — archived on RentBoss1':'Unavailable for marketing: '+(p.status||'not set')));
    if(!listingReady(p))row.append(E('small','Before starting marketing, add a complete address, description, positive rent and at least one photo.','muted'));
    if(p.status==='available'){
-    if(listingReady(p))row.append(B('Advertise across sites',()=>{if(alive()&&!busy)assistant.advertise(p.id);}));
+    if(listingReady(p))row.append(B('Post a rental',()=>{if(alive()&&!busy)assistant.advertise(p.id,'post');}),B('Advertise across sites',()=>{if(alive()&&!busy)assistant.advertise(p.id);}));
     row.append(link('View public listing',publicURL(p)),B('Copy public link',async()=>{if(alive())try{await copy(publicURL(p));status.textContent='Listing link copied.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'),B('Copy listing for external websites',async()=>{if(alive())try{await copy(listingText(p,publicURL,address,money));status.textContent='Listing text copied. Review and post it on the external website yourself.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'));
     if(listingReady(p)){
      try{
@@ -131,6 +131,10 @@ export function mountMarketing(root,{getProperties,active,changeStatus,address,m
      }catch(e){row.append(E('small','Nextdoor sharing is unavailable for this listing: '+e.message,'muted'));}
      row.append(link('Open Facebook Marketplace','https://www.facebook.com/marketplace/'),E('small','Nextdoor: choose your Business Page and review the prefilled post before publishing. Facebook: copy the listing above, then create your rental listing and add photos manually. Remove external posts separately when marketing stops.','muted'));
     }
+   }
+   if(p.status!=='available'){
+    const reminders=removalChecklist(owner,id,()=>alive()&&!busy);
+    if(reminders.children.length)row.append(reminders);
    }
    list.append(row);
   }
