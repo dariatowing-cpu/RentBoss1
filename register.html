@@ -107,8 +107,10 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
   location.replace('https://' + location.host + location.pathname + location.search + location.hash);
 }
 </script>
-<link rel="stylesheet" href="portal-nav.css?v=1">
+<link rel="stylesheet" href="portal-nav.css?v=2">
 <link rel="stylesheet" href="public-header.css">
+<link rel="stylesheet" href="button-feedback.css?v=1">
+<script defer src="button-feedback.js?v=1"></script>
 </head>
 
 <body>
@@ -527,6 +529,6 @@ $('registerForm').addEventListener('submit', async event => {
 
 </script>
 
-<script type="module" src="public-portal-nav.js?v=1"></script>
+<script type="module" src="public-portal-nav.js?v=2"></script>
 </body>
 </html>

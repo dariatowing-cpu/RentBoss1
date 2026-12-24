@@ -31,12 +31,27 @@ test('role checks use only server data; pending, spoofed roles and failures gran
 test('shared navigation is mounted on every HTML page with verified dashboard gates',()=>{
  for(const page of ['index','property','login','register','screening-preview']){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
-  assert.match(html,/portal-nav\.css\?v=1/);
-  assert.match(html,/public-portal-nav\.js\?v=1/);
+  assert.match(html,/portal-nav\.css\?v=2/);
+  assert.match(html,/public-portal-nav\.js\?v=2/);
  }
  for(const [role,page] of [['landlord','landlord'],['tenant','tenant'],['admin','admin']]){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
   assert.match(html,/createPortalNav\(/);assert.match(html,/portalNav\.show\(/);assert.match(html,/portalNav\.hide\(/);
   assert.match(html,/auth\.getUser\(/);assert.match(html,/watchPortal\(/);
+ }
+});
+
+test('landlord Tools tab and workflow tabs are distinct and the tools link to existing sections',()=>{
+ const tabs=PORTAL_NAV.landlord.tabs;
+ assert.deepEqual(tabs.slice(0,8).map(([id])=>id),['propertySection','applicationSection','messageSection','leaseSection','screeningSection','paymentSection','unpaidRentSection','subscriptionSection']);
+ assert.deepEqual(tabs.slice(8).map(([id])=>id),['toolsSection','marketingSection','cleanupSection','tenantSection']);
+ assert.equal(portalSection('landlord','#toolsSection'),'toolsSection');
+ assert.ok(!PORTAL_NAV.tenant.tabs.some(([id])=>id==='toolsSection'));
+ assert.ok(!PORTAL_NAV.admin.tabs.some(([id])=>id==='toolsSection'));
+ const html=readFileSync(new URL('../landlord.html',import.meta.url),'utf8');
+ const tools=html.match(/<section[^>]*id="toolsSection"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+ assert.ok(tools);
+ for(const section of ['marketingSection','tenantSection','leaseSection','screeningSection','paymentSection','unpaidRentSection','cleanupSection']){
+  assert.ok(tools.includes('href="#'+section+'"'));
  }
 });
