@@ -35,6 +35,7 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   if(view==='landlord')intro.textContent+=' Only your properties and messages are available.';
   if(view==='tenant')intro.textContent+=' Landlord-owned properties are not available for deletion.';
   const picker=el('select');picker.setAttribute('aria-label','Record category');
+  if(view==='landlord')picker.append(new Option('All messages','all_messages',true,true));
   for(const [kind,label,scope] of categories){
     if(scope==='owners'&&view==='tenant')continue;
     const opt=el('option',view==='admin'&&kind==='messages'?'Application messages (all accounts)':label);
@@ -49,12 +50,12 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   const list=el('div');list.style.cssText='max-height:420px;overflow:auto';
   const bar=el('div');bar.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:8px';bar.append(lab,remove,refresh);
   root.append(intro,picker,bar,count,status,list);
-  let items=[],busy=false,version=0,loadedKind=null;
+  let items=[],busy=false,version=0,loadedKind=null,total=0;
   function sync(){
     const checked=items.filter(x=>x.box.checked).length;
     checkAll.checked=!!items.length&&checked===items.length;
     checkAll.indeterminate=checked>0&&checked<items.length;
-    count.textContent=checked+' selected of '+items.length+' eligible records';
+    count.textContent=loadedKind==='all_messages' ? total+(total===1?' message':' messages')+' · '+checked+' selected of '+items.length+' eligible for deletion' : checked+' selected of '+items.length+' eligible records';
     checkAll.disabled=busy||!items.length;
     remove.disabled=busy||!checked||loadedKind!==picker.value;
     picker.disabled=busy;refresh.disabled=busy;
@@ -64,28 +65,39 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   async function load(){
     if(busy)return;
     const token=++version,kind=picker.value;
-    busy=true;loadedKind=null;items=[];list.replaceChildren();status.textContent='Loading eligible records…';sync();
+    const all=kind==='all_messages';
+    busy=true;loadedKind=null;items=[];list.replaceChildren();status.textContent=all?'Loading all messages…':'Loading eligible records…';sync();
     try{
-      const rows=[];
-      for(;;){
-        const {data,error}=await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_offset:rows.length});
-        if(error)throw cleanupError(error);
-        if(!Array.isArray(data))throw Error('Invalid record list');
-        rows.push(...data);
-        if(data.length<100)break;
-      }
-      if(token!==version||!root.isConnected)return;
-      if(new Set(rows.map(r=>r.record_id)).size!==rows.length)throw Error('Record list changed; refresh again.');
+      const rows=await cleanupCandidates(client,view,kind);
+      if(token!==version||!picker.isConnected)return;
+      total=rows.length;
       loadedKind=kind;
       for(const row of rows){
         if(typeof row.record_id!=='string')throw Error('Invalid record ID');
-        const line=el('label');line.style.cssText='display:flex;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid #dce5eb;overflow-wrap:anywhere';
+        const selectable=!all||row.kind==='guest_messages'||row.sender==='landlord';
+        const line=el(selectable?'label':'div');line.style.cssText='display:flex;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid #dce5eb;overflow-wrap:anywhere';
         const box=el('input');box.type='checkbox';box.style.cssText='width:20px;height:20px;margin:0;flex-shrink:0';
         box.onchange=sync;
-        line.append(box,el('span',String(row.label||row.record_id)));
-        list.append(line);items.push({box,id:row.record_id});
+        if(selectable){
+          line.append(box);
+          items.push({box,id:row.record_id,kind:all?row.kind:kind});
+        }
+        if(all){
+          const who=row.kind==='guest_messages'?'Guest inquiry':row.sender==='landlord'?'Sent to':row.sender==='tenant'?'Received from':'System';
+          const party=row.contact||'Applicant';
+          const title=[row.kind==='guest_messages'||row.sender==='system'?who+' · '+party:who+' '+party,row.property_name].filter(Boolean).join(' · ');
+          const info=el('div'),body=el('div',row.body||'');
+          body.style.whiteSpace='pre-wrap';
+          const time=row.created_at?new Date(row.created_at).toLocaleString():'';
+          info.append(el('strong',title),body,el('small',[time,selectable?'':'Read only'].filter(Boolean).join(' · ')));
+          if(!selectable)line.style.paddingLeft='32px';
+          else box.setAttribute('aria-label','Select '+title+' '+time);
+          line.append(info);
+        }else line.append(el('span',String(row.label||row.record_id)));
+        list.append(line);
       }
-      status.textContent=items.length?'Ready. Check All selects every eligible record in this category.':'No eligible records. Signed, issued or linked records cannot be deleted here.';
+      if(all)status.textContent=total?'Newest first. Tenant replies and system messages are read only.':'No messages yet.';
+      else status.textContent=items.length?'Ready. Check All selects every eligible record in this category.':'No eligible records. Signed, issued or linked records cannot be deleted here.';
     }catch(e){
       items=[];loadedKind=null;list.replaceChildren();
       status.textContent=['PGRST202','42883'].includes(e.code)?'Database setup required. Install the dashboard record cleanup SQL migration.':('Could not load records: '+(e.message||e));
@@ -93,20 +105,31 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
   }
   picker.onchange=load;refresh.onclick=load;
   remove.onclick=async()=>{
-    const ids=items.filter(x=>x.box.checked).map(x=>x.id),kind=loadedKind;
-    if(busy||!ids.length||kind!==picker.value)return;
-    if(!confirm('Permanently delete '+ids.length+' selected record(s)? This cannot be undone. Shared records may disappear for both parties. Signed or protected records will not be deleted.'))return;
+    const selected=items.filter(x=>x.box.checked),kind=loadedKind;
+    if(busy||!selected.length||kind!==picker.value)return;
+    if(!confirm('Permanently delete '+selected.length+' selected record(s)? This cannot be undone. Shared records may disappear for both parties. Signed or protected records will not be deleted.'))return;
     busy=true;sync();status.textContent='Deleting selected records…';
+    let deleted=0, failure='';
     try{
-      const deleted=await deleteRecords(client,view,kind,ids);
-      busy=false;await load();
-      status.textContent='Permanently deleted '+deleted+' record(s).';
-      try{await onDeleted(deleted);}catch{status.textContent+=' Refresh the dashboard to update other sections.';}
-    }catch(e){status.textContent='Deletion not confirmed: '+(e.message||e);}
-    finally{busy=false;sync();}
+      for(const category of new Set(selected.map(x=>x.kind))){
+        if(!picker.isConnected)return;
+        const ids=selected.filter(x=>x.kind===category).map(x=>x.id);
+        deleted+=await deleteRecords(client,view,category,ids);
+      }
+    }catch(e){failure='Deletion not confirmed for remaining records. '+(e.message||e);}
+    busy=false;
+    if(!picker.isConnected)return;
+    await load();
+    status.textContent=[deleted?'Permanently deleted '+deleted+' record(s).':'',failure,status.textContent].filter(Boolean).join(' ');
+    if(deleted)try{await onDeleted(deleted);}catch{status.textContent+=' Refresh the dashboard to update other sections.';}
   };
   sync();
-  // Do not load sensitive record summaries until the user requests the category.
+  // Fetch private summaries only when the landlord opens this section.
+  return ()=>{
+    if(view!=='landlord'||busy||!picker.isConnected)return;
+    picker.value='all_messages';
+    return load();
+  };
 }
 
 
@@ -115,12 +138,16 @@ export function mountRecordCleanup(client,root,view,onDeleted=()=>{}){
 export async function cleanupCandidates(client,view,kind){
   const rows=[],seen=new Set();
   for(;;){
-    const {data,error}=await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_offset:rows.length});
+    const all=view==='landlord'&&kind==='all_messages';
+    const {data,error}=all?await client.rpc('rb_landlord_messages_v1',{p_offset:rows.length}):
+      await client.rpc('rb_record_cleanup_v1',{p_view:view,p_kind:kind,p_offset:rows.length});
     if(error)throw cleanupError(error);
     if(!Array.isArray(data))throw Error('Invalid record list');
     for(const row of data){
-      if(typeof row.record_id!=='string'||seen.has(row.record_id))throw Error('Record list changed; refresh again.');
-      seen.add(row.record_id);rows.push(row);
+      if(all&&!['messages','guest_messages'].includes(row.kind))throw Error('Unknown message category.');
+      const key=all?row.kind+':'+row.record_id:row.record_id;
+      if(typeof row.record_id!=='string'||seen.has(key))throw Error('Record list changed; refresh again.');
+      seen.add(key);rows.push(row);
     }
     if(data.length<100)return rows;
   }

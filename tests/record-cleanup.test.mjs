@@ -12,3 +12,18 @@ reply={data:{deleted_ids:['x'],deleted_count:1}};await assert.rejects(deleteReco
 reply={error:{message:'Blocked',details:'constraint',hint:'Remove dependencies',code:'23503'}};
 await assert.rejects(deleteRecords(fake,'admin','properties',['a']),/Blocked.*constraint.*Remove dependencies.*23503/);
 console.log('PASS: bulk selection, ownership scope, error handling and exact receipt tests');
+import {cleanupCandidates} from '../record-cleanup.js';
+const offsets=[];
+const timeline={rpc:async(name,args)=>{
+  assert.equal(name,'rb_landlord_messages_v1');
+  offsets.push(args.p_offset);
+  return {data:args.p_offset===0?
+    Array.from({length:100},(_,i)=>({kind:'messages',record_id:String(i),sender:i?'landlord':'tenant'})):
+    [{kind:'guest_messages',record_id:'0',sender:'guest'}]};
+}};
+const combined=await cleanupCandidates(timeline,'landlord','all_messages');
+assert.deepEqual(offsets,[0,100]);
+assert.equal(combined.length,101);
+assert.equal(combined[0].sender,'tenant');
+assert.equal(combined[100].kind,'guest_messages');
+console.log('PASS: all landlord message pages and overlapping IDs across categories');

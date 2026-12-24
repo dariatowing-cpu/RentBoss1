@@ -334,7 +334,7 @@ import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
 import { landlordGuestInbox } from './guest-inquiries.js?v=inline-delete1';
-import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
+import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=allmessages1';
 import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';
 import {mountAccessibility,updateAccessibilityAmenities} from './accessibility-features.js';
 const $ = id => document.getElementById(id);
@@ -445,7 +445,7 @@ async function save(table,record,id=null,extra={}){
   return saved.id;
 }
 async function remove(table,id){
-  const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');
+  const {deleteRecords}=await import('./record-cleanup.js?v=allmessages1');
   await deleteRecords(supabase,'landlord',table,[String(id)]);
 }
 function money(v){
@@ -784,7 +784,7 @@ async function deleteSavedProperties(ids){
     if(!confirm(prompt+warning+(editing?' Unsaved changes and selected photos for the property being deleted will be discarded.':''))){status.textContent='Deletion cancelled. No properties were deleted.';return;}
     ids=allowed;
     status.textContent='Deleting eligible properties…';
-    const {deleteRecords}=await import('./record-cleanup.js?v=delete-all2');
+    const {deleteRecords}=await import('./record-cleanup.js?v=allmessages1');
     if(!authorized||userId!==owner)return;
     deleted=await deleteRecords(supabase,'landlord','properties',ids);
     if(!authorized||userId!==owner)return;
@@ -2286,6 +2286,7 @@ $('refresh').onclick=async()=>{
   $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
 };
 function lock(message){
+  openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
@@ -2312,6 +2313,7 @@ function screenApplication(ref){
   history.replaceState(null,'','#screeningSection');
   showDashboardTab('screeningSection',true,String(ref));
 }
+let openCleanup;
 function showDashboardTab(id,scroll=true,ref){
   if(id==='messagesSection')id='messageSection';
   if (authorized && id === 'screeningSection') void openScreening(supabase,ref);
@@ -2325,6 +2327,7 @@ function showDashboardTab(id,scroll=true,ref){
   portalNav.setActive(id);
   if(id==='unpaidRentSection'&&authorized)void refreshUnpaidRent();
   if(id==='marketingSection'&&authorized)refreshMarketing();
+  if(id==='cleanupSection'&&authorized)void openCleanup?.();
   if(scroll)window.scrollTo({top:0,behavior:'auto'});
 }
 for(const id of dashboardTabs){
@@ -2396,8 +2399,11 @@ async function initialize(){
     $('rbMembership').href=signup.href;
     await refresh();
     try {
-      const {mountRecordCleanup}=await import('./record-cleanup.js?v=delete-all2');
-      if(check===authCheckVersion)mountRecordCleanup(supabase,$('recordCleanup'),'landlord',()=>refresh());
+      const {mountRecordCleanup}=await import('./record-cleanup.js?v=allmessages1');
+      if(check===authCheckVersion&&authorized){
+        openCleanup=mountRecordCleanup(supabase,$('recordCleanup'),'landlord',()=>refresh());
+        if(!$('cleanupSection').hidden)void openCleanup();
+      }
     }catch(e){$('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
   }catch(e){
     if(check===authCheckVersion)lock('Unable to verify your account. Reload this page or sign in again. '+(e.message||''));
@@ -2406,6 +2412,7 @@ async function initialize(){
 // A restored browser-history page must not display data from an old session.
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
+  openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();closeUnpaid();unpaidVersion++;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;
   $('dashboard').hidden=true;
