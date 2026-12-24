@@ -32,7 +32,7 @@ test('shared navigation is mounted on every HTML page with verified dashboard ga
  for(const page of ['index','property','login','register','screening-preview']){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
   assert.match(html,/portal-nav\.css\?v=2/);
-  assert.match(html,/public-portal-nav\.js\?v=2/);
+  assert.ok(html.includes('public-portal-nav.js?v='+(page==='screening-preview'?'3':'2')));
  }
  for(const [role,page] of [['landlord','landlord'],['tenant','tenant'],['admin','admin']]){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
@@ -54,4 +54,14 @@ test('landlord Tools tab and workflow tabs are distinct and the tools link to ex
  for(const section of ['marketingSection','tenantSection','leaseSection','screeningSection','paymentSection','unpaidRentSection','cleanupSection']){
   assert.ok(tools.includes('href="#'+section+'"'));
  }
+});
+
+test('screening preview allows session and role checks while excluding payment and screening requests',()=>{
+ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+ const html=read('screening-preview.html');
+ const origin=read('config.js').match(/https:\/\/[a-z]+\.supabase\.co/)[0];
+ assert.match(html,/script-src 'self' https:\/\/esm\.sh;/);
+ const paths=['/auth/v1/user','/auth/v1/token','/auth/v1/logout','/rest/v1/admin_users','/rest/v1/landlords','/rest/v1/rpc/rb_tenant_status'];
+ assert.deepEqual(html.match(/connect-src ([^;]+)/)[1].split(' '),paths.map(path=>origin+path));
+ assert.ok(html.includes("form-action 'none'"));
 });

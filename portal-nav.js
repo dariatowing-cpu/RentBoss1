@@ -126,9 +126,9 @@ export async function verifyPortalRoles(client,user){
  if(tenant==='approved')roles.push('tenant');
  return {roles,profile:profile?.status==='approved'?profile:null};
 }
-export async function mountPublicPortalNav(root,client){
+export async function mountPublicPortalNav(root,client,{refreshButton,activeByRole}={}){
  let owner,version=0;
- const bar=createPortalNav(root,null,{localIds:false,onSignOut:async()=>{
+ const bar=createPortalNav(root,null,{localIds:false,refreshButton,onSignOut:async()=>{
   const current=++version;bar.hide();owner=undefined;
   try{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;location.replace('index.html');}
   catch{if(current===version)void refresh();}
@@ -141,7 +141,7 @@ export async function mountPublicPortalNav(root,client){
    const user=data.user;owner=user.id;
    const {roles,profile}=await verifyPortalRoles(client,user);
    if(current!==version||owner!==user.id)return;
-   const render=role=>bar.show({name:accountName(user,role==='landlord'?profile:null),role,roles,onRoleChange:r=>{if(roles.includes(r))render(r);}});
+   const render=role=>bar.show({name:accountName(user,role==='landlord'?profile:null),role,roles,active:activeByRole?.[role],onRoleChange:r=>{if(roles.includes(r))render(r);}});
    render(roles.includes(remembered())?remembered():roles[0]||null);
   }catch{if(current===version){owner=undefined;bar.hide();}}
  }

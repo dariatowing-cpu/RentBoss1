@@ -43,7 +43,7 @@ export const say=message=>{const e=$('notice');if(e)e.textContent=message;};
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
  const name=url.pathname==='/'?'index.html':url.pathname.slice(1);
- if(!/^[a-zA-Z0-9._-]+$/.test(name)){res.writeHead(404);res.end();return;}
+ if(name!=='supabase/functions/red-trends/rules.js'&&!/^[a-zA-Z0-9._-]+$/.test(name)){res.writeHead(404);res.end();return;}
  try{
  const data=name==='config.js'?fixture:await readFile(path.join(root,name));
  res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':name.endsWith('.html')?'text/html':'application/octet-stream'});res.end(data);
@@ -131,6 +131,17 @@ try {
  step='public navigation';const p=await pageFor('landlord');
  for(const page of ['index.html','property.html?id=22222222-2222-4222-8222-222222222222','login.html','register.html','screening-preview.html']){
   await p.goto(origin+'/'+page);await verify(p,'landlord','Fictional Owner');
+ }
+ for(const [role,width,active] of [['landlord',390,'screeningSection'],['tenant',1280,'screening']]){
+  const screen=await pageFor(role,width);
+  await screen.goto(origin+'/screening-preview.html');
+  const menu=await verify(screen,role,role==='landlord'?'Fictional Owner':'Fictional Tester');
+  assert.equal(await menu.locator('[aria-current=page]').getAttribute('data-portal-section'),active);
+  assert.ok(await menu.locator('.rb-portal-refresh').isVisible());
+  assert.ok(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+  await screen.getByText('Request tenant consent',{exact:true}).waitFor();
+  await click(menu.locator('[aria-current=page]'));
+  await screen.waitForURL('**/'+PORTAL_NAV[role].page+'#'+active);
  }
  await p.goto(origin+'/property.html?id=22222222-2222-4222-8222-222222222222');
  const nav=await verify(p,'landlord','Fictional Owner');await click(nav.locator('[data-portal-section="tenantSection"]'));await p.waitForURL('**/landlord.html#tenantSection');await verify(p,'landlord','Fictional Owner');
