@@ -5,7 +5,7 @@ export const PORTAL_NAV = Object.freeze({
   ['propertySection','My Properties'],['applicationSection','Tenant Applications'],
   ['messageSection','Messages'],['leaseSection','Leases'],['screeningSection','Background Checks'],
   ['paymentSection','Rent Payments'],['unpaidRentSection','Report Unpaid Rent'],['subscriptionSection','Subscription'],
-  ['tenantSection','Tenants'],['cleanupSection','Manage & Delete Records'],['marketingSection','Marketing']]},
+  ['toolsSection','Tools'],['marketingSection','Marketing'],['cleanupSection','Manage & Delete Records'],['tenantSection','Tenants']]},
  tenant:{label:'Tenant',page:'tenant.html',tabs:[
   ['dashboard','Dashboard'],['application','Rental Application'],['messages','Messages'],
   ['messageHistory','Message History'],['leases','My Lease'],['screening','Background Checks'],
@@ -56,7 +56,7 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  actions.append(signout);top.append(account,actions);
  const nav=node('nav',undefined,'rb-portal-tabs');inner.append(top,nav);root.replaceChildren(inner);
  if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>setHeight(root)).observe(root);
- let links=new Map(),topMarketing=null;
+ let links=new Map(),topLinks=[];
  function setActive(id){
   active=id;
   for(const [key,a] of links){a.classList.toggle('active-tab',key===id);if(key===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
@@ -69,8 +69,8 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
   }
  }
  function build(next){
-  role=next;links=new Map();nav.replaceChildren();
-  if(topMarketing){topMarketing.remove();topMarketing=null;}
+  role=next;root.dataset.portalRole=next||'';links=new Map();nav.replaceChildren();
+  for(const a of topLinks)a.remove();topLinks=[];
   const model=PORTAL_NAV[role];
   nav.hidden=!model;
   if(!model)return;
@@ -80,7 +80,10 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
    if(localIds){a.id=role==='tenant'&&id==='messageHistory'?'messageHistoryTab':'tab-'+id;a.setAttribute('aria-controls',id);}
    if(onNavigate)a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(id);};
    links.set(id,a);
-   if(role==='landlord'&&id==='marketingSection'){topMarketing=a;actions.append(a);}else nav.append(a);
+   if(role==='landlord'&&['toolsSection','marketingSection','cleanupSection','tenantSection'].includes(id)){
+    topLinks.push(a);
+    if(id==='toolsSection')actions.insertBefore(a,home);else actions.append(a);
+   }else nav.append(a);
   }
   setActive(active);
  }

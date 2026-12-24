@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RentBoss1 | Landlord Dashboard</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="portal-nav.css?v=1">
+<link rel="stylesheet" href="portal-nav.css?v=2">
 <link rel="stylesheet" href="accessibility-features.css?v=1">
 <link rel="stylesheet" href="screening.css">
 <style>
@@ -43,7 +43,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
   body.printing #printArea{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 Georgia,serif}
 }
 
-.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.application-decisions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.application-decisions button{min-height:44px;flex:1 1 125px;margin:0}.application-decisions p:empty{display:none}.application-decisions p{flex-basis:100%;margin:0}.application-decisions .lease-action{background:#155b91}.application-status{font-weight:bold;color:#075d55}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
+.rb-tool-links .button{margin:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px}.rb-tool-links .secondary{background:#526578}.rb-actions,.rb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.application-decisions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.application-decisions button{min-height:44px;flex:1 1 125px;margin:0}.application-decisions p:empty{display:none}.application-decisions p{flex-basis:100%;margin:0}.application-decisions .lease-action{background:#155b91}.application-status{font-weight:bold;color:#075d55}.rb-check{display:flex;gap:8px;align-items:center}.rb-check input[type=checkbox]{width:auto;margin:0}.rb-pre{white-space:pre-wrap;overflow-wrap:anywhere}.rb-compose{padding:12px;background:#f5f8fc;border:1px solid #dce5eb;border-radius:8px}.rb-link{display:block;margin:8px 0}
  .property-amenities{border:1px solid #dce5eb;border-radius:12px;margin:16px 0;padding:16px;min-width:0}.property-amenities legend{font-weight:bold;padding:0 8px}.amenity-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px}.amenity-options label{margin:0;padding:9px 4px}.amenity-options input{width:19px;height:19px;flex-shrink:0;accent-color:#08796b}
 .rb-delete-check input[type=checkbox],.rb-toolbar input[type=checkbox]{width:21px;height:21px;flex-shrink:0;accent-color:#08796b}.rb-delete-check{flex-wrap:wrap}.rb-delete-check small{font-size:.85em}
 .property-upload-form{border:2px solid #91c8c0;border-radius:12px;padding:16px;margin:16px 0;background:#f0faf8}
@@ -71,6 +71,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 .inquiry-body{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#edf7f5;border-radius:9px;margin:12px 0}
 .inquiry-item>a{display:inline-block;margin-right:12px}
 </style>
+<link rel="stylesheet" href="button-feedback.css?v=1">
+<script defer src="button-feedback.js?v=1"></script>
 </head>
 <body>
 <header id="rbFallbackHeader">
@@ -270,6 +272,18 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </form>
 <div id="paymentDeleteControls"></div><div id="paymentList"></div>
 </section>
+<section class="card" id="toolsSection" hidden>
+<h2>Tools</h2>
+<div class="grid rb-tool-links" aria-label="Landlord tools">
+<a class="button" href="#marketingSection">Marketing</a>
+<a class="button" href="#tenantSection">Manage tenants</a>
+<a class="button" href="#leaseSection">Lease tools</a>
+<a class="button" href="#screeningSection">Background checks</a>
+<a class="button" href="#paymentSection">Rent payments</a>
+<a class="button" href="#unpaidRentSection">Report unpaid rent</a>
+<a class="button secondary" href="#cleanupSection">Manage &amp; Delete Records</a>
+</div>
+</section>
 <section class="card" id="marketingSection" hidden><h2>Marketing</h2><div id="marketingRoot" aria-live="polite">Loading properties…</div></section>
 <section class="card" id="unpaidRentSection" hidden>
 <h2>Report Unpaid Rent</h2>
@@ -309,7 +323,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=marketing1';
+import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=tools2';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';

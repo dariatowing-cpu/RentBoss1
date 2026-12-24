@@ -68,7 +68,7 @@ async function verify(p,role,name){
  assert.equal(await bar.locator('.rb-portal-name').textContent(),'Welcome, '+name);
  assert.equal(await bar.locator('.rb-portal-tab').count(),PORTAL_NAV[role]?.tabs.length||0);
  const links=await bar.locator('.rb-portal-tab').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
- assert.deepEqual(links,PORTAL_NAV[role]?.tabs.map(([id])=>PORTAL_NAV[role].page+'#'+id)||[]);
+ assert.deepEqual([...links].sort(),(PORTAL_NAV[role]?.tabs.map(([id])=>PORTAL_NAV[role].page+'#'+id)||[]).sort());
  return bar;
 }
 async function click(el){
@@ -78,10 +78,25 @@ async function click(el){
 }
 try {
  for(const [role,data] of Object.entries(PORTAL_NAV)){
-  step=role+' initial';const p=await pageFor(role,role==='tenant'?390:1280);
+  step=role+' initial';const p=await pageFor(role,role==='tenant'?390:role==='landlord'?1540:1280);
   await p.goto(origin+'/'+data.page+'#'+data.tabs[0][0]);
   const bar=await verify(p,role,role==='landlord'?'Fictional Owner':'Fictional Tester');
   assert.equal(await p.locator('#rbFallbackHeader').evaluate(e=>e.hidden),true);
+  if(role==='landlord'){
+   const top=await bar.locator('.rb-portal-actions').locator('a,button').allTextContents();
+   assert.deepEqual(top,['Tools','Home','Refresh','Sign out','Marketing','Manage & Delete Records','Tenants']);
+   assert.deepEqual(await bar.locator('.rb-portal-tabs .rb-portal-tab').allTextContents(),['My Properties','Tenant Applications','Messages','Leases','Background Checks','Rent Payments','Report Unpaid Rent','Subscription']);
+   const rows=await bar.evaluate(e=>{const top=[...e.querySelectorAll('.rb-portal-actions a,.rb-portal-actions button')].map(n=>n.getBoundingClientRect().top),tabs=[...e.querySelectorAll('.rb-portal-tabs a')].map(n=>n.getBoundingClientRect().top);return {top,tabs}});
+   assert.ok(Math.max(...rows.top)-Math.min(...rows.top)<8,'utility buttons on one row');
+   assert.ok(Math.max(...rows.tabs)-Math.min(...rows.tabs)<8,'workflow tabs on one row');
+   assert.ok(Math.min(...rows.tabs)>Math.max(...rows.top),'workflow underneath utilities');
+   await click(bar.locator('[data-portal-section=toolsSection]'));
+   await p.locator('#toolsSection').waitFor({state:'visible'});
+   await click(p.locator('#toolsSection a[href="#unpaidRentSection"]'));
+   await p.locator('#unpaidRentSection').waitFor({state:'visible'});
+   assert.equal(await bar.locator('[aria-current=page]').getAttribute('data-portal-section'),'unpaidRentSection');
+   await click(bar.locator('[data-portal-section=propertySection]'));
+  }
   for(const [id,label] of data.tabs){
    step=role+' '+label;await click(bar.locator('[data-portal-section="'+id+'"]'));
    await p.waitForFunction(id=>{const e=document.getElementById(id);return e&&!e.hidden&&!e.classList.contains('hidden');},id);
@@ -97,12 +112,22 @@ try {
   assert.equal(await bar.evaluate(e=>getComputedStyle(e).position),'sticky');
   if(role==='landlord')await p.screenshot({path:'/tmp/rb-nav-desktop.png'}).catch(()=>{});
   if(role==='tenant'){
-   const overflow=await bar.locator('nav').evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,wrap:getComputedStyle(e).flexWrap}));
+   const overflow=await bar.locator('nav').evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,wrap:getComputedStyle(e).flexWrap,scrollLeft:e.scrollLeft}));
    assert.equal(overflow.wrap,'nowrap');assert.ok(overflow.scrollWidth>overflow.width,JSON.stringify(overflow));
    await p.screenshot({path:'/tmp/rb-nav-mobile.png'}).catch(()=>{});
   }
   console.log('PASS: '+role+' '+data.tabs.length+' buttons, correct active section, role/name, deep links, sticky header');
  }
+ step='mobile landlord header';
+ const compact=await pageFor('landlord',390);
+ await compact.goto(origin+'/landlord.html#toolsSection');
+ const compactBar=await verify(compact,'landlord','Fictional Owner');
+ assert.equal(await compactBar.locator('[aria-current=page]').getAttribute('data-portal-section'),'toolsSection');
+ assert.equal(await compactBar.locator('.rb-portal-tabs').evaluate(e=>getComputedStyle(e).flexWrap),'nowrap');
+ assert.ok(await compactBar.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'no horizontal header overflow');
+ await click(compactBar.locator('[data-portal-section=marketingSection]'));
+ await compact.locator('#marketingSection').waitFor({state:'visible'});
+ console.log('PASS: landlord Tools and utility buttons work on mobile');
  step='public navigation';const p=await pageFor('landlord');
  for(const page of ['index.html','property.html?id=22222222-2222-4222-8222-222222222222','login.html','register.html','screening-preview.html']){
   await p.goto(origin+'/'+page);await verify(p,'landlord','Fictional Owner');

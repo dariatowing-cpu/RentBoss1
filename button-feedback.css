@@ -1,0 +1,42 @@
+/* Shared press feedback. Native/ARIA semantics and existing handlers remain in control. */
+:where(button,input[type=button],input[type=submit],input[type=reset],a.button,a.cta,a.secondary-cta,a.rb-portal-tab,a.rb-portal-home,[role=button],[role=tab],nav a,.rb-tool-links a,#frontLobbyDebtReporting,summary){
+  transition:translate .12s ease,scale .12s ease,filter .12s ease,box-shadow .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease;
+}
+@media(hover:hover){
+  :where(button,input[type=button],input[type=submit],input[type=reset],a.button,a.cta,a.secondary-cta,a.rb-portal-tab,a.rb-portal-home,[role=button],[role=tab],nav a,.rb-tool-links a,#frontLobbyDebtReporting,summary):not(:disabled):not([aria-disabled=true]):hover{
+    filter:brightness(.96);
+  }
+}
+:where(button,input[type=button],input[type=submit],input[type=reset],a.button,a.cta,a.secondary-cta,a.rb-portal-tab,a.rb-portal-home,[role=button],[role=tab],nav a,.rb-tool-links a,#frontLobbyDebtReporting,summary):not(:disabled):not([aria-disabled=true]):is(:active,[data-rb-press]){
+  translate:0 2px;
+  scale:.98;
+  filter:brightness(.89);
+  box-shadow:inset 0 2px 5px #0003;
+}
+/* Persistent selection only when the application declares a selected state. */
+:where(button,a,[role=button],[role=tab]):is([aria-pressed=true],[aria-selected=true],.active-tab):not(:disabled):not([aria-disabled=true]){
+  box-shadow:inset 0 0 0 2px currentColor,inset 0 2px 5px #0002;
+}
+:where(button,[role=button],[role=tab]):is([aria-pressed=true],[aria-selected=true]):not(:disabled):not([aria-disabled=true]){
+  background-color:#075d55;
+  color:#fff;
+}
+:where(a[href],button,input,select,textarea,summary,[role=button],[role=tab]):focus-visible{
+  outline:3px solid #155b91;
+  outline-offset:3px;
+}
+:where(a[href]):not([aria-disabled=true]):is(:active,[data-rb-press]){
+  text-decoration-thickness:2px;
+}
+:where(input[type=checkbox],input[type=radio]){accent-color:#08796b}
+@media(prefers-reduced-motion:reduce){
+  :where(button,input,a,summary,[role=button],[role=tab]){
+    transition:none!important;
+  }
+  :where(button,input,a,summary,[role=button],[role=tab]):is(:active,[data-rb-press]){
+    translate:none!important;scale:none!important;
+  }
+}
+@media print{
+  [data-rb-press]{translate:none!important;scale:none!important;filter:none!important;box-shadow:none!important}
+}
