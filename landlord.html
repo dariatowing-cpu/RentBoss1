@@ -271,7 +271,13 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 <section class="card" id="marketingSection" hidden><h2>Marketing</h2><div id="marketingRoot" aria-live="polite">Loading properties…</div></section>
 <section class="card" id="unpaidRentSection" hidden>
-<h2>Report Unpaid Rent</h2><button type="button" class="secondary" id="refreshUnpaidRent">Refresh unpaid rent</button>
+<h2>Report Unpaid Rent</h2>
+<div class="notice">
+<p>Use FrontLobby to report unpaid rent through its separate debt-reporting service.</p>
+<a id="frontLobbyDebtReporting" href="https://app.frontlobby.com/debt-reporting-wizard/intro?id=6397d12c-8ed5-43cf-b919-ef145b6a3a09" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#08796b;color:white;border-radius:8px;padding:11px 16px;margin:0 0 4px;text-decoration:none;font-weight:bold">Report unpaid rent with FrontLobby (opens in new tab)</a>
+<p class="muted">You review and submit the report directly in FrontLobby. RentBoss1 does not automatically report tenants or send tenant information to FrontLobby.</p>
+</div>
+<button type="button" class="secondary" id="refreshUnpaidRent">Refresh unpaid rent</button>
 <style>#unpaidRentRoot pre{white-space:pre-wrap;overflow-wrap:anywhere}#unpaidRentRoot textarea{width:100%;box-sizing:border-box}#unpaidRentRoot input[type=checkbox]{width:auto;margin-right:.5rem}#unpaidRentRoot .item{overflow-wrap:anywhere}#unpaidRentRoot a.button{display:inline-block;margin:.25rem}</style>
 <div id="unpaidRentRoot" aria-live="polite"></div></section>
 <section class="card" id="tenantSection" hidden><h2>Tenants</h2><p>Tenant records are linked automatically after both parties sign. Manage lease endings, extensions, amendments, tenant visibility and private comments here. Signed lease history remains protected.</p><button type="button" class="secondary" id="refreshTenantDirectory">Refresh tenants</button><div id="tenantDirectory" aria-live="polite">Loading tenants…</div></section>
