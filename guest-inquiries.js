@@ -54,7 +54,18 @@ export async function landlordGuestInbox(client,root,ownerId,properties=[],canAc
     c.append(el('h4','Message'),el('p',row.message,'rb-pre inquiry-body'));
     if(/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(row.guest_email)){
       const a=el('a','Reply by email');
-      a.href='mailto:'+encodeURIComponent(row.guest_email)+'?subject='+encodeURIComponent('RentBoss1: '+row.property_name+' #'+propertyCode(row.property_id))+'&body='+encodeURIComponent('Hello '+row.guest_name+',\n\n');
+      const name=row.guest_name.replace(/[\r\n]+/g,' ').trim();
+      const quote=row.message.split(/\r\n?|\n/).map(line=>'> '+line).join('\n');
+      const gmail=new URL('https://mail.google.com/mail/');
+      gmail.search=new URLSearchParams({
+        view:'cm',fs:'1',to:row.guest_email,
+        su:'Re: RentBoss1 rental inquiry — '+row.property_name+' #'+propertyCode(row.property_id),
+        body:'Hello '+name+',\n\n\n\n'+name+' wrote:\n'+quote
+      }).toString();
+      a.href=gmail.href;
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      a.title='Open a reply in Gmail with the original message';
       c.append(a);
     }
     return c;
