@@ -48,6 +48,7 @@ dialog::backdrop {background:#103b4088}
 <h1>RentBoss1 Admin</h1>
 <a href="index.html">Home</a>
 <button id="logout" hidden>Sign Out</button>
+<a href="referrals.html">$10.00 For Referral</a>
 </header>
 <div id="rbPortalNav" hidden></div>
 
@@ -131,7 +132,7 @@ dialog::backdrop {background:#103b4088}
 
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
-import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=tools2';
+import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=invite1';
 const el = id => document.getElementById(id);
 const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  fallbackHeader:el('rbFallbackHeader'),refreshButton:el('refresh'),

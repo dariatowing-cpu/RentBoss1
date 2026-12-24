@@ -7,7 +7,7 @@ export const PORTAL_NAV = Object.freeze({
   ['paymentSection','Rent Payments'],['unpaidRentSection','Report Unpaid Rent'],['subscriptionSection','Subscription'],
   ['toolsSection','Tools'],['marketingSection','Marketing'],['cleanupSection','Manage & Delete Records'],['tenantSection','Tenants']]},
  tenant:{label:'Tenant',page:'tenant.html',tabs:[
-  ['dashboard','Dashboard'],['application','Rental Application'],['messages','Messages'],
+  ['dashboard','Dashboard'],['referrals','My Referrals'],['application','Rental Application'],['messages','Messages'],
   ['messageHistory','Message History'],['leases','My Lease'],['screening','Background Checks'],
   ['payments','Pay Rent'],['maintenance','Maintenance'],['cleanup','Manage & Delete Records']]},
  admin:{label:'Administrator',page:'admin.html',tabs:[
@@ -41,7 +41,9 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  const inner=node('div',undefined,'rb-portal-inner'),top=node('div',undefined,'rb-portal-top'),account=node('div',undefined,'rb-portal-account');
  const brand=link('RentBoss1','index.html','rb-portal-brand'),identity=node('div',undefined,'rb-portal-identity');
  const name=node('strong','','rb-portal-name'),badge=node('span','','rb-portal-role');identity.append(name,badge);
- account.append(brand,identity);
+ const invite=link('$10.00 For Referral','referrals.html','rb-portal-home');
+ if(location.pathname.endsWith('/referrals.html'))invite.setAttribute('aria-current','page');
+ account.append(brand,identity,invite);
  const actions=node('div',undefined,'rb-portal-actions'),roleSelect=node('select');
  roleSelect.setAttribute('aria-label','Active portal role');roleSelect.hidden=true;
  const home=link('Home','index.html','rb-portal-home'),signout=node('button','Sign out','rb-portal-signout');signout.type='button';

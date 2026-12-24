@@ -52,7 +52,8 @@ openRegistration();
     <a href="login.html">Sign In</a>
     <a href="register.html">Register</a>
 
-  </nav>
+  <a href="referrals.html">$10.00 For Referral</a>
+</nav>
 </header>
 
 <main>
@@ -112,7 +113,7 @@ openRegistration();
 <script type="module">
 
 import { db, $, say } from './config.js';
-import "./referral.js";
+import "./referral.js?v=invite1";
 
 const s = await db();
 
@@ -138,6 +139,6 @@ $('logout').onclick = async () => {
 
 </script>
 
-<script type="module" src="public-portal-nav.js?v=2"></script>
+<script type="module" src="public-portal-nav.js?v=4"></script>
 </body>
 </html>

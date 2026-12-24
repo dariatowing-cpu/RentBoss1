@@ -121,7 +121,8 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
     <a href="index.html#features">Features</a>
     <a href="login.html">Sign In</a>
     <a href="register.html">Register</a>
-  </nav>
+  <a href="referrals.html">$10.00 For Referral</a>
+</nav>
 </header>
 
 <div class="register-box">
@@ -252,6 +253,10 @@ Show passwords
 <p>All accounts require administrator approval before dashboard access.</p>
 
 <p>We save the referring website or campaign source with your registration when available.</p>
+<div id="inviteNotice" hidden>
+<p>You followed an invitation. If the link is valid, the inviter will see your signup date after you confirm your email. Your name stays private unless you opt in.</p>
+<label><input type="checkbox" id="inviteName" autocomplete="off" style="width:auto"> Share my first name with the person who invited me (optional)</label>
+</div>
 <button id="registerButton" type="submit">
   Create Account
 </button>
@@ -282,9 +287,10 @@ Already registered?
 <script type="module">
 
 import { db, $, say } from './config.js';
-import { referralSource, clearReferral } from "./referral.js";
+import { referralSource, clearReferral, inviteCode } from "./referral.js?v=invite1";
 
 import {renderFields,saveDraft} from './rentals.js';
+$('inviteNotice').hidden=!inviteCode;
 renderFields($('answers'));
 const propertyParam = new URLSearchParams(location.search).get('property') || '';
 const propertyId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(propertyParam) ? propertyParam : '';
@@ -441,6 +447,7 @@ $('registerForm').addEventListener('submit', async event => {
       phone: phone,
       requested_role: role,
       ...(role === 'tenant' ? {sms_form:'tenant-v1', sms_opt_in:smsChoice} : {}),
+      ...(inviteCode ? {rb_invite:inviteCode,rb_share_first_name:$('inviteName').checked} : {}),
       referral_source: referralSource
     };
 
@@ -529,6 +536,6 @@ $('registerForm').addEventListener('submit', async event => {
 
 </script>
 
-<script type="module" src="public-portal-nav.js?v=2"></script>
+<script type="module" src="public-portal-nav.js?v=4"></script>
 </body>
 </html>
