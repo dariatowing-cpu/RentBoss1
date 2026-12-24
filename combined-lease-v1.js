@@ -165,11 +165,11 @@ function dollars(value) {
   const [whole,cents]=value.split('.');
   return words(Number(whole)).toUpperCase()+' AND '+cents+'/100 DOLLARS';
 }
-export function complete(f) {
+export function complete(f,originalSummary=false) {
   const join=(...keys)=>keys.map(k=>f[k]).filter(Boolean).join(', ');
   const total=f[46]?sum(f[46],f[47]):'';
   return {...f,45:dollars(total),1:f[112]||f[28],2:join(18,21,24),3:join(32,33,34,35,36),
-    4:f[17],5:f[37],6:f[38],7:total,8:f[46],9:f[47],10:f[60],11:sum(f[56],f[57],f[58]),
+    4:f[17],5:f[37],6:f[38],7:total,8:originalSummary||Number(f[47])>0?f[46]:'',9:f[47],10:f[60],11:sum(f[56],f[57],f[58]),
     12:f[56],13:f[57],14:f[58],15:f[59],16:f[89],48:total,103:f[18],106:f[21],109:f[24]};
 }
 
@@ -225,7 +225,7 @@ async function render(packet,body,final) {
   let page,top=0;
   // Rebuild page one as live form controls over the blank shaded backgrounds.
   if(packet){
-  const values=complete(fields), form=pdf.getForm();
+  const values=complete(fields,packet.depositSummary!==true), form=pdf.getForm();
   for(let k=1;k<=16;k++){
     const [label,,x,y,r,b]=layout[k];
     const input=form.createTextField(label);
@@ -414,7 +414,7 @@ export async function attach(client,app,ref,editor){
   const legacy=fields[39]!=='monthly-v1' && (row.revision>1 || !!(fields[38]||fields[40]||fields[41]||fields[42]||fields[82]||fields[83]));
   const response=await fetch(legacy?'./ny-lease-legacy.pdf':'./ny-lease.pdf?v=month10');
   if(!response.ok)throw Error('Template unavailable.');
-  const packet={app,fields,legacy,revision:row.revision,template:await fingerprint(await response.arrayBuffer())};
+  const packet={app,fields,legacy,depositSummary:true,revision:row.revision,template:await fingerprint(await response.arrayBuffer())};
   const content=before.split('\n').filter(l=>!l.startsWith(marker)).join('\n').trimEnd()+'\n\n'+marker+JSON.stringify(packet);
   const blob=await render(packet,parse(content,app).body,false);
   if(before!==editor.value||document.getElementById('leaseApplication').value!==app)throw Error('Selection changed. Retry.');
