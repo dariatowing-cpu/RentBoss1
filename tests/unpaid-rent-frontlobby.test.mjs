@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PORTAL_NAV} from '../portal-nav.js';
+test('landlord unpaid-rent tab links directly to FrontLobby without automatic reporting',()=>{
+ const html=readFileSync(new URL('../landlord.html',import.meta.url),'utf8');
+ assert.ok(PORTAL_NAV.landlord.tabs.some(([id,label])=>id==='unpaidRentSection'&&label==='Report Unpaid Rent'));
+ assert.ok(!PORTAL_NAV.tenant.tabs.some(([id])=>id==='unpaidRentSection'));
+ assert.ok(!PORTAL_NAV.admin.tabs.some(([id])=>id==='unpaidRentSection'));
+ const section=html.match(/<section[^>]*id="unpaidRentSection"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+ assert.ok(section);
+ const link=section.match(/<a\b[^>]*id="frontLobbyDebtReporting"[^>]*>/)?.[0];
+ assert.ok(link);
+ assert.ok(link.includes('href="https://app.frontlobby.com/debt-reporting-wizard/intro?id=6397d12c-8ed5-43cf-b919-ef145b6a3a09"'));
+ assert.match(link,/target="_blank"/);
+ assert.match(link,/rel="noopener noreferrer"/);
+ assert.doesNotMatch(link,/\bonclick\s*=/i);
+ assert.ok(section.includes('id="refreshUnpaidRent"'));
+ assert.ok(section.includes('id="unpaidRentRoot"'));
+});
