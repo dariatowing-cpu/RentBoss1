@@ -42,6 +42,7 @@ dialog::backdrop {background:#103b4088}
 </style>
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
+<link rel="stylesheet" href="referrals.css?v=2">
 </head>
 <body>
 <header id="rbFallbackHeader">
@@ -116,7 +117,9 @@ dialog::backdrop {background:#103b4088}
 <section class="card" id="adminSubscriptions">
 <h2>Landlord Subscriptions</h2>
 <div id="subscriptions"></div>
-<p>Billing requires payment provider integration. Subscription records are removed with eligible landlord accounts; standalone deletion is not enabled for billing records.</p>
+<h3>Referral rewards</h3>
+<p>Verify the first paid RentBoss1 landlord membership in Stripe before crediting $10. Exclude rent, trials, renewals and test payments. Record a payout only after sending it separately.</p>
+<div id="referralReview" class="rb-ref-table" tabindex="0"></div>
 </section>
 </div>
 </main>
@@ -183,6 +186,7 @@ function cell(text) {
 
 function showLogin() {
   portalNav.hide();
+  ++referralLoad;el('referralReview').replaceChildren();
   protectedAdminIds.clear();
   for(const [id] of adminDeletionSections)el(id).replaceChildren();
   dialog.close();
@@ -589,6 +593,45 @@ async function loadSummary(table, target) {
   return !error;
 }
 
+let referralLoad=0;
+async function loadReferralReview(){
+ const ticket=++referralLoad,root=el('referralReview');
+ const current=()=>ticket===referralLoad&&!el('dashboard').hidden;
+ root.textContent='Loading referrals…';
+ try{
+  const {data,error}=await supabase.rpc('rb_manage_referrals',{action:'list'});
+  if(!current())return true;
+  if(error||!Array.isArray(data))throw Error();
+  if(!data.length){root.textContent='No confirmed referrals.';return true;}
+  const table=document.createElement('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const label of ['Inviter','Referred account','Role','Signup date','Status','Due','Action']){
+   const h=document.createElement('th');h.textContent=label;h.scope='col';head.append(h);
+  }
+  for(const entry of data){
+   const tr=body.insertRow(),action=cell('—');
+   tr.append(cell(entry.inviter),cell(entry.email||'Former member'),cell(entry.signup_role),cell(entry.signup_date),cell(entry.status),cell('$'+(entry.due_cents/100).toFixed(2)),action);
+   if(entry.signup_role!=='landlord'||entry.paid_at)continue;
+   const settle=!!entry.reward_id;
+   const button=document.createElement('button');button.type='button';
+   button.textContent=settle?'Record $10 paid':'Verify paid membership';
+   button.onclick=async()=>{
+    if(!current())return;
+    const ref=prompt(settle?'Enter the reference for the $10 already paid to '+entry.inviter+'. This does not transfer money.':'Check Stripe for a successful live RentBoss1 landlord membership payment for '+entry.email+'. Match the payment link client reference to '+entry.member_id+'. Enter the paid Stripe invoice ID (in_…).');
+    if(!ref?.trim()||!current())return;
+    if(!confirm(settle?'Confirm you already paid '+entry.inviter+' $10 for this referral?':'Confirm you verified a paid landlord membership for '+entry.email+' on invoice '+ref.trim()+'? This credits '+entry.inviter+' $10.'))return;
+    button.disabled=true;
+    try{
+     const result=await supabase.rpc('rb_manage_referrals',{action:settle?'settle':'verify',target:entry.reward_id||entry.member_id,proof:ref.trim()});
+     if(result.error)throw result.error;
+     if(current()){await loadReferralReview();message(settle?'Payment recorded. No funds transferred.':'Membership verified. Referral credit recorded.');}
+    }catch(e){if(current())message(e.message||'Refresh to verify the reward status.');}
+    finally{button.disabled=false;}
+   };
+   action.replaceChildren(button);
+  }
+  root.replaceChildren(table);return true;
+ }catch{if(current())root.textContent='Could not load referral records.';return false;}
+}
 async function refresh() {
   try {
     if (!await checkAdmin()) return;
@@ -603,6 +646,7 @@ async function refresh() {
       loadSummary('applications','applications'),
       loadSummary('screening_requests','screenings'),
       loadSummary('subscriptions','subscriptions'),
+      loadReferralReview(),
       loadAdminDeletionPanels().then(()=>true)
     ]);
 
