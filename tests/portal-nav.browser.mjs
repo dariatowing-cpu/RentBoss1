@@ -84,6 +84,12 @@ try {
   assert.equal(await p.locator('#rbFallbackHeader').evaluate(e=>e.hidden),true);
   if(role==='landlord'){
    const top=await bar.locator('.rb-portal-actions').locator('a,button').allTextContents();
+   const columns=await bar.evaluate(root=>{
+    const positions=selector=>[...root.querySelectorAll(selector)].map(el=>[el.offsetLeft,el.offsetWidth]);
+    return {upper:positions('.rb-portal-account .rb-portal-home,.rb-portal-actions a,.rb-portal-actions button'),
+     lower:positions('.rb-portal-tabs a')};
+   });
+   assert.deepEqual(columns.upper,columns.lower,'Landlord rows share column edges');
    assert.deepEqual(top,['Tools','Home','Refresh','Sign out','Marketing','Manage & Delete Records','Tenants']);
    assert.deepEqual(await bar.locator('.rb-portal-tabs .rb-portal-tab').allTextContents(),['My Properties','Tenant Applications','Messages','Leases','Background Checks','Rent Payments','Report Unpaid Rent','Subscription']);
    const rows=await bar.evaluate(e=>{const top=[...e.querySelectorAll('.rb-portal-actions a,.rb-portal-actions button')].map(n=>n.getBoundingClientRect().top),tabs=[...e.querySelectorAll('.rb-portal-tabs a')].map(n=>n.getBoundingClientRect().top);return {top,tabs}});
