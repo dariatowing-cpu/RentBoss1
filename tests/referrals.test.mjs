@@ -52,7 +52,7 @@ test('only personal links are shared and names are private by default',async()=>
  await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});
  assert.ok(JSON.stringify(root).includes('Private member'));
  assert.ok(JSON.stringify(root).includes('Sam'));
- for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333'])assert.ok(JSON.stringify(root).includes(v),v);
+ for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333','Show all sharing options','Share & Earn $10','Instagram','TikTok','YouTube','QR code'])assert.ok(JSON.stringify(root).includes(v),v);
  let resolve;
  const loading=loadPanel(root,{rpc:()=>new Promise(r=>resolve=r)});
  clearPanel(root);resolve({data});await loading;

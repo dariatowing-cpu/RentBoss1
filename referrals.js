@@ -11,6 +11,9 @@ const pasteApps=[
  ['Discord','https://discord.com/channels/@me'],
  ['YouTube','https://www.youtube.com/'],
  ['Nextdoor','https://nextdoor.com/'],
+ ['WeChat','https://web.wechat.com/'],['Viber','https://www.viber.com/'],['Signal','https://signal.org/'],
+ ['Quora','https://www.quora.com/'],['Truth Social','https://truthsocial.com/'],['Gab','https://gab.com/'],
+ ['Rumble','https://rumble.com/'],['Twitch','https://www.twitch.tv/'],
  ['Slack','https://app.slack.com/']
 ];
 export function shareLinks(url,device=navigator){
@@ -62,7 +65,7 @@ function sharePanel(url,current,actions){
  const links=new Map(shareLinks(url));
  for(const name of [...primary,...Array.from(links.keys()).filter(key=>!primary.includes(key))]){
   const href=links.get(name);
-  const a=anchor(name,href);
+  const a=anchor(name,href);a.setAttribute('data-network',name);
   if(name==='Text message'){
    const mobile=/Android|iPhone|iPad|iPod/.test(navigator.userAgent)||href.startsWith('sms:&');
    a.onclick=event=>{
@@ -80,11 +83,13 @@ function sharePanel(url,current,actions){
   if(primary.includes(name))actions.append(a);
   else social.append(a);
  }
- more.append(node('summary','More sharing options'),social,node('p','Choose an app, copy the invitation, then open the app and paste it into your message or post.'),apps);
+ const summary=node('summary','Show all sharing options');more.ontoggle=()=>{summary.textContent=more.open?'Show fewer options':'Show all sharing options';};more.append(summary,social,node('p','Choose an app, copy the invitation, then open the app and paste it into your message or post.'),apps);
  for(const [name,href] of pasteApps){
   const b=node('button',name);b.type='button';
   b.onclick=()=>{if(current()){show('Paste the invitation into '+name+'.',anchor('Open '+name,href));box.scrollIntoView({block:'nearest'});void copyInvitation();}};
-  apps.append(b);
+  b.setAttribute('data-network',name);
+  b.title='Copy invitation for '+name;
+  (['Instagram','YouTube','TikTok','Messenger'].includes(name)?actions:apps).append(b);
  }
  panel.append(actions,box,more);
  return {panel,more};
@@ -119,7 +124,7 @@ export async function loadPanel(root,client){
   field.title='Your link ends in '+data.code.slice(-4)+'. Check these four characters before sharing.';
   const actions=node('div');actions.className='invite-actions';
   function button(title,fn){const b=node('button',title);b.type='button';b.onclick=()=>{if(current())return fn();};actions.append(b);}
-  button('Share with contacts or apps',async()=>{
+  button('Share & Earn $10',async()=>{
    if(!navigator.share){more.open=true;more.querySelector('summary').focus();return;}
    try{await navigator.share({title:'RentBoss1',text:linkText,url});}
    catch(e){if(current()&&e.name!=='AbortError')status.textContent='Choose another app or copy the link.';}
@@ -127,6 +132,24 @@ export async function loadPanel(root,client){
   button('Copy link',async()=>{
    try{await navigator.clipboard.writeText(url);status.textContent='Referral link copied.';}
    catch{if(current()){field.focus();field.select();status.textContent='Copy the selected link.';}}
+  });
+  button('QR code',async()=>{
+   try{
+    const {default:QR}=await import('./invite-qr.js');
+    if(!current())return;
+    const q=new QR(0,0);q.addData(url);q.make();
+    const canvas=node('canvas'),n=q.getModuleCount();
+    canvas.width=canvas.height=(n+8)*10;
+    canvas.setAttribute('aria-label','Scan to open your referral link');
+    canvas.style.cssText='width:230px;max-width:100%;height:auto;display:block';
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#003d3d';
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))ctx.fillRect((c+4)*10,(r+4)*10,10,10);
+    const save=node('a','Download QR code');save.download='RentBoss1-invite.png';save.href=canvas.toDataURL();
+    const close=node('button','Close');close.type='button';close.onclick=()=>status.replaceChildren();
+    status.replaceChildren(canvas,save,node('br'),close);
+   }catch{if(current())status.textContent='QR code unavailable. Copy your link instead.';}
   });
   const {panel,more}=sharePanel(url,current,actions);
   const count=node('h3','Confirmed signups ('+data.signups.length+')');
@@ -157,7 +180,7 @@ export async function loadPanel(root,client){
   const footer=node('div');footer.className='invite-footer';
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};
   footer.append(refresh,details);
-  root.replaceChildren(node('h3','Your personal referral link'),field,panel,status,
+  root.replaceChildren(node('h3','Your personal referral link'),field,panel,status,node('p','Share with contacts using your device’s share menu. For Instagram, YouTube, TikTok and Messenger, copy the invitation and paste it into your post or message.'),
    node('p','Tenants and landlords can refer others. Earn $10 when a referred tenant and their landlord both sign a lease on RentBoss1. Earn $10 when a referred landlord’s first paid RentBoss1 membership is verified. Each referral earns one reward. Signups, approvals and renewals alone earn $0. When sharing your link, mention that you may earn a reward.'),
    count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'),results,footer);
  }catch{
