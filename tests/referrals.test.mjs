@@ -36,7 +36,17 @@ test('only personal links are shared and names are private by default',async()=>
  const root=new Node('div');
  const url='https://rentboss1.com/?invite='+token;
  const links=shareLinks(url);
- assert.equal(links.length,6);
+ const targets=new Map(links);
+ for(const name of ['Facebook','WhatsApp','LinkedIn','X','Telegram','Threads','Bluesky','Reddit','Tumblr','LINE','Pinterest'])assert.equal(new URL(targets.get(name)).protocol,'https:');
+ const gmail=new URL(targets.get('Email'));
+ assert.equal(gmail.hostname,'mail.google.com');
+ assert.equal(gmail.searchParams.get('view'),'cm');
+ assert.equal(gmail.searchParams.get('su'),'Join me on RentBoss1');
+ const body=gmail.searchParams.get('body');
+ assert.ok(body.includes('$10')&&body.endsWith(url));
+ for(const [userAgent,separator] of [['Android','?'],['iPhone','&']]){
+  assert.equal(new Map(shareLinks(url,{userAgent})).get('Text message'),'sms:'+separator+'body='+encodeURIComponent(body));
+ }
  for(const [,link] of links)assert.ok(decodeURIComponent(link).includes(url));
  const data={code:token,due_cents:1000,signups:[{role:'tenant',status:'Approved tenant',due_cents:0,name:null,date:'2026-12-24'},{role:'landlord',due_cents:1000,name:'Sam',date:'2026-12-24'}]};
  await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});

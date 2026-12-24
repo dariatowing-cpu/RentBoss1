@@ -1,16 +1,90 @@
 import {db} from './config.js';
 const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I earn $10 once a landlord I refer becomes a paid RentBoss1 member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
-export function shareLinks(url){
- const link=encodeURIComponent(url),message=encodeURIComponent(linkText+' '+url);
+const subject='Join me on RentBoss1';
+const invitation=url=>linkText+' '+url;
+const pasteApps=[
+ ['Instagram','https://www.instagram.com/direct/inbox/'],
+ ['Messenger','https://www.messenger.com/'],
+ ['TikTok','https://www.tiktok.com/messages'],
+ ['Snapchat','https://web.snapchat.com/'],
+ ['Discord','https://discord.com/channels/@me'],
+ ['YouTube','https://www.youtube.com/'],
+ ['Nextdoor','https://nextdoor.com/'],
+ ['Slack','https://app.slack.com/']
+];
+export function shareLinks(url,device=navigator){
+ const link=encodeURIComponent(url),message=encodeURIComponent(invitation(url));
+ const ios=/iPhone|iPad|iPod/.test(device.userAgent)||(device.platform==='MacIntel'&&device.maxTouchPoints>1);
  return [
+  ['Text message','sms:'+(ios?'&':'?')+'body='+message],
+  ['Email','https://mail.google.com/mail/?view=cm&fs=1&su='+encodeURIComponent(subject)+'&body='+message],
   ['Facebook','https://www.facebook.com/sharer/sharer.php?u='+link],
   ['WhatsApp','https://wa.me/?text='+message],
-  ['Text message','sms:?body='+message],
-  ['Email','mailto:?subject=Join%20me%20on%20RentBoss1&body='+message],
   ['LinkedIn','https://www.linkedin.com/sharing/share-offsite/?url='+link],
-  ['X','https://twitter.com/intent/tweet?text='+message]
+  ['X','https://twitter.com/intent/tweet?text='+message],
+  ['Telegram','https://t.me/share/url?url='+link+'&text='+encodeURIComponent(linkText)],
+  ['Threads','https://www.threads.net/intent/post?text='+message],
+  ['Bluesky','https://bsky.app/intent/compose?text='+message],
+  ['Reddit','https://www.reddit.com/submit?url='+link+'&title='+encodeURIComponent(linkText)],
+  ['Tumblr','https://www.tumblr.com/widgets/share/tool?canonicalUrl='+link+'&caption='+encodeURIComponent(linkText)],
+  ['LINE','https://social-plugins.line.me/lineit/share?url='+link],
+  ['Pinterest','https://www.pinterest.com/pin/create/button/?url='+link+'&description='+encodeURIComponent(linkText)]
  ];
+}
+function anchor(name,href){
+ const a=node('a',name);a.href=href;a.rel='noopener noreferrer';
+ if(href.startsWith('https:'))a.target='_blank';
+ return a;
+}
+function sharePanel(url,current){
+ const panel=node('div'),actions=node('div'),social=node('div'),more=node('details'),apps=node('div');
+ actions.className=social.className=apps.className='invite-actions';
+ const box=node('div'),hint=node('p'),options=node('div'),draft=node('textarea'),feedback=node('p');
+ box.className='invite-draft';box.hidden=true;
+ options.className='invite-actions';
+ feedback.setAttribute('role','status');
+ draft.readOnly=true;draft.value=invitation(url);draft.rows=3;
+ draft.setAttribute('aria-label','Invitation to share');
+ const copy=node('button','Copy invitation');copy.type='button';
+ async function copyInvitation(){
+  if(!current())return;
+  try{await navigator.clipboard.writeText(draft.value);feedback.textContent='Invitation copied. Paste it into your message.';}
+  catch{if(current()){draft.focus();draft.select();feedback.textContent='Copy the selected invitation, then paste it into your message.';}}
+ };
+ function show(text,...links){
+  hint.textContent=text;feedback.textContent='';
+  options.replaceChildren(copy,...links);box.hidden=false;
+ }
+ copy.onclick=copyInvitation;
+ box.append(hint,draft,options,feedback);
+ for(const [name,href] of shareLinks(url)){
+  const a=anchor(name,href);
+  if(name==='Text message'){
+   const mobile=/Android|iPhone|iPad|iPod/.test(navigator.userAgent)||href.startsWith('sms:&');
+   a.onclick=event=>{
+    if(!mobile)event.preventDefault();
+    show('Choose a recipient in your texting app. If the message is blank, copy and paste the invitation. Google Messages on the web requires a paired phone.',
+     anchor('Open texting app',href),anchor('Google Messages','https://messages.google.com/web/'));
+   };
+  }
+  if(name==='Email'){
+   a.title='Compose in Gmail';
+   const query='subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(invitation(url));
+   a.onclick=()=>show('Email opens a Gmail draft. Add a recipient or choose another email app below.',
+    anchor('Outlook','https://outlook.live.com/mail/0/deeplink/compose?'+query),anchor('Default email app','mailto:?'+query));
+  }
+  if(name==='Email'||name==='Text message')actions.append(a);
+  else social.append(a);
+ }
+ more.append(node('summary','More apps · copy and paste'),node('p','Choose an app, copy the invitation, then open the app and paste it into your message or post.'),apps);
+ for(const [name,href] of pasteApps){
+  const b=node('button',name);b.type='button';
+  b.onclick=()=>{if(current()){show('Paste the invitation into '+name+'.',anchor('Open '+name,href));box.scrollIntoView({block:'nearest'});void copyInvitation();}};
+  apps.append(b);
+ }
+ panel.append(actions,box,social,more);
+ return panel;
 }
 const dollars=cents=>Number.isSafeInteger(cents)?'$'+(cents/100).toFixed(2):'—';
 const pending=new WeakMap();
@@ -39,11 +113,6 @@ export async function loadPanel(root,client){
    try{await navigator.clipboard.writeText(url);status.textContent='Referral link copied.';}
    catch{if(current()){field.focus();field.select();status.textContent='Copy the selected link.';}}
   });
-  for(const [name,href] of shareLinks(url)){
-   const a=node('a',name);a.href=href;a.rel='noopener noreferrer';
-   if(href.startsWith('https:'))a.target='_blank';
-   actions.append(a);
-  }
   const count=node('h3','Confirmed signups ('+data.signups.length+')');
   const balance=node('strong','Total due to you: '+dollars(data.due_cents));
   balance.className='rb-reward-total';
@@ -60,7 +129,7 @@ export async function loadPanel(root,client){
    body.append(row);
   }
   status.textContent='';
-  root.replaceChildren(node('h3','Your personal referral link'),field,ownerHint,actions,status,
+  root.replaceChildren(node('h3','Your personal referral link'),field,ownerHint,actions,status,sharePanel(url,current),
    node('p','Tenants and landlords can refer others. You earn $10 once per referred landlord after their first paid RentBoss1 membership is verified. Tenant registrations, account approvals and renewals earn $0.'),
    balance,count,wrap,node('p',data.signups.length?'Names appear with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'));
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};root.append(refresh);

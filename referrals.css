@@ -18,3 +18,10 @@
 .rb-ref-table thead{display:table-header-group}
 .rb-ref-table td:last-child{font-weight:700;font-variant-numeric:tabular-nums}
 .rb-ref-table td::before{display:none}
+
+#invitePage summary,#inviteTenant summary{cursor:pointer;color:#075d55;font-weight:bold;padding:8px 0}
+.invite-draft{padding:14px;background:#f1f8f6;border-radius:9px;margin-top:10px}
+.invite-draft p{margin:0 0 10px}
+.invite-draft p:empty{display:none}
+.invite-draft textarea{box-sizing:border-box;width:100%;min-height:100px;font:inherit;resize:vertical}
+.invite-draft .invite-actions{margin:8px 0}
