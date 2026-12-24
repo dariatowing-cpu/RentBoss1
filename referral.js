@@ -20,6 +20,24 @@ function capture() {
   return source || 'Direct / unknown';
 }
 export const referralSource = capture();
+const inviteKey='rentboss.invite.v1';
+function captureInvite(){
+  let token=new URLSearchParams(location.search).get('invite')||'';
+  try{
+    if(!/^[a-f0-9]{32}$/.test(token))token=sessionStorage.getItem(inviteKey)||'';
+    else sessionStorage.setItem(inviteKey,token);
+  }catch{}
+  if(!/^[a-f0-9]{32}$/.test(token))return '';
+  for(const a of document.querySelectorAll('a[href]')){
+    const target=new URL(a.href,location.href);
+    if(target.origin===location.origin&&target.pathname.endsWith('/register.html')){
+      target.searchParams.set('invite',token);a.href=target.href;
+    }
+  }
+  return token;
+}
+export const inviteCode=captureInvite();
 export function clearReferral() {
+  try{sessionStorage.removeItem(inviteKey);}catch{}
   try { sessionStorage.removeItem(key); } catch { /* Storage disabled. */ }
 }

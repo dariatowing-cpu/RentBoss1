@@ -202,6 +202,7 @@ footer {
 </style>
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
+<link rel="stylesheet" href="referrals.css?v=1">
 </head>
 
 <body>
@@ -212,6 +213,7 @@ footer {
     <span style="color:#ffdf00">| Tenant</span>
   </strong>
   <a href="index.html" style="color:white">Home</a>
+<a href="referrals.html">$10.00 For Referral</a>
 </header>
 <div id="rbPortalNav" hidden></div>
 
@@ -226,6 +228,7 @@ footer {
 
 <p>Manage your rental applications, leases and payments.</p>
 
+<section id="referrals" class="panel hidden"><h2>My Referrals</h2><div id="inviteTenant" aria-live="polite"></div></section>
 <section id="cleanup" class="panel hidden"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
 <section id="dashboard" class="panel">
 
@@ -494,7 +497,7 @@ async function openScreening(client) {
   }
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
-import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=tools2';
+import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=invite1';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -515,6 +518,10 @@ window.addEventListener('pagehide',()=>portalNav.hide());
 const historyRefresh = document.getElementById('historyRefresh');
 let historyVersion = 0;
 let historyAllowed = false;
+const inviteTenant=document.getElementById('inviteTenant');
+let inviteView;
+function clearInvites(){inviteView?.clearPanel(inviteTenant);}
+window.addEventListener('pagehide',clearInvites);
 
 function historyNode(tag, text) {
   const node = document.createElement(tag);
@@ -787,6 +794,7 @@ function lock() {
   document.getElementById('sharedLeases').replaceChildren();
   document.getElementById('recordCleanup').replaceChildren();
   resetLinkedActions();
+  clearInvites();
   clearMessageHistory();
   portal.hidden = true;
   portal.style.display = 'none';
@@ -801,6 +809,13 @@ try {
   const {db} = await import('./config.js');
   const client = await db();
   document.addEventListener('rb-section', e => {
+    clearInvites();
+    if(historyAllowed && e.detail==='referrals'){
+      import('./referrals.js?v=1').then(view=>{
+        inviteView=view;
+        if(historyAllowed&&!document.getElementById('referrals').classList.contains('hidden'))void view.loadPanel(inviteTenant,client);
+      }).catch(()=>{inviteTenant.textContent='Unable to load referrals. Please refresh.';});
+    }
     if (historyAllowed && e.detail === 'screening') void openScreening(client);
     else closeScreening?.();
   });

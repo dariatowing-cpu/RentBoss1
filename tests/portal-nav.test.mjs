@@ -29,10 +29,10 @@ test('role checks use only server data; pending, spoofed roles and failures gran
  assert.equal(accountName(user),'Sample Name');
 });
 test('shared navigation is mounted on every HTML page with verified dashboard gates',()=>{
- for(const page of ['index','property','login','register','screening-preview']){
+ for(const page of ['index','property','login','register','screening-preview','referrals']){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
   assert.match(html,/portal-nav\.css\?v=2/);
-  assert.ok(html.includes('public-portal-nav.js?v='+(page==='screening-preview'?'3':'2')));
+  assert.ok(html.includes('public-portal-nav.js?v='+ '4'));
  }
  for(const [role,page] of [['landlord','landlord'],['tenant','tenant'],['admin','admin']]){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');

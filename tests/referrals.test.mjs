@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const token='3'.repeat(32),storage=new Map();
+globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+globalThis.location=new URL('https://rentboss1.com/?invite='+token+'&utm_source=facebook');
+const a={href:'https://rentboss1.com/register.html?role=tenant'};
+class Node {
+ constructor(tag){this.tag=tag;this.children=[];this.isConnected=true}
+ setAttribute(k,v){this[k]=v}
+ replaceChildren(...v){this.children=v}
+ append(...v){this.children.push(...v)}
+}
+globalThis.document={referrer:'',querySelectorAll:()=>[a],createElement:t=>new Node(t),getElementById:()=>null};
+test('invitation survives registration and clears after signup',async()=>{
+ const src=await import('../referral.js?landing');
+ assert.equal(src.referralSource,'facebook');
+ assert.equal(src.inviteCode,token);
+ assert.equal(a.href,'https://rentboss1.com/register.html?role=tenant&invite='+token);
+ globalThis.location=new URL('https://rentboss1.com/register.html');
+ const next=await import('../referral.js?register');
+ assert.equal(next.inviteCode,token);
+ next.clearReferral();
+ assert.equal(storage.size,0);
+ globalThis.location.search='?invite=bad';
+ assert.equal((await import('../referral.js?bad')).inviteCode,'');
+});
+test('menus and registration',()=>{
+ for(const p of ['index','login','register','screening-preview','property','privacy','terms','referrals','landlord','tenant','admin'])assert.ok(read(p+'.html').includes('href="referrals.html">$10.00 For Referral')||read(p+'.html').includes('aria-current="page">$10.00 For Referral'));
+ assert.match(read('portal-nav.js'),/\['referrals','My Referrals'\]/);
+ assert.match(read('register.html'),/rb_invite:inviteCode/);
+});
+test('only personal links are shared and names are private by default',async()=>{
+ const {loadPanel,shareLinks,clearPanel}=await import('../referrals.js');
+ const root=new Node('div');
+ const url='https://rentboss1.com/?invite='+token;
+ const links=shareLinks(url);
+ assert.equal(links.length,6);
+ for(const [,link] of links)assert.ok(decodeURIComponent(link).includes(url));
+ const data={code:token,signups:[{name:null,date:'2026-12-24'},{name:'Sam',date:'2026-12-24'}]};
+ await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});
+ assert.ok(JSON.stringify(root).includes('Private member'));
+ assert.ok(JSON.stringify(root).includes('Sam'));
+ let resolve;
+ const loading=loadPanel(root,{rpc:()=>new Promise(r=>resolve=r)});
+ clearPanel(root);resolve({data});await loading;
+ assert.equal(root.children.length,0);
+});
