@@ -42,12 +42,16 @@ export function complete(f,originalSummary=false) {
 }
 
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
-export async function makeLease(fields,revision,legacy=false) {
+export async function makeLease(fields,revision,legacy=false,editable=false) {
   const {PDFDocument,StandardFonts,rgb}=await load();
   const response=await fetch(legacy?'./ny-lease-legacy.pdf':'./ny-lease.pdf?v=month10');
   if(!response.ok)throw Error('Lease template unavailable.');
   const pdf=await PDFDocument.load(await response.arrayBuffer());
   const font=await pdf.embedFont(StandardFonts.Helvetica);
+  if(editable){
+    const {landlordDraft}=await import('./editable-lease.js');
+    return landlordDraft(pdf,font,complete(fields),revision);
+  }
   pdf.getForm().flatten({updateFieldAppearances:false});
   // pdf-lib leaves radio widget references after flattening this form-only page.
   pdf.getPage(4).node.delete(window.PDFLib.PDFName.of("Annots"));
@@ -143,6 +147,7 @@ export async function makeLease(fields,revision,legacy=false) {
   for(const [i,p] of pdf.getPages().entries()){
     p.drawText('UNSIGNED DRAFT   /   '+revision+'   /   '+(i+1)+' of '+pdf.getPageCount(),{font,x:228,y:29,size:8,color:rgb(.55,.19,.08)});
   }
+  form.flatten();
   pdf.setTitle('New York residential lease - unsigned draft');
   return new Blob([await pdf.save()],{type:'application/pdf'});
 }

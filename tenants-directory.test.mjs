@@ -49,7 +49,7 @@ test('database errors are not presented as an empty roster',async()=>{
 
 test('property and signed-lease links target the correct record, not an applicant name',()=>{
  class Element {
-  constructor(tag){this.tagName=tag;this.children=[];this.events={};this.textContent='';}
+  constructor(tag){this.tagName=tag;this.dataset={};this.children=[];this.events={};this.textContent='';}
   append(...els){this.children.push(...els)}
   replaceChildren(...els){this.children=els}
   addEventListener(name,handler){this.events[name]=handler}

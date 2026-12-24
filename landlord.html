@@ -206,7 +206,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </div>
 <label>Full lease agreement (editable)<textarea id="leaseContent" rows="13" required placeholder="Select a rental application to generate a standard editable lease."></textarea></label>
 <button type="button" id="attachNY">Attach saved NY PDF &amp; preview combined lease</button>
-<p>Save the shared NY revision first. Attach it here before signing and check both parts for conflicting terms. After editing the PDF, attach it again.</p>
+<p>Save the shared NY revision first. Attach it here before signing and check both parts for conflicting terms. Changes in a downloaded PDF stay in that copy. To update the agreement, edit and save the shared draft here, then attach it again.</p>
 <button type="button" class="secondary" id="restoreLeaseStarter">Restore standard lease</button>
 <label>Additional Terms and Conditions<textarea id="leaseTerms" rows="4" placeholder="Optional additional terms"></textarea></label>
 <button type="submit" id="saveLinkedLease">Save Lease Draft</button><button type="button" class="secondary" id="clearLease">Clear</button>
@@ -328,7 +328,7 @@ import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
 import { db } from './config.js';
-import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
+import { mountLeaseSelection } from './combined-lease-v1.js?v=editable1';
 import {mountLeaseManagement,groupArchivedLeases,unsigned as isUnsignedManagementDraft} from './lease-management-tabs.js?v=1';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
@@ -1716,7 +1716,7 @@ function validateLandlordSignature(name,consent,content,terms){
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const signature=validateLandlordSignature(name,consent,content,terms);
-  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(content,a.id);
+  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=editable1')).validatePDF(content,a.id);
   const owner=userId;
   await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
@@ -1756,7 +1756,7 @@ $('leaseForm').onsubmit=async e=>{
       validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
       if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will be sent to the tenant account.'))return;
     }
-    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(content,appId);
+    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=editable1')).validatePDF(content,appId);
     const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
     if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;
       const existing=await findLinkedDraft(a.id);
@@ -1828,7 +1828,7 @@ function signatureForm(box,lease,ny,onSigned=null){
     e.preventDefault();if(!authorized)return;submit.disabled=true;
     try{
       if(!consent.checked)throw new Error('Electronic signature consent is required.');
-      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(lease.lease_content,lease.application_id);
+      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=editable1')).validatePDF(lease.lease_content,lease.application_id);
       const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
       if((!ny&&expected==='Landlord')||!matchesSigningName(name,expected,ny?2:3))throw new Error(signatureNameHint(expected,ny));
       if(!confirm('Apply your electronic signature to this agreement?'))return;
@@ -1910,7 +1910,7 @@ function renderLease(root,l,ny,selection=null){
     const pdfTarget=node('div');pdfTarget.setAttribute('role','status');
     const owner=userId;
     box.append(paper,action(l.status==='completed'?'Download signed PDF':'Review combined PDF',async()=>{
-      await (await import('./combined-lease-v1.js?v=deposit3')).exportLease(l,documentText(l,false),pdfTarget,true,()=>authorized&&userId===owner);
+      await (await import('./combined-lease-v1.js?v=editable1')).exportLease(l,documentText(l,false),pdfTarget,true,()=>authorized&&userId===owner,true);
     }),pdfTarget);
     selection?.attach(box,l,pdfTarget);
   }else box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
@@ -2212,7 +2212,7 @@ $('attachNY').onclick=async function(){
   this.disabled=true;
   try{
     const id=value('leaseApplication');
-    await (await import('./combined-lease-v1.js?v=deposit3')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
+    await (await import('./combined-lease-v1.js?v=editable1')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
   }catch(e){notify(e.message||'Unable to attach PDF.');}finally{this.disabled=false;}
 };
 async function openPortalApplicationLease(requestId){
@@ -2266,7 +2266,7 @@ async function runSection(id,work){
     return false;
   }
 }
-const refreshShared=(ref=null)=>import('./shared-leases.js?v=deposit3').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=(ref=null)=>import('./shared-leases.js?v=editable1').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;

@@ -1,6 +1,6 @@
 import { inlineDeletion } from './record-cleanup.js?v=delete-all2';
 import {layout,responsibility,utilityChoice} from './lease-fields.js?v=month10';
-import {complete,makeLease} from './lease-pdf.js?v=deposit3';
+import {complete,makeLease} from './lease-pdf.js?v=editable1';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -8,7 +8,7 @@ function add(parent,tag,text,cls){
   parent.append(n);return n;
 }
 const groups=[
- ['Tenant details',18,27],['Landlord details',28,31],['Property and term',32,44],
+ ['Agreement date and tenant details',17,27],['Landlord details',28,31],['Property and term',32,44],
  ['Rent and payment methods',45,55],['Deposits and fees',56,60],
  ['Utilities and services',61,71],['Occupants and pets',72,80],
  ['Smoking, insurance and keys',81,87],['Additional terms and clauses',88,88],
@@ -20,6 +20,9 @@ const amounts=[46,47,56,57,58,60,119];
 const platforms=[121,122,123,124];
 function pack(fields){
   const saved={...fields}, platform=platforms.find(k=>saved[k]===true);
+  // The shared draft RPC excludes 17. Slot 45 is derived from rent on export.
+  if(fields[17])saved[45]='date:'+fields[17];
+  delete saved[17];
   if(platform)saved[40]=(fields[40]?'fixed':'open')+'|'+platform;
   for(const k of platforms)delete saved[k];
   // Store the three independent payment flags in the former provider slot.
@@ -31,6 +34,7 @@ function pack(fields){
 }
 function unpack(fields){
   const result={...fields};
+  if(typeof result[45]==='string' && result[45].startsWith('date:'))result[17]=result[45].slice(5);
   const match=/^(fixed|open)[|](121|122|123|124)$/.exec(result[40]);
   if(match){
     result[40]=match[1]==='fixed';
@@ -89,7 +93,9 @@ function editor(parent,row){
     if(start===61){utilities(grid,row.fields,controls);continue;}
     const ids=Array.from({length:end-start+1},(_,i)=>start+i);
     if(start===32)ids.splice(ids.indexOf(41),0,...platforms);
-    if(start===45){ids.splice(ids.indexOf(53),0,125);ids.push(126);}
+    if(start===45){
+      group.open=true;
+      ids.splice(ids.indexOf(53),0,125);ids.push(126);}
     if(start===89)ids.push(119,120);
     for(const k of ids){
       if(!row.legacy&&[38,39,40,41,42,81,82,83].includes(k))continue;
@@ -101,6 +107,9 @@ function editor(parent,row){
       const input=add(wrap,k===88||k===89?'textarea':'input');
       controls[k]=input;
       if(check){
+        wrap.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;margin:0;min-height:40px';
+        wrap.prepend(input);
+        input.style.cssText='width:21px;height:21px;margin:0;flex:none;cursor:pointer;accent-color:#08796b';
         input.type='checkbox';input.checked=row.fields[k]===true;
         input.onchange=()=>{
           if(input.checked)for(const j of choices.find(a=>a.includes(k))||[])if(j!==k)controls[j].checked=false;
@@ -198,7 +207,7 @@ export async function loadShared(client,role,ref=null){
       add(box,'p','Updated '+new Date(row.changed).toLocaleString()+' · '+[f[32],f[33],f[34],f[35],f[36]].filter(Boolean).join(', '));
       if(owner)add(box,'p','Review your email, phone, and notice address. Saving shares every filled field and additional clause with this applicant. Clear anything you want to keep private. The requested move-in date is provisional.');
       else if(f[88])add(box,'p',f[88],'rb-pre');
-      add(box,'p','You can edit the summary on page 1 of the downloaded PDF. Edits stay in your copy and do not change the lease terms or shared draft.');
+      if(owner)add(box,'p','Edit the fields here and choose Save and share revision to update the shared draft. Downloaded PDFs are editable local copies. Changes in a PDF reader stay in that file.');
       const get=owner?editor(box,row):()=>f;
       const actions=add(box,'div'),status=add(box,'p');
       status.setAttribute('role','status');
@@ -210,8 +219,8 @@ export async function loadShared(client,role,ref=null){
           finally{b.disabled=false;}
         };
       }
-       button(owner?'Download preview PDF':'Download lease PDF',async fields=>{
-        const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision,row.legacy);
+       button(owner?'Download editable draft PDF':'Download lease PDF',async fields=>{
+        const blob=await makeLease(fields,owner?'LANDLORD PREVIEW':'REV '+row.revision,row.legacy,owner);
         if(!root.contains(frame))return;
         const link=document.createElement('a');
         link.href=URL.createObjectURL(blob);link.download='RentBoss1-draft-'+row.revision+'.pdf';

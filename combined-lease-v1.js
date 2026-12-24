@@ -174,7 +174,7 @@ export function complete(f,originalSummary=false) {
 }
 
 // Draw on a fresh copy. Oversize values get a numbered continuation instead of clipping.
-async function render(packet,body,final) {
+async function render(packet,body,final,landlordPreview=false) {
   const {fields={},legacy=false}=packet||{};
   const {PDFDocument,StandardFonts,rgb}=await load();
   let pdf;
@@ -186,6 +186,10 @@ async function render(packet,body,final) {
   pdf=await PDFDocument.load(bytes);
   }else pdf=await PDFDocument.create();
   const font=await pdf.embedFont(StandardFonts.Helvetica);
+  if(packet && landlordPreview && !final){
+    const {landlordDraft}=await import('./editable-lease.js');
+    return landlordDraft(pdf,font,complete(fields,packet.depositSummary!==true),'NY REV '+packet.revision,body);
+  }
   if(packet){
   pdf.getForm().flatten({updateFieldAppearances:false});
   // pdf-lib leaves radio widget references after flattening this form-only page.
@@ -306,6 +310,7 @@ async function fingerprint(bytes){
 }
 function unpack(fields){
   const result={...fields};
+  if(typeof result[45]==='string' && result[45].startsWith('date:'))result[17]=result[45].slice(5);
   const match=/^(fixed|open)[|](121|122|123|124)$/.exec(result[40]);
   if(match){
     result[40]=match[1]==='fixed';
@@ -346,7 +351,7 @@ function download(blob,name,target=null,auto=true,canAct=()=>true){
   if(auto)a.click();
   if(!target){a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 }
-export async function buildLeasePDF(row,text){
+export async function buildLeasePDF(row,text,landlordPreview=false){
   const final=row.status==='completed';
   if(final){
     if(![row.landlord_signature,row.landlord_signed_at,row.tenant_signature,row.tenant_signed_at].every(v=>String(v||'').trim()))throw Error('Missing signature or signing date.');
@@ -358,10 +363,12 @@ export async function buildLeasePDF(row,text){
       'Tenant signature: '+row.tenant_signature+' · '+row.tenant_signed_at].join('\n');
   }
   const {packet,body}=parse(text,row.application_id);
-  return render(packet,body,final);
+  const editable=landlordPreview && row.status==='draft' &&
+    !row.tenant_signature && !row.tenant_signed_at && !row.landlord_signature && !row.landlord_signed_at;
+  return render(packet,body,final,editable);
 }
-export async function exportLease(row,text,target=null,auto=true,canAct=()=>true){
-  const blob=await buildLeasePDF(row,text);
+export async function exportLease(row,text,target=null,auto=true,canAct=()=>true,landlordPreview=false){
+  const blob=await buildLeasePDF(row,text,landlordPreview);
   if(!canAct()||(target&&!target.isConnected))return;
   download(blob,(row.status==='completed'?'signed-':'review-')+row.id,target,auto,canAct);
 }
@@ -416,7 +423,7 @@ export async function attach(client,app,ref,editor){
   if(!response.ok)throw Error('Template unavailable.');
   const packet={app,fields,legacy,depositSummary:true,revision:row.revision,template:await fingerprint(await response.arrayBuffer())};
   const content=before.split('\n').filter(l=>!l.startsWith(marker)).join('\n').trimEnd()+'\n\n'+marker+JSON.stringify(packet);
-  const blob=await render(packet,parse(content,app).body,false);
+  const blob=await render(packet,parse(content,app).body,false,true);
   if(before!==editor.value||document.getElementById('leaseApplication').value!==app)throw Error('Selection changed. Retry.');
   if(!confirm('Include NY revision '+row.revision+' for '+fields[18]+' at '+fields[32]+'? Review the combined download before signing. Leave the final PDF data line intact.'))return;
   editor.value=content;

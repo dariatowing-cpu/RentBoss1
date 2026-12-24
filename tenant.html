@@ -804,7 +804,7 @@ try {
     if (historyAllowed && e.detail === 'screening') void openScreening(client);
     else closeScreening?.();
   });
-const refreshShared=()=>import('./shared-leases.js?v=deposit3').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=()=>import('./shared-leases.js?v=editable1').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
