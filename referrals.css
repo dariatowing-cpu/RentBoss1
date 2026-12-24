@@ -8,3 +8,13 @@
 .invite-list time{font-variant-numeric:tabular-nums;color:#526578}
 #invitePage input,#inviteTenant input{width:100%;min-width:0;box-sizing:border-box;background:#f1f8f6;color:#103b40;border:1px solid #95bcb7;padding:12px;border-radius:8px;font-size:16px}
 @media(max-width:520px){.invite-actions>*{flex:1 1 40%}.invite-actions button{flex-basis:100%}}
+
+.rb-reward-total{display:block;color:#075d55;background:#e5f6ef;border:1px solid #a8d9c5;padding:16px;border-radius:12px;font:700 22px/1.3 system-ui}
+.rb-ref-table{overflow:auto;border-radius:10px;border:1px solid #d4e2e0;max-width:100%}
+.rb-ref-table table{width:100%;border-collapse:collapse;margin:0;min-width:590px}
+.rb-ref-table th,.rb-ref-table td{display:table-cell;text-align:left;padding:12px;border:0;border-bottom:1px solid #d4e2e0;color:#172b40;background:white;vertical-align:middle}
+.rb-ref-table th{background:#103b40;color:white;font-weight:700}
+.rb-ref-table tr{display:table-row}
+.rb-ref-table thead{display:table-header-group}
+.rb-ref-table td:last-child{font-weight:700;font-variant-numeric:tabular-nums}
+.rb-ref-table td::before{display:none}

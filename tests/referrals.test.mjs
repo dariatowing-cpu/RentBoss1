@@ -38,10 +38,11 @@ test('only personal links are shared and names are private by default',async()=>
  const links=shareLinks(url);
  assert.equal(links.length,6);
  for(const [,link] of links)assert.ok(decodeURIComponent(link).includes(url));
- const data={code:token,signups:[{name:null,date:'2026-12-24'},{name:'Sam',date:'2026-12-24'}]};
+ const data={code:token,due_cents:1000,signups:[{role:'tenant',status:'Approved tenant',due_cents:0,name:null,date:'2026-12-24'},{role:'landlord',due_cents:1000,name:'Sam',date:'2026-12-24'}]};
  await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});
  assert.ok(JSON.stringify(root).includes('Private member'));
  assert.ok(JSON.stringify(root).includes('Sam'));
+ for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333'])assert.ok(JSON.stringify(root).includes(v),v);
  let resolve;
  const loading=loadPanel(root,{rpc:()=>new Promise(r=>resolve=r)});
  clearPanel(root);resolve({data});await loading;

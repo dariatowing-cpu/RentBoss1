@@ -1,5 +1,5 @@
 import {db} from './config.js';
-const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may receive a $10 referral reward.';
+const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I earn $10 once a landlord I refer becomes a paid RentBoss1 member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 export function shareLinks(url){
  const link=encodeURIComponent(url),message=encodeURIComponent(linkText+' '+url);
@@ -12,6 +12,7 @@ export function shareLinks(url){
   ['X','https://twitter.com/intent/tweet?text='+message]
  ];
 }
+const dollars=cents=>Number.isSafeInteger(cents)?'$'+(cents/100).toFixed(2):'—';
 const pending=new WeakMap();
 export function clearPanel(root){
  pending.delete(root);root.replaceChildren();
@@ -27,6 +28,7 @@ export async function loadPanel(root,client){
   if(error||!/^[a-f0-9]{32}$/.test(data?.code)||!Array.isArray(data.signups))throw Error();
   const url='https://rentboss1.com/?invite='+data.code;
   const field=node('input');field.type='text';field.readOnly=true;field.value=url;field.setAttribute('aria-label','Your personal referral link');
+  const ownerHint=node('p','Your link ends in '+data.code.slice(-4)+'. Check these four characters before sharing. Only signups through your link count here.');
   const actions=node('div');actions.className='invite-actions';
   function button(title,fn){const b=node('button',title);b.type='button';b.onclick=()=>{if(current())return fn();};actions.append(b);}
   if(navigator.share)button('Share with contacts or apps',async()=>{
@@ -43,15 +45,24 @@ export async function loadPanel(root,client){
    actions.append(a);
   }
   const count=node('h3','Confirmed signups ('+data.signups.length+')');
-  const list=node('ul');list.className='invite-list';
+  const balance=node('strong','Total due to you: '+dollars(data.due_cents));
+  balance.className='rb-reward-total';
+  const wrap=node('div');wrap.className='rb-ref-table';wrap.tabIndex=0;
+  const table=node('table');table.setAttribute('aria-label','Your referrals');
+  const header=node('tr'),head=node('thead'),body=node('tbody');
+  for(const title of ['Member','Account','Signup date','Status','Due to you']){
+   const th=node('th',title);th.scope='col';header.append(th);
+  }
+  head.append(header);table.append(head,body);wrap.append(table);
   for(const item of data.signups){
-   const li=node('li'),date=node('time',item.date);date.dateTime=item.date;
-   li.append(node('strong',item.name||'Private member'),date);list.append(li);
+   const row=node('tr');
+   for(const value of [item.name||'Private member',item.role==='landlord'?'Landlord':item.role==='tenant'?'Tenant':'—',item.date,item.status||'Confirmed',dollars(item.due_cents)])row.append(node('td',value));
+   body.append(row);
   }
   status.textContent='';
-  root.replaceChildren(node('h3','Your personal referral link'),field,actions,status,
-   node('p','Mention that you may receive $10 when sharing. Reward eligibility and payment terms are pending. A signup does not confirm payment.'),
-   count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'No confirmed signups yet. New members appear here after confirming their email.'),list);
+  root.replaceChildren(node('h3','Your personal referral link'),field,ownerHint,actions,status,
+   node('p','Tenants and landlords can refer others. You earn $10 once per referred landlord after their first paid RentBoss1 membership is verified. Tenant registrations, account approvals and renewals earn $0.'),
+   balance,count,wrap,node('p',data.signups.length?'Names appear with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'));
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};root.append(refresh);
  }catch{
   if(!current())return;
