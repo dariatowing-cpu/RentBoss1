@@ -565,21 +565,27 @@ async function loadMessageHistory(client) {
     for (const row of rows) {
       const card = historyNode('details');
       card.className = 'rb-history-card';
-      const summary = historyNode('summary', historyProperty(row));
+      const summary = historyNode('summary', [historyProperty(row), historyDate(row.created_at)].filter(Boolean).join(' · '));
       const body = historyNode('div');
       card.append(summary, body);
       historyRoot.append(card);
       let state = 'new';
-      card.addEventListener('toggle', async () => {
+      card.addEventListener('toggle', loadThread);
+      async function loadThread() {
         if (!card.open || state !== 'new' || !current()) return;
         state = 'loading';
         body.textContent = 'Loading messages…';
         try {
-          const {data: thread, error: threadError} = await client.rpc('rb_inbox_api', {op:'thread', request_id:row.id});
+          let result = await client.rpc('rb_tenant_history_v1', {p_request_id:row.id});
+          if (!current()) return;
+          if (result.error?.code === 'PGRST202') {
+            result = await client.rpc('rb_inbox_api', {op:'thread', request_id:row.id});
+          }
+          const {data: thread, error: threadError} = result;
           if (!current()) return;
           if (threadError || !Array.isArray(thread?.messages)) throw new Error('Thread unavailable');
           body.replaceChildren();
-          if (!thread.messages.length) body.append(historyNode('p', 'No messages for this application yet.'));
+          if (!thread.messages.length) body.append(historyNode('p', 'No portal messages for this application yet. Guest inquiries and email replies are separate.'));
           for (const message of thread.messages) {
             const entry = historyNode('article');
             entry.className = 'rb-history-message';
@@ -593,10 +599,13 @@ async function loadMessageHistory(client) {
           state = 'ready';
         } catch {
           if (!current()) return;
-          body.textContent = 'Couldn’t load messages for this application. Close and reopen it to try again.';
+          const retry = historyNode('button', 'Retry');
+          retry.type = 'button';
+          retry.onclick = () => { if (current()) void loadThread(); };
+          body.replaceChildren(historyNode('p', 'Couldn’t load messages for this application.'), retry);
           state = 'new';
         }
-      });
+      }
     }
   } catch {
     if (current()) historyStatus.textContent = 'Couldn’t load message history. Tap Refresh history to try again.';
