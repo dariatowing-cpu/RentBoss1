@@ -94,6 +94,12 @@ footer {
     padding: 22px;
   }
 }
+
+#smsChoice {margin:16px 0;padding:16px;background:#eef8f6;border:1px solid #a1d4ca;border-radius:10px;line-height:1.5}
+#smsChoice label {display:flex;align-items:flex-start;gap:10px;margin:8px 0;font-weight:normal}
+#smsConsent {width:20px;height:20px;flex:none;margin:2px 0;accent-color:#08766e}
+#smsChoice p {margin:8px 0 0;font-size:15px}
+#smsChoice a {color:#075954;text-decoration:underline}
 </style>
 
 <script>
@@ -158,6 +164,17 @@ if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].inclu
   autocomplete="tel"
   required
 >
+
+<!-- Bump tenant-v1 in the signup handler and migration when consent wording changes. -->
+<section id="smsChoice" hidden aria-labelledby="smsTitle">
+  <strong id="smsTitle">Tenant text alerts (optional)</strong>
+  <label for="smsConsent">
+    <input id="smsConsent" type="checkbox" autocomplete="off" aria-describedby="smsDetails" disabled>
+    <span>I agree to receive recurring automated texts from RentBoss1 at the mobile number above about rent reminders, payment confirmations, maintenance, leases and account updates.</span>
+  </label>
+  <p id="smsDetails">Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional and is not required to register, rent or make a purchase.</p>
+  <p><a target="_blank" rel="noopener" href="privacy.html">Privacy Policy</a> · <a target="_blank" rel="noopener" href="terms.html">Terms &amp; Conditions</a></p>
+</section>
 
 <fieldset id="landlordFields" hidden disabled style="border:0;padding:0;margin:0;min-width:0">
 
@@ -256,6 +273,7 @@ Already registered?
 </div>
 
 <footer>
+  <p><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms &amp; Conditions</a></p>
   RentBoss1 &copy; 2026. All rights reserved.
 </footer>
 
@@ -321,6 +339,8 @@ function loginForRole(role){
 function updateRole() {
   const role = $('role').value;
   const hide = role !== 'landlord';
+  $('smsChoice').hidden = $('smsConsent').disabled = role !== 'tenant';
+  if (role !== 'tenant') $('smsConsent').checked = false;
   $('tenantFields').hidden = $('tenantFields').disabled = role !== 'tenant';
   $('fullName').required = role === 'landlord';
   document.querySelector('label[for=fullName]').textContent=role==='tenant'?'Full name (optional)':'Full name';
@@ -367,6 +387,13 @@ $('registerForm').addEventListener('submit', async event => {
   const email = $('email').value.trim();
   const phone = $('phone').value.trim();
 
+  const smsChoice = role === 'tenant' && $('smsConsent').checked;
+  if (smsChoice && (phone.length > 64 || !/^[+]?[0-9 ().-]+$/.test(phone)
+      || !/^1?[2-9][0-9]{2}[2-9][0-9]{6}$/.test(phone.replace(/[^0-9]/g,'')))) {
+    say('Enter a valid US mobile number for text alerts or uncheck the optional text box.', true);
+    $('phone').focus();
+    return;
+  }
   const password = $('password').value;
   const confirmation = $('confirmPassword').value;
 
@@ -411,6 +438,7 @@ $('registerForm').addEventListener('submit', async event => {
       full_name: fullName,
       phone: phone,
       requested_role: role,
+      ...(role === 'tenant' ? {sms_form:'tenant-v1', sms_opt_in:smsChoice} : {}),
       referral_source: referralSource
     };
 
