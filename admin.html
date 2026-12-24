@@ -118,7 +118,7 @@ dialog::backdrop {background:#103b4088}
 <h2>Landlord Subscriptions</h2>
 <div id="subscriptions"></div>
 <h3>Referral rewards</h3>
-<p>Verify the first paid RentBoss1 landlord membership in Stripe before crediting $10. Exclude rent, trials, renewals and test payments. Record a payout only after sending it separately.</p>
+<p>Tenant referrals earn $10 automatically when both parties sign their first qualifying lease. Verify the first paid RentBoss1 landlord membership in Stripe before crediting $10. Exclude rent, trials, renewals and test payments. Record a payout only after sending it separately.</p>
 <div id="referralReview" class="rb-ref-table" tabindex="0"></div>
 </section>
 </div>
@@ -610,7 +610,7 @@ async function loadReferralReview(){
   for(const entry of data){
    const tr=body.insertRow(),action=cell('—');
    tr.append(cell(entry.inviter),cell(entry.email||'Former member'),cell(entry.signup_role),cell(entry.signup_date),cell(entry.status),cell('$'+(entry.due_cents/100).toFixed(2)),action);
-   if(entry.signup_role!=='landlord'||entry.paid_at)continue;
+   if(entry.paid_at||(!entry.reward_id&&entry.signup_role!=='landlord'))continue;
    const settle=!!entry.reward_id;
    const button=document.createElement('button');button.type='button';
    button.textContent=settle?'Record $10 paid':'Verify paid membership';

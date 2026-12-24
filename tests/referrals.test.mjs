@@ -60,7 +60,9 @@ test('only personal links are shared and names are private by default',async()=>
 });
 test('signup rows distinguish tenant, pending, due and paid rewards',async()=>{
  const {rewardMessage}=await import('../referrals.js');
- assert.match(rewardMessage({role:'tenant'}),/\$0\.00/);
+ assert.match(rewardMessage({role:'tenant'}),/both sign a lease/);
+ assert.match(rewardMessage({role:'tenant',due_cents:1000}),/\$10\.00 due to you · Lease signed/);
+ assert.equal(rewardMessage({role:'tenant',status:'Reward paid'}),'$10.00 reward paid');
  const landlord={role:'landlord',due_cents:0};
  assert.match(rewardMessage(landlord),/\$10\.00 when/);
  assert.match(rewardMessage({...landlord,due_cents:1000}),/\$10\.00 due/);

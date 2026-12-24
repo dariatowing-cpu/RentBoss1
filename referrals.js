@@ -1,5 +1,5 @@
 import {db} from './config.js';
-const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I earn $10 once a landlord I refer becomes a paid RentBoss1 member.';
+const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may earn $10 if you and your landlord sign a lease on RentBoss1 or if you become a paid landlord member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const subject='Join me on RentBoss1';
 const invitation=url=>linkText+' '+url;
@@ -91,7 +91,11 @@ function sharePanel(url,current,actions){
 }
 const dollars=cents=>Number.isSafeInteger(cents)?'$'+(cents/100).toFixed(2):'—';
 export function rewardMessage(item){
- if(item.role==='tenant')return 'Tenant signup · $0.00 reward';
+ if(item.role==='tenant'){
+  if(item.status==='Reward paid')return '$10.00 reward paid';
+  if(item.due_cents===1000)return '$10.00 due to you · Lease signed';
+  return '$10.00 when the tenant and landlord both sign a lease';
+ }
  if(item.role!=='landlord')return item.status||'Signup confirmed';
  if(item.status==='Reward paid')return '$10.00 reward paid';
  if(item.due_cents===1000)return '$10.00 due to you · Paid membership verified';
@@ -140,7 +144,7 @@ export async function loadPanel(root,client){
    const entry=node('li'),date=node('time',item.date);
    date.dateTime=item.date;
    const reward=node('span',rewardMessage(item));
-   reward.className='invite-reward'+(item.role==='tenant'?' tenant-reward':'');
+   reward.className='invite-reward'+(item.role==='tenant'&&!item.due_cents&&item.status!=='Reward paid'?' tenant-reward':'');
    const mark=node('span');mark.className='invite-mark';mark.setAttribute('aria-hidden','true');
    entry.append(node('strong',item.name||'Private member'),mark,reward,date);
    results.append(entry);
@@ -154,7 +158,7 @@ export async function loadPanel(root,client){
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};
   footer.append(refresh,details);
   root.replaceChildren(node('h3','Your personal referral link'),field,panel,status,
-   node('p','When sharing, mention that you may earn $10 for each landlord who becomes a verified paid member. A signup alone does not qualify.'),
+   node('p','Tenants and landlords can refer others. Earn $10 when a referred tenant and their landlord both sign a lease on RentBoss1. Earn $10 when a referred landlord’s first paid RentBoss1 membership is verified. Each referral earns one reward. Signups, approvals and renewals alone earn $0. When sharing your link, mention that you may earn a reward.'),
    count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'),results,footer);
  }catch{
   if(!current())return;

@@ -811,7 +811,7 @@ try {
   document.addEventListener('rb-section', e => {
     clearInvites();
     if(historyAllowed && e.detail==='referrals'){
-      import('./referrals.js?v=4').then(view=>{
+      import('./referrals.js?v=5').then(view=>{
         inviteView=view;
         if(historyAllowed&&!document.getElementById('referrals').classList.contains('hidden'))void view.loadPanel(inviteTenant,client);
       }).catch(()=>{inviteTenant.textContent='Unable to load referrals. Please refresh.';});
