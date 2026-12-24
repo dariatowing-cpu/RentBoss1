@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RentBoss1 | Administrator</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="portal-nav.css?v=2">
+<link rel="stylesheet" href="portal-nav.css?v=3">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, sans-serif; background: #f5f8fc; color: #172b40; }
@@ -135,7 +135,7 @@ dialog::backdrop {background:#103b4088}
 
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
-import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=invite1';
+import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=aligned1';
 const el = id => document.getElementById(id);
 const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  fallbackHeader:el('rbFallbackHeader'),refreshButton:el('refresh'),

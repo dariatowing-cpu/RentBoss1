@@ -47,6 +47,7 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  const actions=node('div',undefined,'rb-portal-actions'),roleSelect=node('select');
  roleSelect.setAttribute('aria-label','Active portal role');roleSelect.hidden=true;
  const home=link('Home','index.html','rb-portal-home'),signout=node('button','Sign out','rb-portal-signout');signout.type='button';
+ if(/\/(index\.html)?$/.test(location.pathname))home.setAttribute('aria-current','page');
  signout.onclick=()=>onSignOut?.();
  actions.append(roleSelect,home);
  if(refreshButton){
@@ -57,13 +58,16 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  }
  actions.append(signout);top.append(account,actions);
  const nav=node('nav',undefined,'rb-portal-tabs');inner.append(top,nav);root.replaceChildren(inner);
- if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>setHeight(root)).observe(root);
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{setHeight(root);revealActive();}).observe(root);
  let links=new Map(),topLinks=[];
  function setActive(id){
   active=id;
   for(const [key,a] of links){a.classList.toggle('active-tab',key===id);if(key===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+  revealActive();
+ }
+ function revealActive(){
   // Keep the selected item in sight on narrow, horizontally scrolling menus.
-  const a=links.get(id);
+  const a=links.get(active);
   if(a&&nav.contains(a)&&!root.hidden&&nav.scrollWidth>nav.clientWidth){
    const rect=a.getBoundingClientRect(),container=nav.getBoundingClientRect();
    if(rect.left<container.left)nav.scrollLeft+=rect.left-container.left;

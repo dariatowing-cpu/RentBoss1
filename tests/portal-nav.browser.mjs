@@ -110,6 +110,27 @@ try {
   await verify(p,role,role==='landlord'?'Fictional Owner':'Fictional Tester');
   assert.equal(await bar.locator('[aria-current=page]').getAttribute('data-portal-section'),target);
   assert.equal(await bar.evaluate(e=>getComputedStyle(e).position),'sticky');
+  for(const width of [1600,1551,1391,1280,1111,1035,768,701,390,320]){
+   await p.setViewportSize({width,height:860});
+   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   const layout=await bar.evaluate(root=>{
+    const rows={},nav=root.querySelector('nav');
+    for(const tab of nav.children){
+     const y=tab.offsetTop;
+     rows[y]=(rows[y]||0)+1;
+    }
+    const current=nav.querySelector('[aria-current]')?.getBoundingClientRect();
+    const bounds=nav.getBoundingClientRect();
+    const actions=root.querySelector('.rb-portal-actions');
+    return {counts:Object.values(rows),overflow:root.scrollWidth-root.clientWidth,
+     visible:!current||(current.left>=bounds.left-1&&current.right<=bounds.right+1),
+     aligned:actions.querySelector('.rb-portal-home').offsetTop===actions.querySelector('.rb-portal-signout').offsetTop};
+   });
+   assert.ok(layout.overflow<=1&&layout.visible,JSON.stringify({role,width,layout}));
+   if(width>700)assert.ok(Math.min(...layout.counts)>1,JSON.stringify({role,width,layout}));
+   if(role==='tenant')assert.ok(layout.aligned,'Home and Sign out at '+width);
+  }
+  await p.setViewportSize({width:role==='tenant'?390:1540,height:860});
   if(role==='landlord')await p.screenshot({path:'/tmp/rb-nav-desktop.png'}).catch(()=>{});
   if(role==='tenant'){
    const overflow=await bar.locator('nav').evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,wrap:getComputedStyle(e).flexWrap,scrollLeft:e.scrollLeft}));
