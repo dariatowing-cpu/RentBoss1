@@ -1,4 +1,4 @@
-// Actual local HTML modules with a synthetic, read-only Supabase-compatible
+// Actual local HTML modules with a synthetic, in-memory Supabase-compatible
 // interface. No production account, remote data, payment or screening request.
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
@@ -20,11 +20,16 @@ const auth={
  onAuthStateChange(fn){callbacks.push(fn);queueMicrotask(()=>fn('INITIAL_SESSION',session()));return {data:{subscription:{unsubscribe(){}}}};},
  async signOut(){role='guest';sessionStorage.setItem('fixture-role',role);for(const cb of callbacks)cb('SIGNED_OUT',null);return {error:null};}
 };
+const properties=[];
 function from(table){
  let single=false;
- const q={select(){return q},eq(){return q},neq(){return q},not(){return q},is(){return q},in(){return q},or(){return q},match(){return q},order(){return q},limit(){return q},range(){return q},
+ const q={
+ insert(record){if(table!=='properties')throw Error(table);properties.push({...record,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'});return q},
+ update(record){if(table!=='properties')throw Error(table);Object.assign(properties[0],record);return q},
+ select(){return q},eq(){return q},neq(){return q},not(){return q},is(){return q},in(){return q},or(){return q},match(){return q},order(){return q},limit(){return q},range(){return q},
  maybeSingle(){single=true;return q},single(){single=true;return q},
  then(resolve,reject){let data=[];
+  if(table==='properties')data=structuredClone(properties);
   if(table==='admin_users')data=['admin','multi'].includes(role)?[{user_id:user.id}]:[];
   if(table==='landlords')data=['landlord','multi','pending'].includes(role)?[{id:user.id,status:role==='pending'?'pending':'approved',full_name:'Fictional Owner'}]:[];
   if(table==='rentboss_public_listings')data=[{id:'22222222-2222-4222-8222-222222222222',address:'22 Example Road',city:'Sample City',state:'NY',rent:1000,price:1000,is_available:true,description:'Test listing'}];
@@ -35,7 +40,7 @@ const client={auth,from,rpc:async(name,args)=>{
  if(name==='rb_tenant_status')return {data:['tenant','multi'].includes(role)?'approved':'pending'};
  if(name==='rb_requests_api'&&args?.op==='counts')return {data:{sent:0,invited:0}};
  return {data:[]};
-},storage:{from(){return {list:async()=>({data:[]}),createSignedUrl:async()=>({data:null})}}},functions:{invoke:async()=>({error:{message:'Disabled test sandbox'}})}};
+},storage:{from(){return {upload:async(path,blob)=>{if(blob.type!=='image/jpeg'||!blob.size)throw Error('Expected JPEG');window.testUpload=path;return {error:null}},list:async()=>({data:[]}),createSignedUrl:async()=>({data:null})}}},functions:{invoke:async()=>({error:{message:'Disabled test sandbox'}})}};
 export async function db(){return client;}
 export const $=id=>document.getElementById(id);
 export const say=message=>{const e=$('notice');if(e)e.textContent=message;};
@@ -145,6 +150,42 @@ try {
   }
   console.log('PASS: '+role+' '+data.tabs.length+' buttons, correct active section, role/name, deep links, sticky header');
  }
+ step='register and edit a property';
+ const owner=await pageFor('landlord',1262);
+ await owner.goto(origin+'/landlord.html#propertySection');
+ await verify(owner,'landlord','Fictional Owner');
+ assert.ok(await owner.locator('#propertyForm').isHidden());
+ await owner.getByRole('button',{name:'Register New Property'}).click();
+ await owner.waitForURL('**/landlord.html#registerProperty');
+ await owner.locator('#propertyForm').waitFor();
+ assert.ok(await owner.locator('#propertySection').isHidden());
+ await owner.reload();
+ await owner.locator('#propertyForm').waitFor();
+ await owner.locator('#propertyName').fill('Test house');
+ await owner.locator('#propertyAddress').fill('1 Sample Lane');
+ await owner.locator('#propertyCity').fill('Miami');
+ await owner.locator('#propertyState').selectOption('FL');
+ await owner.locator('#propertyRent').fill('1800');
+ const photo=await owner.locator('#propertyFormHeading').screenshot();
+ await owner.locator('#propertyPhotos').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:photo});
+ await owner.locator('#propertySave').click();
+ await owner.locator('#properties h3').waitFor();
+ assert.ok(await owner.evaluate(()=>window.testUpload));
+ assert.ok(await owner.locator('#propertyForm').isHidden());
+ await owner.locator('#properties').getByRole('button',{name:'Edit',exact:true}).click();
+ await owner.locator('#propertyForm').waitFor();
+ assert.equal(await owner.locator('#propertyName').inputValue(),'Test house');
+ await owner.locator('#propertyName').fill('Updated house');
+ await owner.locator('#propertySave').click();
+ await owner.locator('#properties h3').filter({hasText:'Updated house'}).waitFor();
+ assert.equal(await owner.locator('#properties h3').count(),1);
+ await owner.setViewportSize({width:390,height:800});
+ await owner.locator('#registerPropertyButton').click();
+ await owner.locator('#propertyForm').waitFor();
+ assert.equal(await owner.locator('#propertyName').inputValue(),'');
+ await owner.locator('#propertyEditor a[href="#propertySection"]').click();
+ await owner.locator('#propertySection').waitFor();
+ console.log('PASS: separate property page, photo upload, save, edit and mobile return');
  step='mobile landlord header';
  const compact=await pageFor('landlord',390);
  await compact.goto(origin+'/landlord.html#toolsSection');

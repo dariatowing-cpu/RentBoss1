@@ -24,6 +24,8 @@ button{background:#08796b;color:white;border:0;border-radius:8px;padding:11px 16
 button:disabled{opacity:.5;cursor:not-allowed}
 .danger{background:#b32635}
 .secondary{background:#526578}
+.property-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;justify-content:space-between}
+#registerPropertyButton{font-weight:700;min-height:44px;margin:0}
 .item{border:1px solid #dce5eb;padding:15px;border-radius:9px;margin:10px 0;overflow-wrap:anywhere}
 small,.muted{color:#526578}
 .notice{padding:12px;background:#eaf5f3;border-radius:8px;margin:12px 0;overflow-wrap:anywhere}
@@ -89,8 +91,25 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
 
 <section class="card" id="propertySection">
-<h2>My Properties</h2><a href="#cleanupSection">Check All / Delete Selected records</a>
-<h3 id="propertyFormHeading">Add Property</h3>
+<h2>My Properties</h2>
+<div class="property-actions"><a href="#cleanupSection">Check All / Delete Selected records</a>
+<button id="registerPropertyButton" type="button">Register New Property</button>
+</div>
+<h3>Saved Properties</h3>
+<div class="property-selection-bar" aria-label="Property deletion controls">
+  <label><input id="checkAllProperties" type="checkbox" disabled> Check All Properties</label>
+  <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected Forever</button>
+  <button type="button" class="secondary" id="archiveSelectedProperties" disabled>Archive Selected</button>
+  <label><input id="showArchivedProperties" type="checkbox"> Show archived properties</label>
+  <span id="propertySelectionCount" aria-live="polite">0 selected</span>
+  <p id="propertyDeleteStatus" class="muted" role="status" aria-live="polite">Loading properties…</p>
+</div>
+<div id="properties"></div>
+</section>
+
+<section class="card" id="propertyEditor" aria-labelledby="propertyFormHeading" hidden>
+<a href="#propertySection">← Back to My Properties</a>
+<h2 id="propertyFormHeading" tabindex="-1">Register New Property</h2>
 <form id="propertyForm">
 <input type="hidden" id="propertyId">
 <label>Property Name<input id="propertyName" required maxlength="120"></label>
@@ -147,16 +166,6 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </div>
 <button type="submit" id="propertySave">Save Property &amp; Upload Photos</button><button type="button" class="secondary" id="clearProperty">Clear</button>
 </form>
-<h3>Saved Properties</h3>
-<div class="property-selection-bar" aria-label="Property deletion controls">
-  <label><input id="checkAllProperties" type="checkbox" disabled> Check All Properties</label>
-  <button type="button" class="danger" id="deleteSelectedProperties" disabled>Delete Selected Forever</button>
-  <button type="button" class="secondary" id="archiveSelectedProperties" disabled>Archive Selected</button>
-  <label><input id="showArchivedProperties" type="checkbox"> Show archived properties</label>
-  <span id="propertySelectionCount" aria-live="polite">0 selected</span>
-  <p id="propertyDeleteStatus" class="muted" role="status" aria-live="polite">Loading properties…</p>
-</div>
-<div id="properties"></div>
 </section>
 
 <section class="card" id="applicationSection">
@@ -920,7 +929,7 @@ $('propertyPhotos').onchange=()=>{
 };
 function clearProperty(){
   discardPendingPhotos();$('propertyForm').reset();propertyAccessibility.clear();$('propertyId').value='';
-  $('propertyFormHeading').textContent='Add Property';
+  $('propertyFormHeading').textContent='Register New Property';
   $('propertyPhotoProgress').textContent='';updatePhotoQueue();
 }
 function editPropertyForm(p){
@@ -940,12 +949,21 @@ function editPropertyForm(p){
   populateAmenities(p);
   $('propertyFormHeading').textContent='Edit Property';
   $('propertyPhotoProgress').textContent='';updatePhotoQueue();
-  $('propertyForm').scrollIntoView({behavior:'smooth'});
+  location.hash='editProperty';
 }
+$('registerPropertyButton').onclick=()=>{
+  if(propertySaving||propertyDeleting)return;
+  if(value('propertyId')){
+    if(!confirm('Leave the current edit and start a new property? Unsaved changes and selected pictures will be discarded.'))return;
+    clearProperty();
+  }
+  location.hash='registerProperty';
+};
 $('clearProperty').onclick=()=>{
   if(propertySaving)return;
   if(pendingPropertyPhotos.length&&!confirm('Discard the selected pictures?'))return;
   clearProperty();
+  history.replaceState(null,'','#registerProperty');
 };
 bindForm('propertyForm',async()=>{
   if(propertySaving||propertyDeleting)return;
@@ -967,6 +985,7 @@ bindForm('propertyForm',async()=>{
     savedId=await save('properties',record,id);
     // Preserve the new ID immediately: retrying a failed upload edits the same property.
     $('propertyId').value=savedId;$('propertyFormHeading').textContent='Edit Property';
+    if(!$('propertyEditor').hidden)history.replaceState(null,'','#editProperty');
     const p=loaded||{id:savedId,...record};
     Object.assign(p,record);
     const total=pendingPropertyPhotos.length;
@@ -981,6 +1000,10 @@ bindForm('propertyForm',async()=>{
       uploaded++;
     }
     clearProperty();
+    if(!$('propertyEditor').hidden){
+      history.replaceState(null,'','#propertySection');
+      showDashboardTab('propertySection');
+    }
     try{await loadProperties();}
     catch(e){notify('Property saved, but the list could not refresh. '+e.message,true);return;}
     notify('Property saved'+(uploaded?' with '+uploaded+' new picture'+(uploaded===1?'':'s'):'')+'.');
@@ -2319,13 +2342,22 @@ function showDashboardTab(id,scroll=true,ref){
   if(id==='messagesSection')id='messageSection';
   if (authorized && id === 'screeningSection') void openScreening(supabase,ref);
   else closeScreening?.();
+  // The editor has its own dashboard URL and shares the My Properties tab.
+  const editing=id==='editProperty'&&!!value('propertyId');
+  const registering=id==='registerProperty'&&!value('propertyId');
+  const editor=editing||registering;
+  if(!editor&&['editProperty','registerProperty'].includes(id)){
+    history.replaceState(null,'','#propertySection');
+  }
+  $('propertyEditor').hidden=!editor;
   if(!dashboardTabs.includes(id))id='propertySection';
   for(const tab of dashboardTabs){
-    const section=$(tab);if(section)section.hidden=tab!==id;
+    const section=$(tab);if(section)section.hidden=editor||tab!==id;
     const link=$('tab-'+tab);
     if(link){link.classList.toggle('active-tab',tab===id);if(tab===id)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
   }
   portalNav.setActive(id);
+  if(editor&&scroll)$('propertyFormHeading').focus({preventScroll:true});
   if(id==='unpaidRentSection'&&authorized)void refreshUnpaidRent();
   if(id==='marketingSection'&&authorized)refreshMarketing();
   if(id==='cleanupSection'&&authorized)void openCleanup?.();
