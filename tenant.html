@@ -491,7 +491,7 @@ async function openScreening(client) {
     marker.textContent = 'Red Trends screening is temporarily unavailable.';
   }
 }
-import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
+import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
 import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=1';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
@@ -697,7 +697,7 @@ async function loadLinkedActions(client){
               b.onclick=async()=>{
                 if(!current())return;
                 b.disabled=true;
-                try{await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(lease,text,target,true,current);}
+                try{await (await import('./combined-lease-v1.js?v=deposit3')).exportLease(lease,text,target,true,current);}
                 catch(e){alert(e.message||'Unable to generate the lease PDF.');}
                 finally{b.disabled=false;}
               };
@@ -746,7 +746,7 @@ function completedLeaseText(lease){
               if(!confirm(lease.landlord_signed_at?'Apply your electronic signature to complete this agreement?':'Apply your electronic signature and send this agreement back to the landlord?'))return;
               sign.disabled=true;
               try{
-                if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
+                if(lease.lease_content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(lease.lease_content,lease.application_id);
                 const {error}=await client.rpc('sign_rental_lease',{p_lease_id:lease.id,p_signature:signature,p_consent:true});
                 if(error)throw error;
                 if(current())await loadLinkedActions(client);
@@ -802,7 +802,7 @@ try {
     if (historyAllowed && e.detail === 'screening') void openScreening(client);
     else closeScreening?.();
   });
-const refreshShared=()=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=()=>import('./shared-leases.js?v=deposit3').then(m=>m.loadShared(client,'tenant')).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));

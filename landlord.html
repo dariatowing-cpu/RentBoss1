@@ -97,6 +97,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>City<input id="propertyCity" required maxlength="120"></label>
 <label>State<select id="propertyState" required></select></label>
 <label>Monthly Rent ($)<input id="propertyRent" type="number" min="0" step=".01" required></label>
+<label>Security deposit ($) for new lease drafts<input id="propertyDeposit" type="number" min="0" step=".01" placeholder="Enter 0 for no deposit"></label>
 <label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
 </div>
 <label>Property Description<textarea id="propertyDescription" rows="5" maxlength="10000" placeholder="Describe the apartment, amenities, and available features."></textarea></label>
@@ -313,7 +314,7 @@ import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
 import { db } from './config.js';
-import { mountLeaseSelection } from './combined-lease-v1.js?v=lease-export2';
+import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
 import {mountLeaseManagement,groupArchivedLeases,unsigned as isUnsignedManagementDraft} from './lease-management-tabs.js?v=1';
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
@@ -918,6 +919,7 @@ function editPropertyForm(p){
   $('propertyCity').value=p.city||'';
   setExisting('propertyState',p.state);
   $('propertyRent').value=p.monthly_rent??'';
+  $('propertyDeposit').value=p.security_deposit??'';
   setExisting('propertyType',p.property_type);
   $('propertyYoutube').value=p.youtube_url||'';
   populateAmenities(p);
@@ -938,7 +940,7 @@ bindForm('propertyForm',async()=>{
   let savedId=null,loaded=null,uploaded=0;
   try{
     const id=value('propertyId')||null;
-    const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),property_type:value('propertyType'),description:value('propertyDescription')||null,youtube_url:youtubeURL(value('propertyYoutube'))};
+    const record={property_name:value('propertyName'),address:value('propertyAddress'),unit_number:value('propertyUnit')||null,city:value('propertyCity'),state:value('propertyState'),monthly_rent:Number(value('propertyRent')),security_deposit:value('propertyDeposit')===''?null:Number(value('propertyDeposit')),property_type:value('propertyType'),description:value('propertyDescription')||null,youtube_url:youtubeURL(value('propertyYoutube'))};
     if(!id)record.status='available';
     // Recheck the most recent saved slots before beginning an upload.
     if(id){
@@ -1700,7 +1702,7 @@ function validateLandlordSignature(name,consent,content,terms){
 }
 async function signVerifiedLinkedDraft(id,a,content,terms,name,consent){
   const signature=validateLandlordSignature(name,consent,content,terms);
-  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,a.id);
+  if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(content,a.id);
   const owner=userId;
   await verifyLinkedApplication(a.id,a.property_id,a.tenant_id);
   const row=await result(supabase.from('lease_drafts').select('*').eq('id',id).eq('landlord_id',owner).single());
@@ -1740,7 +1742,7 @@ $('leaseForm').onsubmit=async e=>{
       validateLandlordSignature(reviewedName,reviewedConsent,content,terms);
       if(!confirm('Save and electronically sign this exact agreement? Signing locks it. It will be sent to the tenant account.'))return;
     }
-    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(content,appId);
+    if(content.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(content,appId);
     const record={property_id:propId,application_id:appId,tenant_name:value('leaseTenant'),state:value('leaseState'),lease_content:content,custom_terms:terms,status:'draft',lease_start:start||null,monthly_rent:rent?Number(rent):null};
     if(a){record.tenant_name=a.applicant_name||record.tenant_name;record.tenant_email=a.applicant_email||null;record.tenant_id=a.tenant_id;
       const existing=await findLinkedDraft(a.id);
@@ -1812,7 +1814,7 @@ function signatureForm(box,lease,ny,onSigned=null){
     e.preventDefault();if(!authorized)return;submit.disabled=true;
     try{
       if(!consent.checked)throw new Error('Electronic signature consent is required.');
-      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=lease-export2')).validatePDF(lease.lease_content,lease.application_id);
+      if(!ny&&lease.lease_content?.includes('[RentBoss1 NY PDF v1]'))await (await import('./combined-lease-v1.js?v=deposit3')).validatePDF(lease.lease_content,lease.application_id);
       const name=input.value.trim(),expected=String(ny?lease.landlord_name:landlordName).trim();
       if((!ny&&expected==='Landlord')||!matchesSigningName(name,expected,ny?2:3))throw new Error(signatureNameHint(expected,ny));
       if(!confirm('Apply your electronic signature to this agreement?'))return;
@@ -1894,7 +1896,7 @@ function renderLease(root,l,ny,selection=null){
     const pdfTarget=node('div');pdfTarget.setAttribute('role','status');
     const owner=userId;
     box.append(paper,action(l.status==='completed'?'Download signed PDF':'Review combined PDF',async()=>{
-      await (await import('./combined-lease-v1.js?v=lease-export2')).exportLease(l,documentText(l,false),pdfTarget,true,()=>authorized&&userId===owner);
+      await (await import('./combined-lease-v1.js?v=deposit3')).exportLease(l,documentText(l,false),pdfTarget,true,()=>authorized&&userId===owner);
     }),pdfTarget);
     selection?.attach(box,l,pdfTarget);
   }else box.append(paper,action('Print / Save PDF',()=>printLease(l,ny)),action('Download text',()=>downloadLease(l,ny)));
@@ -2196,7 +2198,7 @@ $('attachNY').onclick=async function(){
   this.disabled=true;
   try{
     const id=value('leaseApplication');
-    await (await import('./combined-lease-v1.js?v=lease-export2')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
+    await (await import('./combined-lease-v1.js?v=deposit3')).attach(supabase,id,pdfRefs.get(id)||'applications:'+id,$('leaseContent'));
   }catch(e){notify(e.message||'Unable to attach PDF.');}finally{this.disabled=false;}
 };
 async function openPortalApplicationLease(requestId){
@@ -2250,7 +2252,7 @@ async function runSection(id,work){
     return false;
   }
 }
-const refreshShared=(ref=null)=>import('./shared-leases.js?v=delete-all2').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
+const refreshShared=(ref=null)=>import('./shared-leases.js?v=deposit3').then(m=>m.loadShared(supabase,'landlord',ref)).catch(()=>document.getElementById('sharedLeases').textContent='Could not load shared leases.');
 document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;

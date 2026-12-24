@@ -1,6 +1,6 @@
 import { inlineDeletion } from './record-cleanup.js?v=delete-all2';
 import {layout,responsibility,utilityChoice} from './lease-fields.js?v=month10';
-import {complete,makeLease} from './lease-pdf.js?v=month10';
+import {complete,makeLease} from './lease-pdf.js?v=deposit3';
 function add(parent,tag,text,cls){
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -73,6 +73,11 @@ function utilities(grid,fields,controls){
     if(previous)previous.style.gridColumn='1/-1';
   }
 }
+export function suggestDeposit(row){
+  const f=row.fields;
+  return row.revision===1 && !row.legacy && [56,57,58].every(k=>f[k]==null||f[k]==='') &&
+    Number(f[46])>0 && /^\d+(\.\d{1,2})?$/.test(f[46]) ? String(f[46]) : '';
+}
 function editor(parent,row){
   if(!row.legacy)add(parent,'p','Month-to-month • No smoking or vaping. See Sections 1.5 and 1.14 for conduct and termination rules.');
   else add(parent,'p','Earlier lease template. This draft retains its original term options.');
@@ -108,6 +113,22 @@ function editor(parent,row){
         if(k===35)input.readOnly=true;
         if(input.tagName==='TEXTAREA'){input.rows=k===88?6:2;wrap.style.gridColumn='1/-1';}
       }
+    }
+    if(start===56){
+      const suggested=suggestDeposit(row);
+      if(suggested){
+        controls[56].value=suggested;
+        group.open=true;
+        add(group,'p','No deposit was saved. This preview suggests one month of base rent. Confirm the amount, change it or enter 0 before sharing.');
+      }
+      const total=add(group,'strong');
+      const updateTotal=()=>{
+        const values=[56,57,58].map(k=>controls[k].value.trim().replace(/^\$/,'').replaceAll(',',''));
+        const sum=complete({56:values[0],57:values[1],58:values[2]})[11];
+        total.textContent='Total Deposits (§1.8) '+(sum?'$'+sum:values.some(Boolean)?'— Check amounts':'— No amount entered');
+      };
+      for(const k of [56,57,58])controls[k].addEventListener('input',updateTotal);
+      updateTotal();
     }
     if(start===88){
       const clause=add(group,'button','+ Add clause','secondary');
@@ -198,7 +219,8 @@ export async function loadShared(client,role,ref=null){
         status.textContent='PDF ready.';
       });
       if(owner)button('Save and share revision',async fields=>{
-        if(!confirm('Share these changes, including contact information, with the applicant for '+row.label+'?')){status.textContent='Changes not shared.';return;}
+        const deposits=complete(fields)[11];
+        if(!confirm('Total Deposits (§1.8) '+(deposits?'$'+deposits:'not entered')+'\nShare these changes, including contact information, with the applicant for '+row.label+'?')){status.textContent='Changes not shared.';return;}
         render(await fetchRows({draft_ref:row.ref,expected_revision:row.revision,new_fields:pack(fields)}),true);
       });
     }
