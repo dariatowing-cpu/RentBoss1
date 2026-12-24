@@ -58,3 +58,11 @@ test('only personal links are shared and names are private by default',async()=>
  clearPanel(root);resolve({data});await loading;
  assert.equal(root.children.length,0);
 });
+test('signup rows distinguish tenant, pending, due and paid rewards',async()=>{
+ const {rewardMessage}=await import('../referrals.js');
+ assert.match(rewardMessage({role:'tenant'}),/\$0\.00/);
+ const landlord={role:'landlord',due_cents:0};
+ assert.match(rewardMessage(landlord),/\$10\.00 when/);
+ assert.match(rewardMessage({...landlord,due_cents:1000}),/\$10\.00 due/);
+ assert.equal(rewardMessage({...landlord,status:'Reward paid'}),'$10.00 reward paid');
+});

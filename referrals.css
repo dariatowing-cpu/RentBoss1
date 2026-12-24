@@ -1,10 +1,10 @@
-.invite-actions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
-.invite-actions a,.invite-actions button{display:inline-flex;align-items:center;justify-content:center;background:#08796b;color:white;border:1px solid #08796b;border-radius:9px;padding:10px 15px;font:700 15px/1.35 Arial,sans-serif;min-height:44px;text-decoration:none;margin:0;width:auto;cursor:pointer}
+.invite-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 4px}
+.invite-actions a,.invite-actions button{display:inline-flex;align-items:center;justify-content:center;background:#08796b;color:white;border:1px solid #08796b;border-radius:9px;padding:10px 14px;font:700 15px/1.35 Arial,sans-serif;min-height:44px;text-decoration:none;margin:0;width:auto;cursor:pointer}
 .invite-actions a{background:white;color:#075d55}
 .invite-actions a:hover,.invite-actions button:hover{background:#103b40;color:white}
 .invite-actions :active{transform:translateY(2px)}
 .invite-list{list-style:none;margin:0 0 20px;padding:0}
-.invite-list li{display:flex;flex-wrap:wrap;justify-content:space-between;padding:12px 0;border-bottom:1px solid #dce5eb;gap:8px;overflow-wrap:anywhere}
+.invite-list li{border-bottom:1px solid #dce5eb;overflow-wrap:anywhere}
 .invite-list time{font-variant-numeric:tabular-nums;color:#526578}
 #invitePage input,#inviteTenant input{width:100%;min-width:0;box-sizing:border-box;background:#f1f8f6;color:#103b40;border:1px solid #95bcb7;padding:12px;border-radius:8px;font-size:16px}
 @media(max-width:520px){.invite-actions>*{flex:1 1 40%}.invite-actions button{flex-basis:100%}}
@@ -25,3 +25,26 @@
 .invite-draft p:empty{display:none}
 .invite-draft textarea{box-sizing:border-box;width:100%;min-height:100px;font:inherit;resize:vertical}
 .invite-draft .invite-actions{margin:8px 0}
+
+#invitePage [role=status]:empty,#inviteTenant [role=status]:empty{display:none}
+.invite-list li{
+ display:grid;grid-template-columns:minmax(100px,1fr) 36px minmax(0,5fr) auto;
+ gap:clamp(12px,2vw,28px);align-items:center;padding:14px 0
+}
+.invite-list strong{font-weight:500}
+.invite-list time{white-space:nowrap}
+.invite-mark{display:block;width:36px;height:23px;box-sizing:border-box;border:5px solid #19ac48;border-radius:6px}
+.invite-reward{font-weight:700;font-style:italic;color:#087c34}
+.tenant-reward{font-style:normal;color:#526578}
+.invite-list li:has(.tenant-reward) .invite-mark{border-color:#8497a5}
+.invite-footer{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 22px}
+.invite-footer details{max-width:100%;min-width:0}
+.invite-footer details[open]{flex-basis:100%}
+@media(min-width:850px) and (max-width:1050px){.invite-actions a,.invite-actions button{font-size:13px;padding:8px}}
+@media(max-width:849px){
+ .invite-list li{grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px}
+ .invite-list strong{grid-column:1/3;grid-row:1}
+ .invite-list time{grid-column:3;grid-row:1}
+ .invite-mark{grid-row:2;width:26px;height:17px;border-width:4px}
+ .invite-reward{grid-column:2/-1;grid-row:2}
+}

@@ -37,8 +37,8 @@ function anchor(name,href){
  if(href.startsWith('https:'))a.target='_blank';
  return a;
 }
-function sharePanel(url,current){
- const panel=node('div'),actions=node('div'),social=node('div'),more=node('details'),apps=node('div');
+function sharePanel(url,current,actions){
+ const panel=node('div'),social=node('div'),more=node('details'),apps=node('div');
  actions.className=social.className=apps.className='invite-actions';
  const box=node('div'),hint=node('p'),options=node('div'),draft=node('textarea'),feedback=node('p');
  box.className='invite-draft';box.hidden=true;
@@ -58,7 +58,10 @@ function sharePanel(url,current){
  }
  copy.onclick=copyInvitation;
  box.append(hint,draft,options,feedback);
- for(const [name,href] of shareLinks(url)){
+ const primary=['Facebook','WhatsApp','Text message','Email','LinkedIn','X'];
+ const links=new Map(shareLinks(url));
+ for(const name of [...primary,...Array.from(links.keys()).filter(key=>!primary.includes(key))]){
+  const href=links.get(name);
   const a=anchor(name,href);
   if(name==='Text message'){
    const mobile=/Android|iPhone|iPad|iPod/.test(navigator.userAgent)||href.startsWith('sms:&');
@@ -74,19 +77,26 @@ function sharePanel(url,current){
    a.onclick=()=>show('Email opens a Gmail draft. Add a recipient or choose another email app below.',
     anchor('Outlook','https://outlook.live.com/mail/0/deeplink/compose?'+query),anchor('Default email app','mailto:?'+query));
   }
-  if(name==='Email'||name==='Text message')actions.append(a);
+  if(primary.includes(name))actions.append(a);
   else social.append(a);
  }
- more.append(node('summary','More apps · copy and paste'),node('p','Choose an app, copy the invitation, then open the app and paste it into your message or post.'),apps);
+ more.append(node('summary','More sharing options'),social,node('p','Choose an app, copy the invitation, then open the app and paste it into your message or post.'),apps);
  for(const [name,href] of pasteApps){
   const b=node('button',name);b.type='button';
   b.onclick=()=>{if(current()){show('Paste the invitation into '+name+'.',anchor('Open '+name,href));box.scrollIntoView({block:'nearest'});void copyInvitation();}};
   apps.append(b);
  }
- panel.append(actions,box,social,more);
- return panel;
+ panel.append(actions,box,more);
+ return {panel,more};
 }
 const dollars=cents=>Number.isSafeInteger(cents)?'$'+(cents/100).toFixed(2):'—';
+export function rewardMessage(item){
+ if(item.role==='tenant')return 'Tenant signup · $0.00 reward';
+ if(item.role!=='landlord')return item.status||'Signup confirmed';
+ if(item.status==='Reward paid')return '$10.00 reward paid';
+ if(item.due_cents===1000)return '$10.00 due to you · Paid membership verified';
+ return '$10.00 when the landlord you referred activates a paid membership';
+}
 const pending=new WeakMap();
 export function clearPanel(root){
  pending.delete(root);root.replaceChildren();
@@ -102,10 +112,11 @@ export async function loadPanel(root,client){
   if(error||!/^[a-f0-9]{32}$/.test(data?.code)||!Array.isArray(data.signups))throw Error();
   const url='https://rentboss1.com/?invite='+data.code;
   const field=node('input');field.type='text';field.readOnly=true;field.value=url;field.setAttribute('aria-label','Your personal referral link');
-  const ownerHint=node('p','Your link ends in '+data.code.slice(-4)+'. Check these four characters before sharing. Only signups through your link count here.');
+  field.title='Your link ends in '+data.code.slice(-4)+'. Check these four characters before sharing.';
   const actions=node('div');actions.className='invite-actions';
   function button(title,fn){const b=node('button',title);b.type='button';b.onclick=()=>{if(current())return fn();};actions.append(b);}
-  if(navigator.share)button('Share with contacts or apps',async()=>{
+  button('Share with contacts or apps',async()=>{
+   if(!navigator.share){more.open=true;more.querySelector('summary').focus();return;}
    try{await navigator.share({title:'RentBoss1',text:linkText,url});}
    catch(e){if(current()&&e.name!=='AbortError')status.textContent='Choose another app or copy the link.';}
   });
@@ -113,9 +124,11 @@ export async function loadPanel(root,client){
    try{await navigator.clipboard.writeText(url);status.textContent='Referral link copied.';}
    catch{if(current()){field.focus();field.select();status.textContent='Copy the selected link.';}}
   });
+  const {panel,more}=sharePanel(url,current,actions);
   const count=node('h3','Confirmed signups ('+data.signups.length+')');
-  const balance=node('strong','Total due to you: '+dollars(data.due_cents));
-  balance.className='rb-reward-total';
+  const results=node('ul');results.className='invite-list';
+  const details=node('details');
+  details.append(node('summary','Referral details · Total due to you: '+dollars(data.due_cents)));
   const wrap=node('div');wrap.className='rb-ref-table';wrap.tabIndex=0;
   const table=node('table');table.setAttribute('aria-label','Your referrals');
   const header=node('tr'),head=node('thead'),body=node('tbody');
@@ -124,15 +137,25 @@ export async function loadPanel(root,client){
   }
   head.append(header);table.append(head,body);wrap.append(table);
   for(const item of data.signups){
+   const entry=node('li'),date=node('time',item.date);
+   date.dateTime=item.date;
+   const reward=node('span',rewardMessage(item));
+   reward.className='invite-reward'+(item.role==='tenant'?' tenant-reward':'');
+   const mark=node('span');mark.className='invite-mark';mark.setAttribute('aria-hidden','true');
+   entry.append(node('strong',item.name||'Private member'),mark,reward,date);
+   results.append(entry);
    const row=node('tr');
    for(const value of [item.name||'Private member',item.role==='landlord'?'Landlord':item.role==='tenant'?'Tenant':'—',item.date,item.status||'Confirmed',dollars(item.due_cents)])row.append(node('td',value));
    body.append(row);
   }
   status.textContent='';
-  root.replaceChildren(node('h3','Your personal referral link'),field,ownerHint,actions,status,sharePanel(url,current),
-   node('p','Tenants and landlords can refer others. You earn $10 once per referred landlord after their first paid RentBoss1 membership is verified. Tenant registrations, account approvals and renewals earn $0.'),
-   balance,count,wrap,node('p',data.signups.length?'Names appear with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'));
-  const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};root.append(refresh);
+  details.append(wrap);
+  const footer=node('div');footer.className='invite-footer';
+  const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};
+  footer.append(refresh,details);
+  root.replaceChildren(node('h3','Your personal referral link'),field,panel,status,
+   node('p','When sharing, mention that you may earn $10 for each landlord who becomes a verified paid member. A signup alone does not qualify.'),
+   count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'),results,footer);
  }catch{
   if(!current())return;
   status.textContent='Could not load referrals. Check that your email is confirmed and try again.';
