@@ -2,7 +2,7 @@ import {db} from './config.js';
 const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may earn $100 if you and your landlord sign a lease on RentBoss1 or if you become a paid landlord member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const subject='Join me on RentBoss1';
-const advertisementUrl='https://youtube.com/shorts/uMiAnVLg2fQ?is=4HVVtjq4TP-9ry8b';
+const advertisementUrl='https://youtube.com/shorts/nIB7ZdBd5Ck?is=TyBB2CmnoCY9Od_e';
 const invitation=url=>linkText+' '+url;
 const pasteApps=[
  ['Instagram','https://www.instagram.com/direct/inbox/'],
