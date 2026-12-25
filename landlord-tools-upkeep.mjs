@@ -30,18 +30,42 @@ export function mountUpkeepTools(root,client,ownerId,allowed){
   if(!live())return;
   const ticket=++version;
   note.textContent='Loading calendar and repairs…';stage.setAttribute('aria-busy','true');refreshButton.disabled=true;
-  const start=new Date();start.setDate(start.getDate()-30);
-  const day=start.toISOString().slice(0,10);
-  const [properties,entries,leases]=await Promise.allSettled([
+  const now=new Date();
+  const day=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const signed=table=>own(table).select('id,property_id,lease_end').eq('landlord_id',ownerId)
+   .in('status',['signed','completed']).not('landlord_signed_at','is',null).not('tenant_signed_at','is',null)
+   .not('landlord_signature','is',null).not('tenant_signature','is',null).gte('lease_end',day).order('lease_end').limit(250);
+  const [properties,entries,nyLeases,draftLeases]=await Promise.allSettled([
    read(own('properties').select('id,property_name,address').eq('landlord_id',ownerId).order('property_name')),
    read(own('rb_landlord_upkeep').select('id,property_id,kind,title,notes,due_date,status').eq('landlord_id',ownerId).order('due_date',{ascending:false}).limit(250)),
-   read(own('lease_agreements').select('id,property_id,lease_end').eq('landlord_id',ownerId).not('completed_at','is',null).gte('lease_end',day).order('lease_end').limit(250))
+   read(signed('lease_agreements')),
+   read(signed('lease_drafts'))
   ]);
+  const leaseRows=[];
+  let lifecycleUnavailable=false;
+  for(const [source,loaded] of [['ny',nyLeases],['draft',draftLeases]]){
+   if(loaded.status!=='fulfilled'||!loaded.value.length)continue;
+   const ids=loaded.value.map(r=>r.id);
+   const [archives,events]=await Promise.allSettled([
+    read(own('rb_lease_archives').select('lease_id').eq('landlord_id',ownerId).eq('lease_source',source).in('lease_id',ids)),
+    read(own('rb_tenant_management_events').select('id,lease_id,action,effective_date,created_at').eq('landlord_id',ownerId)
+     .eq('lease_source',source).eq('state','recorded').eq('confirmed',true).in('action',['end','extend']).in('lease_id',ids).order('created_at',{ascending:false}).order('id',{ascending:false}))
+   ]);
+   lifecycleUnavailable ||= archives.status==='rejected'||events.status==='rejected'||(events.status==='fulfilled'&&events.value.length>=1000);
+   const archived=new Set(archives.status==='fulfilled'?archives.value.map(r=>r.lease_id):[]);
+   const latest=new Map();
+   if(events.status==='fulfilled')for(const event of events.value)if(event.effective_date&&!latest.has(event.lease_id))latest.set(event.lease_id,event);
+   for(const row of loaded.value){
+    if(archived.has(row.id))continue;
+    const event=latest.get(row.id), date=event?.effective_date||row.lease_end;
+    if(date>=day)leaseRows.push({...row,lease_end:date});
+   }
+  }
   if(!live()||ticket!==version)return;
   refreshButton.disabled=false;stage.removeAttribute('aria-busy');
   const propertyRows=properties.status==='fulfilled'?properties.value:[];
   const names=new Map(propertyRows.map(p=>[p.id,p.property_name||p.address||'Property']));
-  const {calendar,repairs}=groupUpkeep(entries.status==='fulfilled'?entries.value:[],leases.status==='fulfilled'?leases.value:[]);
+  const {calendar,repairs}=groupUpkeep(entries.status==='fulfilled'?entries.value:[],leaseRows);
   const output=document.createDocumentFragment();
   function attachFiles(item){
    const box=node('details'),summary=node('summary','Photos and receipts'),files=node('ul'),status=node('p');
@@ -116,11 +140,12 @@ export function mountUpkeepTools(root,client,ownerId,allowed){
    output.append(section);
   }
   list('Calendar agenda',calendar);
-  if(leases.status==='rejected')output.append(node('p','Scheduled lease dates could not be loaded. Your saved events can still be shown.'));
+  if([nyLeases,draftLeases].some(x=>x.status==='rejected'))output.append(node('p','Some scheduled lease dates could not be loaded. Your saved events can still be shown.'));
+  if(lifecycleUnavailable)output.append(node('p','Some archive or recorded change checks are unavailable. Confirm scheduled dates in Leases before relying on them.'));
   list('Maintenance repair log',repairs,{repair:true});
   if(entries.status==='rejected')note.textContent='Calendar and repair storage is unavailable. No entries were changed.';
   else if(properties.status==='rejected')note.textContent='Properties could not load. Refresh before adding an entry.';
-  else note.textContent='Showing up to 250 latest saved entries and up to 250 scheduled New York lease ends.';
+  else note.textContent='Showing up to 250 latest saved entries and up to 250 scheduled ends from each signed lease source.';
   if(entries.status==='fulfilled'&&propertyRows.length){
    const form=node('form');form.append(node('h4','Add an event or repair'));
    function field(label,input){const l=node('label',label);l.append(input);form.append(l);}
