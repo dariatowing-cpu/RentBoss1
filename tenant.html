@@ -202,7 +202,7 @@ footer {
 </style>
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
-<link rel="stylesheet" href="referrals.css?v=6">
+<link rel="stylesheet" href="referrals.css?v=7">
 </head>
 
 <body>
@@ -820,7 +820,7 @@ try {
   document.addEventListener('rb-section', e => {
     clearInvites();
     if(historyAllowed && e.detail==='referrals'){
-      import('./referrals.js?v=7').then(view=>{
+      import('./referrals.js?v=8').then(view=>{
         inviteView=view;
         if(historyAllowed&&!document.getElementById('referrals').classList.contains('hidden'))void view.loadPanel(inviteTenant,client);
       }).catch(()=>{inviteTenant.textContent='Unable to load referrals. Please refresh.';});

@@ -57,3 +57,9 @@
 .invite-actions [data-network="Messenger"]::before{content:"";width:23px;height:23px;flex:none;margin-right:7px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%23346bff%22%2F%3E%3Cpath%20fill%3D%22white%22%20d%3D%22M3%2016L10%208L14%2011L21%207L14%2016L10%2013Z%22%2F%3E%3C%2Fsvg%3E")}
 .invite-actions [data-network="LinkedIn"]::before{content:"";width:23px;height:23px;flex:none;margin-right:7px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%230a66c2%22%2F%3E%3Ctext%20x%3D%224%22%20y%3D%2218%22%20fill%3D%22white%22%20font-family%3D%22Arial%22%20font-size%3D%2217%22%20font-weight%3D%22bold%22%3Ein%3C%2Ftext%3E%3C%2Fsvg%3E")}
 .invite-actions [data-network="X"]::before{content:"";width:23px;height:23px;flex:none;margin-right:7px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%23111%22%2F%3E%3Cpath%20stroke%3D%22white%22%20fill%3D%22none%22%20stroke-width%3D%221.6%22%20d%3D%22M5%205H9L19%2019H15ZM5%2019L11%2012M13%2011L19%205%22%2F%3E%3C%2Fsvg%3E")}
+#invitePage .invite-combined-links,#inviteTenant .invite-combined-links{
+ width:100%;min-width:0;box-sizing:border-box;background:#f1f8f6;color:#103b40;
+ border:1px solid #95bcb7;padding:12px;border-radius:8px;font:inherit;
+ font-size:16px;line-height:1.5;resize:vertical;min-height:100px;overflow-wrap:anywhere
+}
+@media(max-width:700px){#invitePage .invite-combined-links,#inviteTenant .invite-combined-links{min-height:148px}}
