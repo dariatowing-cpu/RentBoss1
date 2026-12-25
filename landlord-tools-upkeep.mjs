@@ -1,3 +1,15 @@
+export const UPKEEP_FILE_LIMIT=10*1024*1024;
+const upkeepTypes={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+const fileKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp)$/;
+export async function upkeepFileType(file){
+ if(!file||!file.size||file.size>UPKEEP_FILE_LIMIT||!Object.hasOwn(upkeepTypes,file.type))return null;
+ const b=new Uint8Array(await file.slice(0,12).arrayBuffer());
+ const begins=(...bytes)=>bytes.every((n,i)=>b[i]===n);
+ const valid={'application/pdf':begins(37,80,68,70,45),'image/jpeg':begins(255,216,255),
+  'image/png':begins(137,80,78,71,13,10,26,10),
+  'image/webp':begins(82,73,70,70)&&[87,69,66,80].every((n,i)=>b[8+i]===n)}[file.type];
+ return valid?upkeepTypes[file.type]:null;
+}
 export function groupUpkeep(entries,leases){
  const entriesByDate=[...entries].sort((a,b)=>a.due_date.localeCompare(b.due_date));
  const renewals=leases.filter(l=>l.lease_end).map(l=>({id:l.id,property_id:l.property_id,due_date:String(l.lease_end).slice(0,10),kind:'renewal',title:'Scheduled lease end',status:'open'}));
@@ -31,6 +43,61 @@ export function mountUpkeepTools(root,client,ownerId,allowed){
   const names=new Map(propertyRows.map(p=>[p.id,p.property_name||p.address||'Property']));
   const {calendar,repairs}=groupUpkeep(entries.status==='fulfilled'?entries.value:[],leases.status==='fulfilled'?leases.value:[]);
   const output=document.createDocumentFragment();
+  function attachFiles(item){
+   const box=node('details'),summary=node('summary','Photos and receipts'),files=node('ul'),status=node('p');
+   status.setAttribute('role','status');
+   const folder=ownerId+'/'+item.id;
+   const bucket=()=>client.storage.from('rb-landlord-upkeep-files');
+   const picker=node('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp,application/pdf';
+   const label=node('label','Choose a PDF, JPEG, PNG, or WebP file (up to 10 MB)');label.append(picker);
+   const upload=node('button','Attach file');upload.type='button';
+   const active=()=>live()&&ticket===version&&box.isConnected;
+   async function loadFiles(){
+    if(!active())return;
+    status.textContent='Loading files…';files.replaceChildren();
+    try{
+     const rows=await read(bucket().list(folder,{limit:100,sortBy:{column:'created_at',order:'desc'}}));
+     if(!active())return;
+     for(const file of rows.filter(f=>fileKey.test(f.name))){
+      const ext=file.name.split('.').pop();const li=node('li');
+      const button=node('button','Download '+ext.toUpperCase()+' attachment');button.type='button';button.className='secondary';
+      if(file.created_at){const date=String(file.created_at).slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(date))li.append(node('small',date+' '));}
+      button.onclick=async()=>{
+       if(!active())return;
+       button.disabled=true;
+       try{
+        const blob=await read(bucket().download(folder+'/'+file.name));
+        if(!active())return;
+        if(!(blob instanceof Blob))throw Error('Missing download');
+        // Always download, never render user-controlled bytes in the dashboard.
+        const url=URL.createObjectURL(new Blob([blob],{type:'application/octet-stream'}));
+        const a=node('a');a.href=url;a.download='repair-attachment.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+        status.textContent='Download started.';
+       }catch{if(active())status.textContent='Could not download this attachment.';}
+       finally{if(active())button.disabled=false;}
+      };
+      li.append(button);files.append(li);
+     }
+     status.textContent=files.childElementCount?'Showing up to 100 attachments.':'No attachments yet.';
+    }catch{if(active())status.textContent='Attachment storage is unavailable.';}
+   }
+   upload.onclick=async()=>{
+    if(!active()||upload.disabled)return;
+    const file=picker.files?.[0];upload.disabled=true;
+    try{
+     const type=await upkeepFileType(file);
+     if(!active())return;
+     if(!type){status.textContent='Choose a valid PDF or photo under the 10 MB limit.';return;}
+     status.textContent='Uploading…';
+     await read(bucket().upload(folder+'/'+crypto.randomUUID()+'.'+type,file,{contentType:file.type,upsert:false}));
+     if(active()){picker.value='';await loadFiles();if(active()&&files.childElementCount)status.textContent='Attachment saved privately.';}
+    }catch{if(active())status.textContent='Could not attach the file. Check that storage is installed and try again.';}
+    finally{if(active())upload.disabled=false;}
+   };
+   box.ontoggle=()=>{if(box.open)void loadFiles();};
+   box.append(summary,node('p','Keep receipts here for your records. Only your approved landlord account can open these files; nothing is shared with tenants.'),label,upload,status,files);
+   return box;
+  }
   function list(title,rows,{repair=false}={}){
    const section=node('section');section.append(node('h4',title));const ul=node('ul');
    for(const x of rows){
@@ -41,7 +108,7 @@ export function mountUpkeepTools(root,client,ownerId,allowed){
     if(repair){
      const b=node('button',x.status==='done'?'Reopen repair':'Mark repair complete');b.type='button';b.className='secondary';
      b.onclick=()=>mutate(()=>own('rb_landlord_upkeep').update({status:x.status==='done'?'open':'done'}).eq('id',x.id).eq('landlord_id',ownerId).select('id').single());
-     li.append(b);
+     li.append(b,attachFiles(x));
     }
     ul.append(li);
    }
