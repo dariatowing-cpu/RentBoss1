@@ -1,0 +1,10 @@
+.rb-live-chat{border:1px solid #bcd8d1;background:#f1f8f5;border-radius:12px;padding:12px;margin:0 0 18px;min-width:0}
+.rb-live-chat summary{font-size:1.05rem;font-weight:750;cursor:pointer;color:#08584d;min-height:44px;align-content:center}
+.rb-live-chat p{overflow-wrap:anywhere;margin:6px 0}
+.rb-live-chat select{width:100%;min-height:44px;font:inherit;background:white;color:#143632}
+.rb-live-chat [role=status]{min-height:1.4em;font-size:.84rem;color:#48615a}
+.rb-live-log{min-width:0;max-height:min(330px,43dvh);overflow:auto;overscroll-behavior:contain;padding:4px}
+.rb-live-bubble{background:white;border:1px solid #d7e5df;border-radius:10px;margin:5px auto 5px 0;padding:7px 9px;width:fit-content;max-width:95%;overflow-wrap:anywhere}
+.rb-live-bubble p{white-space:pre-wrap}.rb-live-mine{background:#e2f2ed;margin-left:auto;margin-right:0}
+.rb-live-form label{display:block;font-weight:700}.rb-live-form textarea{display:block;width:100%;min-height:54px;box-sizing:border-box;color:#173635;background:white;font:16px/1.4 system-ui,sans-serif}
+.rb-live-form button{min-height:44px}.rb-live-chat :focus-visible{outline:3px solid #4e7dde;outline-offset:2px}

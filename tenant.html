@@ -205,6 +205,7 @@ footer {
 <link rel="stylesheet" href="referrals.css?v=7">
 <link rel="stylesheet" href="tenant-overview.css?v=1">
 <link rel="stylesheet" href="help-chat.css?v=1">
+<link rel="stylesheet" href="live-conversation.css?v=1">
 </head>
 
 <body class="rb-tenant-redesign">
@@ -423,7 +424,8 @@ Once both parties have signed, choose Download signed PDF.
 
 <section id="messages" class="panel hidden">
 
-<h2>Contact Your Landlord</h2><div id="tenantMessageDelete"></div>
+<h2>Contact Your Landlord</h2>
+<div id="rbLiveConversation"></div><div id="tenantMessageDelete"></div>
 
 <div id="rbMessages"><form id="messageForm">
 
@@ -805,7 +807,9 @@ const tenantDeletionSections=[
   ['tenantMessageDelete','messages','My sent messages','sent messages'],
   ['historyMessageDelete','messages','Delete my sent messages','sent messages']
 ];
+let closeLiveConversation=()=>{};
 function lock() {
+  closeLiveConversation();
   portalNav.hide();
   closeScreening?.();
   document.getElementById('rentDestinations').replaceChildren();
@@ -846,6 +850,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   const {watchPortal} = await import('./portal-session.js');
+  const {mountLiveConversation}=await import('./live-conversation.mjs?v=1');
   const bindTenant = watchPortal(client, async () => {
     const {data,error} = await client.rpc('rb_tenant_status');
     return !error && data === 'approved';
@@ -881,6 +886,8 @@ document.getElementById('refreshShared').onclick=refreshShared;
       document.getElementById('rbTenantWelcome').textContent='Hi, '+accountName(identity.data.user).split(/\s+/)[0]+'.';
       portalNav.show({name:accountName(identity.data.user),active:tenantSection(location.hash)});
       if(!loaded){
+        closeLiveConversation();
+        closeLiveConversation=mountLiveConversation(document.getElementById('rbLiveConversation'),client,()=>historyAllowed&&!portal.hidden);
         const host=document.createElement('div');
         document.getElementById('rentDestinations').replaceChildren(host);
         import('./payment-portals-v2.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
