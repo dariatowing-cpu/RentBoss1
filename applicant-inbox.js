@@ -47,7 +47,7 @@ function templateValue(v,phone){
   return '';
 }
 
-export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,openScreening=null,openPortalLease=null}={}){
+export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],refreshDrafts=async()=>drafts,initialMode='applications',openSharedDraft=null,openScreening=null,openPortalLease=null,onOverview=null}={}){
   // Don't replace the old inbox until the new API is available.
   let meta=await inbox(db,'list'),rows=await requests(db,'inbox'),folder='inbox',mode=initialMode==='messages'?'messages':'applications',selected=new Set(),busy=false;
   root.replaceChildren();
@@ -85,6 +85,7 @@ export async function landlordInbox(db,root,{phone='',properties=[],drafts=[],re
     return rows.map(r=>({...r,meta:index.get(r.id)||{folder:'inbox'}})).filter(r=>(r.meta.folder||'inbox')===folder);
   }
   function badges(){
+    if(onOverview&&root.isConnected&&root.contains(nav))onOverview(rows,meta);
     const unread=meta.filter(r=>r.unread&&r.folder==='inbox').length;
     apps.textContent='Applications'+(unread?' ('+unread+' new)':'');
     messages.textContent='Messages'+(unread?' ('+unread+' unread)':'');

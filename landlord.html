@@ -74,9 +74,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 .inquiry-item>a{display:inline-block;margin-right:12px}
 </style>
 <link rel="stylesheet" href="button-feedback.css?v=1">
+<link rel="stylesheet" href="landlord-overview.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
 </head>
-<body>
+<body class="rb-landlord-overview-page">
 <header id="rbFallbackHeader">
 <h1>RentBoss1 Landlord Dashboard</h1>
 <a href="index.html">Home</a>
@@ -89,6 +90,21 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div id="message" class="notice" role="status" aria-live="polite">Checking your account...</div>
 <div id="dashboard" hidden>
 <button type="button" id="refresh" class="secondary">Refresh dashboard</button>
+<section id="overviewSection" class="rb-overview" hidden aria-labelledby="rbOverviewTitle">
+<div class="rb-overview-eyebrow">Landlord dashboard</div><h2 id="rbOverviewTitle" tabindex="-1">Welcome back.</h2><p>Here’s what needs your attention today.</p><h3>Needs your attention</h3>
+<div class="rb-attention-list">
+<a class="rb-attention-row" href="#applicationSection"><span class="rb-attention-icon" aria-hidden="true">≡</span><span><strong>Pending applications</strong><small>Ready for your review</small></span><span class="rb-attention-count" id="rbOverviewApps" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
+<a class="rb-attention-row" href="#messageSection"><span class="rb-attention-icon" aria-hidden="true">▱</span><span><strong>Unread portal conversations</strong><small>View replies and guest inquiries</small></span><span class="rb-attention-count" id="rbOverviewMessages" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
+<a class="rb-attention-row" href="#leaseSection"><span class="rb-attention-icon" aria-hidden="true">✓</span><span><strong>Leases awaiting signatures</strong><small>See who still needs to sign</small></span><span class="rb-attention-count" id="rbOverviewLeases" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
+</div><a class="rb-overview-primary" href="#applicationSection">Review applications</a>
+</section>
+<section id="moreSection" class="card rb-overview" hidden aria-labelledby="rbMoreTitle"><h2 id="rbMoreTitle" tabindex="-1">More</h2><nav id="rbMoreLinks" aria-label="All landlord tools"></nav></section>
+<nav id="rbLandlordMobileNav" aria-label="Landlord quick navigation">
+<a href="#overviewSection" data-rb-tab="overviewSection"><span aria-hidden="true">⌂</span>Home</a>
+<a href="#propertySection" data-rb-tab="propertySection"><span aria-hidden="true">▤</span>Properties</a>
+<a href="#tenantSection" data-rb-tab="tenantSection"><span aria-hidden="true">♧</span>Tenants</a>
+<a href="#moreSection" data-rb-tab="moreSection"><span aria-hidden="true">•••</span>More</a>
+</nav>
 
 <section class="card" id="propertySection">
 <h2>My Properties</h2>
@@ -333,6 +349,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
+import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
@@ -351,6 +368,44 @@ const $ = id => document.getElementById(id);
 const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('rbFallbackHeader'),refreshButton:$('refresh'),onSignOut:()=>$('logout').click()});
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
+const overviewCounts={listing:null,portal:null,messages:null,draft:null,ny:null};
+function renderOverviewCounts(){
+  const {listing,portal,messages,draft,ny}=overviewCounts;
+  const values={rbOverviewApps:listing===null||portal===null?null:listing+portal,rbOverviewMessages:messages,rbOverviewLeases:draft===null||ny===null?null:draft+ny};
+  for(const [id,value] of Object.entries(values)){
+    const label=countLabel(value);const e=$(id);e.textContent=label;e.setAttribute('aria-label',value===null?'Count unavailable':label);
+  }
+  $('rbOverviewApps').title='Pending listing and portal applications';
+}
+function setOverview(key,value,owner=userId){
+  if(!authorized||owner!==userId)return;
+  overviewCounts[key]=value;renderOverviewCounts();
+}
+function resetOverview(){
+  for(const key of Object.keys(overviewCounts))overviewCounts[key]=null;
+  renderOverviewCounts();
+}
+function updateInboxOverview(mode,summary,owner){
+  if(mode==='applications')setOverview('portal',summary?.pending??null,owner);
+  setOverview('messages',summary?.unread??null,owner);
+}
+async function setLeaseOverview(source,rows,owner){
+  let count=null;
+  try{
+    const expected=signatureCount(rows);
+    if(!expected)count=0;
+    else{
+      const ids=rows.filter(r=>signatureCount([r])).map(r=>r.id);
+      const archived=[];
+      for(let i=0;i<ids.length;i+=100){
+        const found=await result(supabase.from('rb_lease_archives').select('lease_id').eq('landlord_id',owner).eq('lease_source',source).in('lease_id',ids.slice(i,i+100)));
+        archived.push(...(found||[]).map(x=>x.lease_id));
+      }
+      count=signatureCount(rows,new Set(archived));
+    }
+  }catch{ /* An unavailable archive check must not be presented as zero. */ }
+  setOverview(source,count,owner);
+}
 let marketingPanel=null,marketingPropertiesReady=false;
 let updateLeaseChecklist=()=>{}, landlordNoticeContact='', landlordNoticeValues={};
 let amenitiesReady = false;
@@ -1575,6 +1630,7 @@ async function loadApplications(){
   const [loaded,checks]=await Promise.all([query('applications'),supabase.rpc('rb_check_marks')]);
   if(!authorized||!userId)return;
   applications=loaded;
+  setOverview('listing',pendingCount(loaded));
   const root=$('applications');root.replaceChildren();
   refreshApplicationSelect();
   const owner=userId;
@@ -2034,12 +2090,14 @@ async function loadLeases(){
   if(!rows.length)root.textContent='No lease drafts yet.';
   await deletion.loadEligibility();
   await groupArchivedLeases(supabase,root,'draft',owner,()=>authorized&&userId===owner);
+  await setLeaseOverview('draft',rows,owner);
 }
 async function loadNyLeases(){
   const owner=userId,rows=await query('lease_agreements'),root=$('nyLeases');root.replaceChildren();
   for(const lease of rows)renderLease(root,lease,true);
   if(!rows.length)root.textContent='No New York electronic agreements yet.';
   await groupArchivedLeases(supabase,root,'ny',owner,()=>authorized&&userId===owner);
+  await setLeaseOverview('ny',rows,owner);
 }
 
 let tenantDirectoryVersion=0;
@@ -2257,18 +2315,20 @@ async function openPortalApplicationLease(requestId){
   void loadInbox();
 }
 async function loadInbox(){
+  const owner=userId;
   // Preserve the original portal request workflow and its privacy filtering.
   // Retain the enhanced applicant inbox when the associated RPCs exist.
   try {
-    const {landlordInbox}=await import('./applicant-inbox.js?v=smoking-policy1');
+    const {landlordInbox}=await import('./applicant-inbox.js?v=overview1');
     const refreshDrafts=async()=> (await query('lease_drafts')).filter(d=>
       !String(d.lease_content||'').trim() ||
       String(d.lease_content).trim()===String(d.custom_terms||'').trim()
     );
-    await landlordInbox(supabase,$('inbox'),{properties,drafts:await refreshDrafts(),refreshDrafts,openScreening:screenApplication,openPortalLease:openPortalApplicationLease,openSharedDraft:async ref=>{
+    await landlordInbox(supabase,$('inbox'),{properties,onOverview:(rows,meta)=>updateInboxOverview('applications',inboxCounts(rows,meta),owner),drafts:await refreshDrafts(),refreshDrafts,openScreening:screenApplication,openPortalLease:openPortalApplicationLease,openSharedDraft:async ref=>{
       showDashboardTab('leaseSection',true);$('olderDrafts').open=true;await refreshShared(ref);
     }});
   } catch {
+    setOverview('portal',null,owner);
     const {landlordRequests}=await import('./rentals.js?v=smoking-policy1');
     await landlordRequests(supabase,$('inbox'),properties,openPortalApplicationLease,screenApplication);
   }
@@ -2285,6 +2345,8 @@ $('refreshApplications').onclick=async()=>{
 async function runSection(id,work){
   try{await work();return true;}
   catch(e){
+    const keys={applications:'listing',inbox:'portal',applicationMessages:'messages',leases:'draft',nyLeases:'ny'};
+    if(keys[id])setOverview(keys[id],null);
     $(id).textContent='Could not load this section: '+e.message;
     if(id==='properties'){syncPropertySelection();$('propertyDeleteStatus').textContent='Could not load properties. Refresh first.';marketingPropertiesReady=false;marketingPanel?.close();marketingPanel=null;$('marketingRoot').textContent='Could not load properties. Refresh the dashboard before marketing.';}
     return false;
@@ -2314,7 +2376,7 @@ function lock(message){
   portalNav.hide();
   closeScreening?.();
   $('rbMembership').removeAttribute('href');
-  authorized=false;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
+  authorized=false;resetOverview();marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
   for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
@@ -2331,7 +2393,13 @@ function propertyReference(id){
 function propertyContext(p,id){
   return p?propertyAddress(p)+' · Property #'+propertyReference(p.id):'Property #'+propertyReference(id);
 }
-const dashboardTabs=PORTAL_NAV.landlord.tabs.map(([id])=>id);
+const dashboardTabs=['overviewSection',...PORTAL_NAV.landlord.tabs.map(([id])=>id),'moreSection'];
+for(const [id,label] of [...PORTAL_NAV.landlord.tabs,['overviewSection','Dashboard']]){
+  const a=node('a',label);a.href='#'+id;$('rbMoreLinks').append(a);
+}
+const overviewLink=node('a','Dashboard','rb-portal-home rb-overview-desktop-link');
+overviewLink.href='landlord.html#overviewSection';overviewLink.id='tab-overviewSection';overviewLink.setAttribute('aria-controls','overviewSection');
+$('rbPortalNav').querySelector('.rb-portal-tabs').prepend(overviewLink);
 function screenApplication(ref){
   if(!authorized)return;
   history.replaceState(null,'','#screeningSection');
@@ -2350,7 +2418,10 @@ function showDashboardTab(id,scroll=true,ref){
     history.replaceState(null,'','#propertySection');
   }
   $('propertyEditor').hidden=!editor;
-  if(!dashboardTabs.includes(id))id='propertySection';
+  id=overviewTab(id,dashboardTabs,editor);
+  for(const a of $('rbLandlordMobileNav').querySelectorAll('a')){
+    if(a.dataset.rbTab===quickNavTab(id))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  }
   for(const tab of dashboardTabs){
     const section=$(tab);if(section)section.hidden=editor||tab!==id;
     const link=$('tab-'+tab);
@@ -2361,7 +2432,7 @@ function showDashboardTab(id,scroll=true,ref){
   if(id==='unpaidRentSection'&&authorized)void refreshUnpaidRent();
   if(id==='marketingSection'&&authorized)refreshMarketing();
   if(id==='cleanupSection'&&authorized)void openCleanup?.();
-  if(scroll)window.scrollTo({top:0,behavior:'auto'});
+  if(scroll){if(!editor){const heading=$(id)?.querySelector('h2');if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}}window.scrollTo({top:0,behavior:'auto'});}
 }
 for(const id of dashboardTabs){
   const link=$('tab-'+id);
@@ -2371,10 +2442,12 @@ window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);showDa
 showDashboardTab(location.hash.slice(1),false);
 
 async function loadApplicantMessages(){
+  const owner=userId;
   try{
-    const {landlordInbox}=await import('./applicant-inbox.js?v=smoking-policy1');
-    await landlordInbox(supabase,$('applicationMessages'),{properties,initialMode:'messages',openPortalLease:openPortalApplicationLease,refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
+    const {landlordInbox}=await import('./applicant-inbox.js?v=overview1');
+    await landlordInbox(supabase,$('applicationMessages'),{properties,onOverview:(rows,meta)=>updateInboxOverview('messages',inboxCounts(rows,meta),owner),initialMode:'messages',openPortalLease:openPortalApplicationLease,refreshDrafts:async()=> (await query('lease_drafts')).filter(d=>!String(d.lease_content||'').trim()||String(d.lease_content).trim()===String(d.custom_terms||'').trim())});
   }catch(e){
+    setOverview('messages',null,owner);
     $('applicationMessages').textContent='Application conversation service is unavailable. Your applications remain accessible in Tenant Applications.';
   }
 }
@@ -2424,6 +2497,7 @@ async function initialize(){
     const meta=verified.user.user_metadata||{};
     landlordNoticeContact=leaseNoticeContact({email:landlordContact,phone:meta.phone,address:meta.address});
     landlordNoticeValues={'landlord mailing address':meta.address,'landlord email or phone':landlordContact||meta.phone};
+    resetOverview();$('rbOverviewTitle').textContent='Hi, '+landlordName.split(/\s+/)[0]+'.';
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
     portalNav.show({name:accountName(verified.user,profile)});
     if (!$('screeningSection').hidden) void openScreening(supabase);
