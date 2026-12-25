@@ -24,6 +24,13 @@
 .hero a:not(.button) {
   color: #c5f6e2;
 }
+.rb-watch-demo-link{display:inline-flex;align-items:center;min-height:44px;font-weight:750;text-underline-offset:3px}
+#watch-demo{scroll-margin-top:16px}
+.rb-demo-player{display:block;width:100%;max-width:800px;aspect-ratio:16/9;height:auto;margin:14px auto;background:#0c3434;border-radius:14px;overflow:hidden}
+.rb-demo-transcript{max-width:800px;margin:12px auto 0}
+.rb-demo-transcript summary{font-weight:750;cursor:pointer;min-height:42px;align-content:center}
+.rb-demo-transcript li{margin-bottom:6px}
+.rb-watch-demo-link:focus-visible,.rb-demo-transcript summary:focus-visible,.rb-demo-player:focus-visible{outline:3px solid #4c7cc0;outline-offset:3px}
 </style>
 <script>
 if (location.protocol === 'http:' && ['rentboss1.com','www.rentboss1.com'].includes(location.hostname)) {
@@ -69,7 +76,27 @@ openRegistration();
 
   <a class="button" href="register.html?role=landlord">Register as a landlord</a>
   <a class="button" href="register.html?role=tenant">Register as a tenant</a>
+  <a class="rb-watch-demo-link" href="#watch-demo">Watch the demo (26 seconds)</a>
   <p>Already registered? <a href="login.html">Sign in</a></p>
+</section>
+
+<section id="watch-demo" class="card" aria-labelledby="rbDemoHeading">
+  <h2 id="rbDemoHeading">See RentBoss1 before you sign up</h2>
+  <p id="rbDemoDescription">A 26-second walkthrough with sample listings and accounts. On-screen text explains each step; there’s no audio.</p>
+  <video class="rb-demo-player" controls playsinline preload="none" width="960" height="540" poster="media/rentboss1-walkthrough-poster.webp" aria-label="RentBoss1 product walkthrough" aria-describedby="rbDemoDescription">
+    <source src="media/rentboss1-walkthrough.mp4" type="video/mp4">
+    <p>Your browser can’t play the video here. <a href="media/rentboss1-walkthrough.mp4">Open the RentBoss1 walkthrough</a>.</p>
+  </video>
+  <details class="rb-demo-transcript">
+    <summary>Read the walkthrough</summary>
+    <ol>
+      <li><strong>Listings:</strong> Show renters the property, rent and how to apply.</li>
+      <li><strong>Applications:</strong> Renters apply to a listing, and the landlord reviews it in their dashboard.</li>
+      <li><strong>Private chat:</strong> Landlords and tenants linked by a rental application or lease can message under Live chat.</li>
+      <li><strong>Leases:</strong> The landlord signs first. The tenant then reviews and signs in their portal, where they can access the signed agreement.</li>
+      <li><strong>Get started:</strong> Register as a landlord or tenant on RentBoss1.</li>
+    </ol>
+  </details>
 </section>
 
 <section id="features" class="card">
