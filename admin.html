@@ -43,6 +43,27 @@ dialog::backdrop {background:#103b4088}
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
 <link rel="stylesheet" href="referrals.css?v=2">
+<style>
+.adminEyebrow{color:#4e6963;text-transform:uppercase;letter-spacing:.12em;font-weight:800;font-size:.73rem}
+.adminApprovals{display:grid;gap:0;border:1px solid #dce5e0;border-radius:14px;overflow:hidden;background:#fff;margin:10px 0 16px}
+.adminApprovals>a{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;min-height:64px;text-decoration:none;color:#153c37}
+.adminApprovals>a+a{border-top:1px solid #e6ece9}
+.adminApprovals>a:focus-visible{outline:3px solid #155b91;outline-offset:-4px}
+.adminApprovals small{display:block;color:#506962}.adminBadge{min-width:26px;text-align:center;background:#e5f2ed;color:#125a4c;padding:4px 8px;border-radius:8px;font-weight:800}
+#adminMoreLinks{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+#adminMoreLinks a{display:flex;min-height:44px;align-items:center;padding:9px;border:1px solid #dce5e0;border-radius:8px;color:#15564d;margin:0}
+.adminDanger{border:1px solid #e6c3c8;border-radius:8px;padding:12px;margin-top:18px}
+#adminQuickNav{display:none}
+@media(max-width:700px){
+ #rbPortalNav[data-portal-role=admin]{background:#0c3434;color:#fff}
+ #rbPortalNav[data-portal-role=admin] .rb-portal-brand{color:white}
+ #rbPortalNav[data-portal-role=admin] .rb-portal-tabs{display:none}
+ main{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+ #adminQuickNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;bottom:0;inset-inline:0;z-index:30;background:#fff;border-top:1px solid #dce5e0;gap:4px;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+ #adminQuickNav a{display:flex;justify-content:center;align-items:center;text-decoration:none;min-height:45px;background:white;color:#425953;font-size:.78rem;margin:0;padding:3px;border-radius:8px}
+ #adminQuickNav a[aria-current]{background:#e5f2ed;color:#125a4c;font-weight:800}
+}
+</style>
 </head>
 <body>
 <header id="rbFallbackHeader">
@@ -69,17 +90,24 @@ dialog::backdrop {background:#103b4088}
 </section>
 
 <div id="dashboard" hidden>
+<nav id="adminQuickNav" aria-label="Administrator quick navigation"><a href="#adminOverview">Home</a><a href="#adminLandlords">Landlords</a><a href="#adminTenants">Tenants</a><a href="#adminMore">More</a></nav>
 <section class="card" id="adminOverview">
+<p class="adminEyebrow">Operations overview</p>
 <h2>Administrator Dashboard</h2>
 <p id="account" hidden></p>
-<button type="button" class="danger" id="clearMessages">Delete All Messages</button>
-<button id="refresh">Refresh Dashboard</button>
-<button id="openTenantAccounts" type="button">Tenant Accounts</button>
-<div id="twilioAdmin" style="margin-top:24px"></div>
+<h3>Needs your attention</h3>
+<div class="adminApprovals">
+<a href="#adminLandlords"><span><strong>Landlord approvals</strong><small>Review pending landlord accounts</small></span><span id="adminPendingLandlords" aria-live="polite" class="adminBadge">—</span></a>
+<a href="#adminTenants"><span><strong>Tenant approvals</strong><small>Review pending tenant accounts</small></span><span id="adminPendingTenants" aria-live="polite" class="adminBadge">—</span></a>
+</div>
+<button id="refresh" type="button">Refresh Dashboard</button>
+<button id="openTenantAccounts" type="button" class="secondary">Tenant Accounts</button>
 </section>
 
+<section class="card" id="adminMore" hidden><h2>More</h2><nav id="adminMoreLinks" aria-label="Administrator tools"></nav></section>
 <section class="card" id="adminTools" hidden>
 <h2>Tools</h2>
+<div id="twilioAdmin" style="margin-bottom:24px"></div>
 <h3>Upload-Post</h3>
 <p>Manage RentBoss1 social media accounts, video advertisements and scheduled posts.</p>
 <a class="button" href="https://app.upload-post.com/" target="_blank" rel="noopener noreferrer">Open Upload-Post (opens in a new tab)</a>
@@ -105,7 +133,7 @@ dialog::backdrop {background:#103b4088}
 <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
-<section class="card" id="adminCleanup"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
+<section class="card" id="adminCleanup"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div><details class="adminDanger"><summary>Destructive message actions</summary><p>This action permanently deletes messages. Use it only when you intend to clear them.</p><button type="button" class="danger" id="clearMessages">Delete All Messages</button></details></section>
 <section class="card" id="adminApplications">
 <h2>Tenant Applications</h2>
 <div id="applications"></div><p id="sentCount"></p>
@@ -151,13 +179,29 @@ const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  onSignOut:()=>el('logout').click(),
  onNavigate:id=>{if(el('dashboard').hidden)return;history.replaceState(null,'','#'+id);showAdminSection(id);window.scrollTo({top:0,behavior:'auto'});}
 });
+const adminSections=[...PORTAL_NAV.admin.tabs,['adminMore','More']];
+const adminHash=()=>location.hash==='#adminMore'?'adminMore':portalSection('admin',location.hash);
+for(const [id,label] of PORTAL_NAV.admin.tabs){
+ const a=document.createElement('a');a.href='#'+id;a.textContent=label;el('adminMoreLinks').append(a);
+}
 function showAdminSection(id){
- if(!PORTAL_NAV.admin.tabs.some(([tab])=>tab===id))return;
- for(const [tab] of PORTAL_NAV.admin.tabs)el(tab).hidden=tab!==id;
+ if(!adminSections.some(([tab])=>tab===id))return;
+ for(const [tab] of adminSections)el(tab).hidden=tab!==id;
+ const quick=['adminOverview','adminLandlords','adminTenants'].includes(id)?id:'adminMore';
+ for(const link of el('adminQuickNav').querySelectorAll('a')){
+   if(link.hash==='#'+quick)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+ }
  portalNav.setActive(id);
 }
+let adminOverviewVersion=0;
+function setPendingCount(id,rows,unavailable=false){
+ const count=unavailable||!Array.isArray(rows)||rows.some(row=>!row.status)?null:
+  rows.filter(row=>row.status==='pending'&&!protectedAdminIds.has(String(row.id))).length;
+ const badge=el(id);badge.textContent=count===null?'—':String(count);
+ if(count===null)badge.setAttribute('aria-label','Count unavailable');else badge.removeAttribute('aria-label');
+}
 el('openTenantAccounts').onclick=()=>{location.hash='adminTenants';showAdminSection('adminTenants');};
-window.addEventListener('hashchange',()=>{if(!el('dashboard').hidden)showAdminSection(portalSection('admin',location.hash));});
+window.addEventListener('hashchange',()=>{if(!el('dashboard').hidden)showAdminSection(adminHash());});
 window.addEventListener('pagehide',()=>portalNav.hide());
 let supabase;
 let protectedAdminIds=new Set();
@@ -195,6 +239,8 @@ function cell(text) {
 
 function showLogin() {
   portalNav.hide();
+  ++adminOverviewVersion;
+  setPendingCount("adminPendingLandlords",null,true);setPendingCount("adminPendingTenants",null,true);
   ++referralLoad;el('referralReview').replaceChildren();
   protectedAdminIds.clear();
   clearTwilioAdmin(el('twilioAdmin'));
@@ -248,7 +294,7 @@ async function checkAdmin() {
   el('dashboard').hidden = false;
   el('logout').hidden = false;
   el('account').textContent = '';
-  const section=portalSection('admin',location.hash);
+  const section=adminHash();
   showAdminSection(section);
   portalNav.show({name:accountName(auth.user),active:section});
   return true;
@@ -506,10 +552,12 @@ async function profiles(kind) {
 }
 
 async function loadTenants() {
+  const version=adminOverviewVersion;
   const body = el('tenants');
   body.replaceChildren();
   el('tenantNote').textContent='Loading registered accounts…';
   const {data,error,direct} = await profiles('tenant');
+  if(version===adminOverviewVersion&&!el('dashboard').hidden)setPendingCount('adminPendingTenants',data,Boolean(error||direct));
   el('tenantNote').textContent = error ? 'Tenant accounts could not load: '+(error.message||'Check database setup and permissions.')
     : direct ? 'Showing available tenant records only. Registration details require database setup.'
     : data.length ? data.length+' account(s) · '+data.filter(r=>r.status==='pending').length+' pending · '+data.filter(r=>r.status==='Unassigned').length+' unassigned (verify identity before approval).' : 'No registered tenants.';
@@ -550,11 +598,13 @@ el('tenantFilter').onchange=()=>refresh();
 el('refreshTenants').onclick=()=>refresh();
 
 async function loadLandlords() {
+  const version=adminOverviewVersion;
   const tbody = el('landlords');
   tbody.replaceChildren();
   const addLandlord=await controls('landlord',tbody);
 
   const {data,error,direct} = await profiles('landlord');
+  if(version===adminOverviewVersion&&!el('dashboard').hidden)setPendingCount('adminPendingLandlords',data,Boolean(error||direct));
   el('landlordNote').textContent = direct ? 'Showing available fields only. Full registration details require database setup.' : '';
 
   if (error || !data?.length) {
