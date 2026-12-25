@@ -1,0 +1,24 @@
+button.rb-help-fab{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:60;margin:0;min-height:44px;padding:10px 15px;border:1px solid #075044;border-radius:100px;background:#086454;color:white;font:750 14px/1.2 system-ui,sans-serif;box-shadow:0 5px 22px #123b3836;cursor:pointer}
+dialog.rb-help-dialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:min(620px,calc(100dvh - 28px));padding:0;margin:auto;border:1px solid #cbded9;border-radius:17px;background:white;color:#142a2b;font:15px/1.45 system-ui,sans-serif;overflow:hidden}
+.rb-help-dialog[open]{display:flex;flex-direction:column}
+.rb-help-dialog::backdrop{background:#102e32a0}
+.rb-help-top{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c3434;color:white;padding:9px 14px}
+.rb-help-top h2{font:800 19px/1.2 system-ui,sans-serif;margin:0}
+.rb-help-dialog .rb-help-close{min-height:44px;margin:0;padding:6px 11px;border:1px solid #597f78;border-radius:9px;background:transparent;color:white;font:inherit;cursor:pointer}
+.rb-help-guide{padding:0 14px;margin:10px 0;font-size:13px;color:#4e645d}
+.rb-help-log{min-height:40px;height:215px;flex:1 1 auto;overflow:auto;padding:0 12px;scrollbar-gutter:stable;overflow-wrap:anywhere}
+.rb-help-bubble{background:#eef6f3;border-radius:11px;padding:9px 11px;margin:0 0 8px}
+.rb-help-bubble strong{color:#125a4c;font-size:12px}.rb-help-bubble p{margin:4px 0}
+.rb-help-links{display:flex;flex-wrap:wrap;gap:4px 12px}.rb-help-links a{color:#075f50;text-decoration:underline}
+.rb-help-topics{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid #dce5e0}
+.rb-help-dialog .rb-help-topic{font:700 12px/1.2 system-ui,sans-serif;min-height:44px;padding:6px 9px;margin:0;border:1px solid #b3d0c6;border-radius:8px;background:white;color:#125a4c;cursor:pointer}
+.rb-help-form{display:flex;gap:7px;margin:0;padding:8px 12px 12px;border:0;background:white;align-items:stretch}
+.rb-help-form input{display:block;box-sizing:border-box;flex:1;min-width:0;height:44px;border:1px solid #a9c4ba;border-radius:8px;margin:0;padding:8px;font:16px/1.2 system-ui,sans-serif;background:white;color:#142a2b}
+.rb-help-form .rb-help-send{border:0;border-radius:8px;background:#086454;color:white;margin:0;padding:7px 12px;cursor:pointer;font:750 14px/1.2 system-ui,sans-serif}
+.rb-help-dialog :is(a,button,input):focus-visible,.rb-help-fab:focus-visible{outline:3px solid #4e7dde;outline-offset:2px}
+@media(max-width:700px){
+ body:has(#rbLandlordMobileNav,#rbTenantQuickNav,#adminQuickNav) .rb-help-fab{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+ body:has(.rb-help-fab) main{padding-bottom:max(90px,calc(80px + env(safe-area-inset-bottom,0px)))}
+ .rb-help-log{height:min(200px,30dvh)}
+}
+@media print{.rb-help-fab,.rb-help-dialog{display:none!important}}
