@@ -79,6 +79,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <link rel="stylesheet" href="help-chat.css?v=1">
 <link rel="stylesheet" href="live-conversation.css?v=1">
 <link rel="stylesheet" href="landlord-tools-hub.css?v=1">
+<link rel="stylesheet" href="listing-guest-chat.css">
 </head>
 <body class="rb-landlord-overview-page">
 <header id="rbFallbackHeader">
@@ -202,6 +203,9 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="messageSection" hidden>
 <h2>Messages</h2>
+<details class="rb-listing-chat"><summary>Listing guest live chat</summary>
+<p>Reply privately to visitors who started a chat from one of your listings.</p>
+<div id="rbListingGuestChats"></div></details>
 <div id="rbLiveConversation"></div>
 <h3>Property interest messages</h3>
 <p>Visitors can send these messages without completing a rental application. Guest emails are not verified.</p>
@@ -391,6 +395,7 @@ import {mountLeaseManagement,groupArchivedLeases,unsigned as isUnsignedManagemen
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
+import {mountLandlordGuestChat} from './listing-guest-chat.mjs';
 import { landlordGuestInbox } from './guest-inquiries.js?v=gmail-reply1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=allmessages1';
 import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';
@@ -2390,6 +2395,9 @@ document.getElementById('refreshShared').onclick=()=>refreshShared();
 async function refresh(){
   if(!authorized)return;
   void refreshShared();
+  const guestChatOwner=userId;
+  const guestChatRoot=$('rbListingGuestChats');
+  if(!guestChatRoot.firstChild)mountLandlordGuestChat(supabase,guestChatRoot,()=>authorized&&userId===guestChatOwner);
   const propertyOk=await runSection('properties',loadProperties);
   const applicationOk=await runSection('applications',loadApplications);
   const results=await Promise.all([
@@ -2414,7 +2422,7 @@ function lock(message){
   authorized=false;resetOverview();marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;leaseManagement?.close();leaseManagement=null;closeUnpaid();unpaidVersion++;propertyListVersion++;tenantDirectoryVersion++;userId=null;landlordName='';properties=[];applications=[];
   $('dashboard').hidden=true;notify(message,true);
   landlordContact="";landlordNoticeContact='';landlordNoticeValues={};
-  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
+  for(const id of ['sharedLeases','properties','applications','applicationDeleteControls','inbox','guestInquiries','rbListingGuestChats','sentMessageDeleteControls','applicationMessages','leases','nyLeases','screeningList','paymentList','rentLedger','tenantDirectory','unpaidRentRoot'])$(id).replaceChildren();
 }
 $('logout').onclick=async()=>{
   try{

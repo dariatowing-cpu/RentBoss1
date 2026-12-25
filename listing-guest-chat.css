@@ -1,0 +1,11 @@
+.rb-listing-chat{margin-block:1rem;padding:.9rem;border:1px solid #bfced6;border-radius:.8rem}
+.rb-listing-chat summary{font-weight:700;color:#075d55;cursor:pointer}
+.rb-listing-chat form label{display:block;margin:.65rem 0}
+.rb-listing-chat select,.rb-listing-chat textarea{display:block;width:100%;max-width:100%;margin:.35rem 0;padding:.65rem;font:inherit}
+.rb-listing-chat button{background:#08796b;color:#fff;border:0;border-radius:.55rem;padding:.75rem 1rem;font:inherit;cursor:pointer}
+.rb-listing-chat button:disabled{opacity:.55}
+.rb-listing-chat-log{max-height:23rem;overflow-y:auto;border:1px solid #dce5eb;border-radius:.55rem;padding:.6rem;margin:.65rem 0}
+.rb-listing-chat-log article{max-width:min(88%,35rem);padding:.55rem .8rem;border-radius:.65rem;margin:.4rem 0;background:#f0f4f7;overflow-wrap:anywhere}
+.rb-listing-chat-log article.rb-listing-chat-mine{margin-left:auto;background:#e2f4f0}
+.rb-listing-chat-log time{font-size:.8em;margin-left:.6em}
+.rb-listing-chat-log p{margin:.3rem 0 0;white-space:pre-wrap}
