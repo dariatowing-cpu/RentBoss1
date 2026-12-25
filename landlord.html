@@ -77,6 +77,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <link rel="stylesheet" href="landlord-overview.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
 <link rel="stylesheet" href="help-chat.css?v=1">
+<link rel="stylesheet" href="live-conversation.css?v=1">
 </head>
 <body class="rb-landlord-overview-page">
 <header id="rbFallbackHeader">
@@ -200,6 +201,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="messageSection" hidden>
 <h2>Messages</h2>
+<div id="rbLiveConversation"></div>
 <h3>Property interest messages</h3>
 <p>Visitors can send these messages without completing a rental application. Guest emails are not verified.</p>
 <div id="guestInquiries">Loading messages...</div>
@@ -350,6 +352,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
+import { mountLiveConversation } from './live-conversation.mjs?v=1';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
@@ -369,6 +372,7 @@ const $ = id => document.getElementById(id);
 const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('rbFallbackHeader'),refreshButton:$('refresh'),onSignOut:()=>$('logout').click()});
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
+let closeLiveConversation=()=>{};
 const overviewCounts={listing:null,portal:null,messages:null,draft:null,ny:null};
 function renderOverviewCounts(){
   const {listing,portal,messages,draft,ny}=overviewCounts;
@@ -2373,6 +2377,7 @@ $('refresh').onclick=async()=>{
   $('refresh').disabled=true;try{await refresh();}finally{$('refresh').disabled=false;}
 };
 function lock(message){
+  closeLiveConversation();
   openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();
@@ -2501,6 +2506,9 @@ async function initialize(){
     resetOverview();$('rbOverviewTitle').textContent='Hi, '+landlordName.split(/\s+/)[0]+'.';
     authorized=true;$('dashboard').hidden=false;updateLinkedSignatureControls();
     portalNav.show({name:accountName(verified.user,profile)});
+    closeLiveConversation();
+    const chatOwner=userId;
+    closeLiveConversation=mountLiveConversation($('rbLiveConversation'),supabase,()=>authorized&&userId===chatOwner);
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
     signup.searchParams.set('client_reference_id',userId);
