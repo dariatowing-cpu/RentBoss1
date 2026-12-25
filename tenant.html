@@ -516,7 +516,6 @@ const portalNav=createPortalNav(document.getElementById('rbPortalNav'),'tenant',
   onNavigate:id=>{if(!historyAllowed)return;history.replaceState(null,'','#'+id);showSection(id);window.scrollTo({top:0,behavior:'auto'});}
 });
 const tenantSection=hash=>hash==='#tenantMore'?'tenantMore':portalSection('tenant',hash);
-const historyButton = document.getElementById('messageHistoryTab');
 document.addEventListener('rb-section',e=>{
   portalNav.setActive(e.detail);
   const quick=['dashboard','leases','messages'].includes(e.detail)?e.detail:e.detail==='messageHistory'?'messages':'tenantMore';
@@ -829,6 +828,7 @@ try {
   const client = await db();
   document.addEventListener('rb-section', e => {
     clearInvites();
+    if(historyAllowed && e.detail==='messageHistory')void loadMessageHistory(client);
     if(historyAllowed && e.detail==='referrals'){
       import('./referrals.js?v=10').then(view=>{
         inviteView=view;
@@ -843,7 +843,6 @@ document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
-  historyButton.addEventListener('click', () => void loadMessageHistory(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   const {watchPortal} = await import('./portal-session.js');
   const bindTenant = watchPortal(client, async () => {
