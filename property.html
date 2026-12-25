@@ -53,6 +53,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
 <link rel="stylesheet" href="help-chat.css?v=1">
+<link rel="stylesheet" href="listing-guest-chat.css">
 </head>
 <body>
 <header class="public-header">
@@ -80,11 +81,22 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 <p id="price" class="price"></p>
 <p id="summary"></p>
 <p id="available"></p>
-<div class="listing-actions"><a href="#inquiry" class="cta">Send a message - No account required</a></div>
+<div class="listing-actions"><a href="#listingLiveChat" class="cta" id="openListingChat">Chat with landlord</a><a href="#inquiry" class="cta secondary-cta">Send an inquiry</a></div>
 </div>
 </section>
 <section class="card" id="about" hidden><h2>About this property</h2><p id="description" class="desc"></p></section>
 <section class="card" id="features" hidden><h2>Property details</h2><div id="amenities" class="amenities"></div></section>
+<details class="card rb-listing-chat" id="listingLiveChat">
+<summary>Live chat with the listing landlord · No account needed</summary>
+<div id="listingGuestChat">
+<form id="listingGuestStart" class="listing-form">
+<label>Your name<input id="listingGuestName" required maxlength="120" autocomplete="name"></label>
+<label>Your email<input id="listingGuestEmail" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Your phone (required)<input id="listingGuestPhone" type="tel" required maxlength="50" autocomplete="tel"></label>
+<label>Your message<textarea id="listingGuestMessage" rows="3" required maxlength="2000"></textarea></label>
+<div class="honey" aria-hidden="true"><label>Leave blank<input id="listingGuestWebsite" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit" disabled>Start live chat</button>
+</form></div></details>
 <section class="card" id="inquiry">
 <h2>Message the landlord</h2>
 <p id="inquiryPropertyLabel" class="listing-reference"></p>
@@ -125,6 +137,7 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 </main>
 <script type="module">
 import {db} from './config.js';
+import {mountListingGuestChat} from './listing-guest-chat.mjs';
 import { smokingPolicy, smokingPolicies } from './smoking-policy.js';
 import {mountAccessibility,listedAccessibility} from './accessibility-features.js';
 const $=id=>document.getElementById(id);
@@ -197,6 +210,9 @@ function loginForListing(p,page){
   const url=new URL(page,location.href);url.searchParams.set('role','tenant');url.searchParams.set('property',p.id);return url.href;
 }
 async function wirePropertyForms(client,p){
+  $('openListingChat').onclick=()=>{$('listingLiveChat').open=true;};
+  if(location.hash==='#listingLiveChat')$('listingLiveChat').open=true;
+  mountListingGuestChat(client,$('listingGuestChat'),p.id,$('listingGuestStart'));
   const label=address(p)+' · Property #'+ref(p.id);
   text('propertyReference','Property #'+ref(p.id));
   text('inquiryPropertyLabel',label);text('applicationPropertyLabel',label);
