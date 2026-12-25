@@ -1,0 +1,30 @@
+.rb-tenant-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rb-tenant-overview{max-width:600px;margin:22px auto;color:#142a2b}
+.rb-tenant-eyebrow{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:#52645e}
+.rb-tenant-overview #rbTenantWelcome{font-size:clamp(1.8rem,6vw,2.45rem);letter-spacing:-.04em;margin:4px 0}
+.rb-tenant-overview>p{color:#52645e}.rb-tenant-overview h3{font-size:1.2rem;margin:18px 0 10px}
+.rb-tenant-rows{background:#fff;border:1px solid #dce5e0;border-radius:16px;overflow:hidden}
+.rb-tenant-rows a{display:grid;grid-template-columns:36px minmax(0,1fr) 12px;gap:10px;align-items:center;min-height:62px;padding:12px;color:#142a2b;text-decoration:none}
+.rb-tenant-rows a+a{border-top:1px solid #e5ece8}.rb-tenant-rows a:hover{background:#edf7f2}
+.rb-tenant-rows a:focus-visible{outline:3px solid #155b91;outline-offset:-4px}
+.rb-tenant-icon{display:grid;place-items:center;width:36px;height:36px;background:#e6f3ef;color:#086350;font-weight:800;border-radius:9px}
+.rb-tenant-rows small{display:block;color:#52645e;font-size:.78rem}
+.rb-tenant-primary{display:block;text-align:center;padding:13px 10px;margin:16px 0 0;background:#086454;color:#fff;border-radius:10px;font-weight:750;text-decoration:none}
+.rb-tenant-primary:hover{background:#075244;color:#fff}
+.rb-tenant-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:8px}
+.rb-tenant-more a{display:flex;align-items:center;min-height:44px;padding:8px 11px;border:1px solid #dce5e0;border-radius:8px;color:#123f38}
+#rbTenantQuickNav{display:none}
+@media(max-width:700px){
+ .rb-tenant-redesign{background:#f7f9f8}
+ .rb-tenant-redesign main{padding:12px 14px calc(77px + env(safe-area-inset-bottom,0px))}
+ .rb-tenant-redesign #rbPortalNav[data-portal-role=tenant]{background:#0c3434;color:#fff}
+ .rb-tenant-redesign #rbPortalNav .rb-portal-brand{color:#fff}
+ .rb-tenant-redesign #rbPortalNav .rb-portal-name{font-size:.86rem}
+ .rb-tenant-redesign #rbPortalNav .rb-portal-tabs{display:none}
+ .rb-tenant-redesign #rbPortalNav :is(.rb-portal-home,.rb-portal-signout){background:transparent;color:#fff;border-color:#5c7b76;font-size:.76rem;padding:6px 8px}
+ #rbTenantQuickNav{display:grid;position:fixed;bottom:0;inset-inline:0;z-index:30;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:#fff;border-top:1px solid #dce5e0;padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+ #rbTenantQuickNav a{display:flex;flex-direction:column;min-height:45px;justify-content:center;align-items:center;width:auto;border:0;padding:3px;margin:0;color:#425953;background:white;font-size:.74rem;text-decoration:none;border-radius:8px}
+ #rbTenantQuickNav a span{font-size:1rem}
+ #rbTenantQuickNav a[aria-current]{background:#e5f2ed;color:#125a4c;font-weight:800}
+}
+@media print{#rbTenantQuickNav{display:none!important}}

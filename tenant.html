@@ -203,9 +203,10 @@ footer {
 <link rel="stylesheet" href="button-feedback.css?v=1">
 <script defer src="button-feedback.js?v=1"></script>
 <link rel="stylesheet" href="referrals.css?v=7">
+<link rel="stylesheet" href="tenant-overview.css?v=1">
 </head>
 
-<body>
+<body class="rb-tenant-redesign">
 
 <header id="rbFallbackHeader">
   <strong>
@@ -223,18 +224,22 @@ footer {
 
 <main hidden id="portal" style="display:none">
 
-<h1>Tenant Portal</h1>
+<h1 class="rb-tenant-sr">Tenant Portal</h1>
 <button type="button" id="tenantLogout" hidden>Sign out</button>
 
-<p>Manage your rental applications, leases and payments.</p>
+
 
 <section id="referrals" class="panel hidden"><h2>My Referrals</h2><div id="inviteTenant" aria-live="polite"></div></section>
 <section id="cleanup" class="panel hidden"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div></section>
-<section id="dashboard" class="panel">
+<section id="dashboard" class="rb-tenant-overview">
 
-<h2>Welcome to RentBoss1</h2>
-
-<p>Manage your rental experience from one convenient location.</p>
+<div class="rb-tenant-eyebrow">Tenant dashboard</div>
+<h2 id="rbTenantWelcome">Welcome back.</h2>
+<p>Manage your rental in one place.</p>
+<h3>Your next steps</h3>
+<div class="rb-tenant-rows"><a href="#application"><span class="rb-tenant-icon" aria-hidden="true">≡</span><span><strong>Rental application</strong><small>Review your application</small></span><span aria-hidden="true">›</span></a><a href="#messages"><span class="rb-tenant-icon" aria-hidden="true">▱</span><span><strong>Messages</strong><small>Open your conversations</small></span><span aria-hidden="true">›</span></a><a href="#leases"><span class="rb-tenant-icon" aria-hidden="true">✓</span><span><strong>My lease</strong><small>Review and sign agreements</small></span><span aria-hidden="true">›</span></a></div>
+<a href="#payments" class="rb-tenant-primary">Pay rent</a>
+<h3>Account status</h3>
 
 <div class="notice">
 
@@ -442,6 +447,8 @@ Once both parties have signed, choose Download signed PDF.
   <div id="historyMessageDelete"></div><div id="rbMessageHistory"></div>
 </section>
 
+<section id="tenantMore" class="panel hidden" aria-labelledby="rbTenantMoreTitle"><h2 id="rbTenantMoreTitle">More</h2><nav class="rb-tenant-more" aria-label="All tenant tools"><a href="#application">Rental application</a><a href="#screening">Background checks</a><a href="#payments">Pay rent</a><a href="#maintenance">Maintenance</a><a href="#messages">Messages</a><a href="#messageHistory">Message history</a><a href="#leases">My lease</a><a href="#referrals">My referrals</a><a href="#cleanup">Manage &amp; delete records</a></nav></section>
+<nav id="rbTenantQuickNav" aria-label="Tenant quick navigation"><a href="#dashboard" data-tenant-tab="dashboard"><span aria-hidden="true">⌂</span>Home</a><a href="#leases" data-tenant-tab="leases"><span aria-hidden="true">▤</span>Lease</a><a href="#messages" data-tenant-tab="messages"><span aria-hidden="true">▱</span>Messages</a><a href="#tenantMore" data-tenant-tab="tenantMore"><span aria-hidden="true">•••</span>More</a></nav>
 </main>
 
 <footer>
@@ -452,7 +459,7 @@ Once both parties have signed, choose Download signed PDF.
 
 function showSection(id) {
   if(!document.getElementById(id)?.matches('main > section'))return;
-  document.querySelectorAll("main section").forEach(section => {
+  document.querySelectorAll("main > section").forEach(section => {
     section.classList.add("hidden");
   });
 
@@ -508,12 +515,14 @@ const portalNav=createPortalNav(document.getElementById('rbPortalNav'),'tenant',
   onSignOut:()=>document.getElementById('tenantLogout').click(),
   onNavigate:id=>{if(!historyAllowed)return;history.replaceState(null,'','#'+id);showSection(id);window.scrollTo({top:0,behavior:'auto'});}
 });
-const historyButton = document.getElementById('messageHistoryTab');
+const tenantSection=hash=>hash==='#tenantMore'?'tenantMore':portalSection('tenant',hash);
 document.addEventListener('rb-section',e=>{
   portalNav.setActive(e.detail);
-  if(portalSection('tenant',location.hash)!==e.detail)history.replaceState(null,'','#'+e.detail);
+  const quick=['dashboard','leases','messages'].includes(e.detail)?e.detail:e.detail==='messageHistory'?'messages':'tenantMore';
+  for(const a of document.querySelectorAll('[data-tenant-tab]')){if(a.dataset.tenantTab===quick)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+  if(tenantSection(location.hash)!==e.detail)history.replaceState(null,'','#'+e.detail);
 });
-window.addEventListener('hashchange',()=>{if(historyAllowed)showSection(portalSection('tenant',location.hash));});
+window.addEventListener('hashchange',()=>{if(historyAllowed)showSection(tenantSection(location.hash));});
 window.addEventListener('pagehide',()=>portalNav.hide());
 const historyRefresh = document.getElementById('historyRefresh');
 let historyVersion = 0;
@@ -819,6 +828,7 @@ try {
   const client = await db();
   document.addEventListener('rb-section', e => {
     clearInvites();
+    if(historyAllowed && e.detail==='messageHistory')void loadMessageHistory(client);
     if(historyAllowed && e.detail==='referrals'){
       import('./referrals.js?v=10').then(view=>{
         inviteView=view;
@@ -833,7 +843,6 @@ document.getElementById('refreshShared').onclick=refreshShared;
 
   document.getElementById('refreshLinkedChecks').addEventListener('click',()=>void loadLinkedActions(client));
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
-  historyButton.addEventListener('click', () => void loadMessageHistory(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   const {watchPortal} = await import('./portal-session.js');
   const bindTenant = watchPortal(client, async () => {
@@ -868,15 +877,16 @@ document.getElementById('refreshShared').onclick=refreshShared;
       access.hidden = true;
       portal.hidden = false;
       portal.style.display = '';
-      portalNav.show({name:accountName(identity.data.user),active:portalSection('tenant',location.hash)});
+      document.getElementById('rbTenantWelcome').textContent='Hi, '+accountName(identity.data.user).split(/\s+/)[0]+'.';
+      portalNav.show({name:accountName(identity.data.user),active:tenantSection(location.hash)});
       if(!loaded){
         const host=document.createElement('div');
         document.getElementById('rentDestinations').replaceChildren(host);
         import('./payment-portals-v2.js').then(m=>m.tenant(client,host)).catch(()=>{host.textContent='Payment options unavailable.'});
-        showSection(portalSection('tenant',location.hash));
+        showSection(tenantSection(location.hash));
       }
       if (!document.getElementById('messageHistory').classList.contains('hidden') && !historyStatus.textContent) void loadMessageHistory(client);
-      if(portalSection('tenant',location.hash)!=='leases'&&!linkedLeases.childNodes.length)void loadLinkedActions(client);
+      if(tenantSection(location.hash)!=='leases'&&!linkedLeases.childNodes.length)void loadLinkedActions(client);
       if(!document.getElementById('recordCleanup').childNodes.length){
         import('./record-cleanup.js?v=delete-all2').then(m=>{if(check===version)m.mountRecordCleanup(client,document.getElementById('recordCleanup'),'tenant',async n=>{alert(n+' record(s) deleted. The dashboard will reload.');location.reload();});}).catch(e=>{document.getElementById('recordCleanup').textContent=e.message;});
       }
