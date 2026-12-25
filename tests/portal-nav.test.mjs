@@ -32,7 +32,7 @@ test('shared navigation is mounted on every HTML page with verified dashboard ga
  for(const page of ['index','property','login','register','screening-preview','referrals']){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');
   assert.match(html,/portal-nav\.css\?v=4/);
-  assert.ok(html.includes('public-portal-nav.js?v='+ '5'));
+  assert.ok(html.includes('public-portal-nav.js?v='+ '6'));
  }
  for(const [role,page] of [['landlord','landlord'],['tenant','tenant'],['admin','admin']]){
   const html=readFileSync(new URL('../'+page+'.html',import.meta.url),'utf8');

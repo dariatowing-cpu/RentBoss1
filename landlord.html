@@ -82,7 +82,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <a href="index.html">Home</a>
 <a href="login.html?role=landlord">Sign In</a>
 <button type="button" id="logout">Sign Out</button>
-<a href="referrals.html">$10.00 For Referral</a>
+<a href="referrals.html">$100.00 For Referral</a>
 </header>
 <div id="rbPortalNav" hidden></div>
 <main>
@@ -333,7 +333,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=aligned1';
+import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=management1';
