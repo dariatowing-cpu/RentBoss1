@@ -2,6 +2,7 @@ import {db} from './config.js';
 const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may earn $10 if you and your landlord sign a lease on RentBoss1 or if you become a paid landlord member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const subject='Join me on RentBoss1';
+const advertisementUrl='https://youtube.com/shorts/uMiAnVLg2fQ?is=4HVVtjq4TP-9ry8b';
 const invitation=url=>linkText+' '+url;
 const pasteApps=[
  ['Instagram','https://www.instagram.com/direct/inbox/'],
@@ -122,6 +123,18 @@ export async function loadPanel(root,client){
   const url='https://rentboss1.com/?invite='+data.code;
   const field=node('input');field.type='text';field.readOnly=true;field.value=url;field.setAttribute('aria-label','Your personal referral link');
   field.title='Your link ends in '+data.code.slice(-4)+'. Check these four characters before sharing.';
+  const videoField=node('input');videoField.type='text';videoField.readOnly=true;videoField.value=advertisementUrl;
+  videoField.setAttribute('aria-label','RentBoss1 YouTube advertisement link');
+  const videoActions=node('div');videoActions.className='invite-actions';
+  const copyVideo=node('button','Copy video link');copyVideo.type='button';
+  const videoStatus=node('p');videoStatus.setAttribute('role','status');
+  copyVideo.onclick=async()=>{
+   if(!current())return;
+   try{await navigator.clipboard.writeText(advertisementUrl);if(current())videoStatus.textContent='YouTube advertisement link copied.';}
+   catch{if(current()){videoField.focus();videoField.select();videoStatus.textContent='Copy the selected video link.';}}
+  };
+  const watchVideo=anchor('Watch on YouTube',advertisementUrl);watchVideo.setAttribute('data-network','YouTube');
+  videoActions.append(copyVideo,watchVideo);
   const actions=node('div');actions.className='invite-actions';
   function button(title,fn){const b=node('button',title);b.type='button';b.onclick=()=>{if(current())return fn();};actions.append(b);}
   button('Share & Earn $10',async()=>{
@@ -180,7 +193,7 @@ export async function loadPanel(root,client){
   const footer=node('div');footer.className='invite-footer';
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};
   footer.append(refresh,details);
-  root.replaceChildren(node('h3','Your personal referral link'),field,panel,status,node('p','Share with contacts using your device’s share menu. For Instagram, YouTube, TikTok and Messenger, copy the invitation and paste it into your post or message.'),
+  root.replaceChildren(node('h3','Your personal referral link'),field,node('h3','RentBoss1 YouTube advertisement'),videoField,videoActions,videoStatus,panel,status,node('p','Share with contacts using your device’s share menu. For Instagram, YouTube, TikTok and Messenger, copy the invitation and paste it into your post or message.'),
    node('p','Tenants and landlords can refer others. Earn $10 when a referred tenant and their landlord both sign a lease on RentBoss1. Earn $10 when a referred landlord’s first paid RentBoss1 membership is verified. Each referral earns one reward. Signups, approvals and renewals alone earn $0. When sharing your link, mention that you may earn a reward.'),
    count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'),results,footer);
  }catch{
