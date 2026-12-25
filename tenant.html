@@ -213,7 +213,7 @@ footer {
     <span style="color:#ffdf00">| Tenant</span>
   </strong>
   <a href="index.html" style="color:white">Home</a>
-<a href="referrals.html">$10.00 For Referral</a>
+<a href="referrals.html">$100.00 For Referral</a>
 </header>
 <div id="rbPortalNav" hidden></div>
 
@@ -497,7 +497,7 @@ async function openScreening(client) {
   }
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
-import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=aligned1';
+import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=referral100';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -820,7 +820,7 @@ try {
   document.addEventListener('rb-section', e => {
     clearInvites();
     if(historyAllowed && e.detail==='referrals'){
-      import('./referrals.js?v=8').then(view=>{
+      import('./referrals.js?v=9').then(view=>{
         inviteView=view;
         if(historyAllowed&&!document.getElementById('referrals').classList.contains('hidden'))void view.loadPanel(inviteTenant,client);
       }).catch(()=>{inviteTenant.textContent='Unable to load referrals. Please refresh.';});

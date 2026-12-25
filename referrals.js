@@ -141,7 +141,7 @@ export async function loadPanel(root,client){
   videoActions.append(copyBoth,copyVideo,watchVideo);
   const actions=node('div');actions.className='invite-actions';
   function button(title,fn){const b=node('button',title);b.type='button';b.onclick=()=>{if(current())return fn();};actions.append(b);}
-  button('Share & Earn $10',async()=>{
+  button('Share & Earn $100',async()=>{
    if(!navigator.share){more.open=true;more.querySelector('summary').focus();return;}
    try{await navigator.share({title:'RentBoss1',text:linkText,url});}
    catch(e){if(current()&&e.name!=='AbortError')status.textContent='Choose another app or copy the link.';}

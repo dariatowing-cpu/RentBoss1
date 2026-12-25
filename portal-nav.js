@@ -41,7 +41,7 @@ export function createPortalNav(root,role,{onNavigate,onSignOut,fallbackHeader,r
  const inner=node('div',undefined,'rb-portal-inner'),top=node('div',undefined,'rb-portal-top'),account=node('div',undefined,'rb-portal-account');
  const brand=link('RentBoss1','index.html','rb-portal-brand'),identity=node('div',undefined,'rb-portal-identity');
  const name=node('strong','','rb-portal-name'),badge=node('span','','rb-portal-role');identity.append(name,badge);
- const invite=link('$10.00 For Referral','referrals.html','rb-portal-home');
+ const invite=link('$100.00 For Referral','referrals.html','rb-portal-home');
  if(location.pathname.endsWith('/referrals.html'))invite.setAttribute('aria-current','page');
  account.append(brand,identity,invite);
  const actions=node('div',undefined,'rb-portal-actions'),roleSelect=node('select');

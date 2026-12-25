@@ -27,8 +27,9 @@ test('invitation survives registration and clears after signup',async()=>{
  assert.equal((await import('../referral.js?bad')).inviteCode,'');
 });
 test('menus and registration',()=>{
- for(const p of ['index','login','register','screening-preview','property','privacy','terms','referrals','landlord','tenant','admin'])assert.ok(read(p+'.html').includes('href="referrals.html">$10.00 For Referral')||read(p+'.html').includes('aria-current="page">$10.00 For Referral'));
+ for(const p of ['index','login','register','screening-preview','property','privacy','terms','referrals','landlord','tenant','admin'])assert.ok(read(p+'.html').includes('href="referrals.html">$100.00 For Referral')||read(p+'.html').includes('aria-current="page">$100.00 For Referral'));
  assert.match(read('portal-nav.js'),/\['referrals','My Referrals'\]/);
+ assert.ok(read('portal-nav.js').includes("link('$100.00 For Referral','referrals.html'"));
  assert.match(read('register.html'),/rb_invite:inviteCode/);
 });
 test('only personal links are shared and names are private by default',async()=>{
@@ -67,7 +68,7 @@ test('only personal links are shared and names are private by default',async()=>
  finally{if(clipboardDescriptor)Object.defineProperty(navigator,'clipboard',clipboardDescriptor);else delete navigator.clipboard;}
  assert.ok(JSON.stringify(root).includes('Private member'));
  assert.ok(JSON.stringify(root).includes('Sam'));
- for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333','Show all sharing options','Share & Earn $10','Instagram','TikTok','YouTube','QR code'])assert.ok(JSON.stringify(root).includes(v),v);
+ for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333','Show all sharing options','Share & Earn $100','Instagram','TikTok','YouTube','QR code'])assert.ok(JSON.stringify(root).includes(v),v);
  let resolve;
  const loading=loadPanel(root,{rpc:()=>new Promise(r=>resolve=r)});
  clearPanel(root);resolve({data});await loading;
