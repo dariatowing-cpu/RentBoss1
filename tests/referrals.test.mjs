@@ -51,20 +51,19 @@ test('only personal links are shared and names are private by default',async()=>
  const data={code:token,due_cents:1000,signups:[{role:'tenant',status:'Approved tenant',due_cents:0,name:null,date:'2026-12-24'},{role:'landlord',due_cents:1000,name:'Sam',date:'2026-12-24'}]};
  await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});
  const videoUrl='https://youtube.com/shorts/uMiAnVLg2fQ?is=4HVVtjq4TP-9ry8b';
- const [personalHeading,personalField,videoHeading,videoField,videoActions,videoStatus]=root.children;
- assert.equal(personalHeading.textContent,'Your personal referral link');
- assert.equal(personalField.value,url);
- assert.equal(videoHeading.textContent,'RentBoss1 YouTube advertisement');
- assert.equal(videoField.value,videoUrl);
- assert.equal(videoField.readOnly,true);
- const [copyVideo,watchVideo]=videoActions.children;
+ const [personalHeading,personalField,videoActions,videoStatus]=root.children;
+ assert.equal(personalHeading.textContent,'YouTube advertisement and your personal referral link');
+ assert.equal(personalField.tag,'textarea');
+ assert.equal(personalField.value,videoUrl+'\n\n'+url);
+ assert.equal(personalField.readOnly,true);
+ const [copyBoth,copyVideo,watchVideo]=videoActions.children;
  assert.equal(watchVideo.href,videoUrl);
  assert.equal(watchVideo.target,'_blank');
  assert.equal(watchVideo.rel,'noopener noreferrer');
  const captured=[];
  const clipboardDescriptor=Object.getOwnPropertyDescriptor(navigator,'clipboard');
  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>captured.push(v)}});
- try{await copyVideo.onclick();assert.deepEqual(captured,[videoUrl]);assert.equal(videoStatus.textContent,'YouTube advertisement link copied.');}
+ try{await copyBoth.onclick();assert.deepEqual(captured,[videoUrl+'\n\n'+url]);assert.equal(videoStatus.textContent,'Both links copied.');await copyVideo.onclick();assert.deepEqual(captured,[videoUrl+'\n\n'+url,videoUrl]);assert.equal(videoStatus.textContent,'YouTube advertisement link copied.');}
  finally{if(clipboardDescriptor)Object.defineProperty(navigator,'clipboard',clipboardDescriptor);else delete navigator.clipboard;}
  assert.ok(JSON.stringify(root).includes('Private member'));
  assert.ok(JSON.stringify(root).includes('Sam'));
