@@ -15,6 +15,7 @@ export const PORTAL_NAV = Object.freeze({
   ['adminApplications','Tenant Applications'],['adminMessages','Messages'],['adminLeases','Leases'],
   ['adminScreenings','Background Checks'],['adminPayments','Payment Instructions'],
   ['adminSubscriptions','Subscriptions'],
+  ['adminTools','Tools'],
   ['adminCleanup','Manage & Delete Records']]}
 });
 const roleKey='rb_verified_portal_role';
