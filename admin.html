@@ -31,13 +31,13 @@ dialog::backdrop {background:#103b4088}
 #feedback {color:#b32635}
 .rb-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}.rb-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rb-delete-check{font-weight:bold}.item{padding:12px;margin:8px 0;border:1px solid #dce5eb;border-radius:9px;overflow-wrap:anywhere}
 @media(max-width:700px){
- #adminTenants table,#adminTenants tbody{display:block;width:100%}
- #adminTenants thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- #adminTenants tr{display:block;border:1px solid #dce5eb;border-radius:9px;padding:10px;margin:12px 0}
- #adminTenants td{display:block;padding:8px;overflow-wrap:anywhere}
- #adminTenants td::before{content:attr(data-label);display:block;font-size:12px;color:#526578;font-weight:bold;margin-bottom:3px}
- #adminTenants td:last-child{border-bottom:0}
- #adminTenants button{min-height:44px}
+ :is(#adminTenants,#adminLandlords) :is(table,tbody){display:block;width:100%}
+ :is(#adminTenants,#adminLandlords) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ :is(#adminTenants,#adminLandlords) tr{display:block;border:1px solid #dce5eb;border-radius:9px;padding:10px;margin:12px 0}
+ :is(#adminTenants,#adminLandlords) td{display:block;padding:8px;overflow-wrap:anywhere}
+ :is(#adminTenants,#adminLandlords) td::before{content:attr(data-label);display:block;font-size:12px;color:#526578;font-weight:bold;margin-bottom:3px}
+ :is(#adminTenants,#adminLandlords) td:last-child{border-bottom:0}
+ :is(#adminTenants,#adminLandlords) button{min-height:44px}
 }
 </style>
 <link rel="stylesheet" href="button-feedback.css?v=1">
@@ -97,8 +97,8 @@ dialog::backdrop {background:#103b4088}
 <p id="account" hidden></p>
 <h3>Needs your attention</h3>
 <div class="adminApprovals">
-<a href="#adminLandlords"><span><strong>Landlord approvals</strong><small>Review pending landlord accounts</small></span><span id="adminPendingLandlords" aria-live="polite" class="adminBadge">—</span></a>
-<a href="#adminTenants"><span><strong>Tenant approvals</strong><small>Review pending tenant accounts</small></span><span id="adminPendingTenants" aria-live="polite" class="adminBadge">—</span></a>
+<a href="#pending-landlords"><span><strong>Landlord approvals</strong><small>Review pending landlord accounts</small></span><span id="adminPendingLandlords" aria-live="polite" class="adminBadge">—</span></a>
+<a href="#pending-tenants"><span><strong>Tenant approvals</strong><small>Review pending tenant accounts</small></span><span id="adminPendingTenants" aria-live="polite" class="adminBadge">—</span></a>
 </div>
 <button id="refresh" type="button">Refresh Dashboard</button>
 <button id="openTenantAccounts" type="button" class="secondary">Tenant Accounts</button>
@@ -114,11 +114,12 @@ dialog::backdrop {background:#103b4088}
 </section>
 
 <section class="card" id="adminLandlords">
-<h2>Landlord Accounts</h2><p id="landlordNote"></p>
+<h2>Landlord Accounts</h2><p id="landlordNote" role="status"></p>
+<label for="landlordFilter">Account status</label> <select id="landlordFilter"><option value="all">All accounts</option><option value="pending">Pending only</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
 <div class="scroll">
 <table>
 <thead>
-<tr><th>Name</th><th>Status</th><th>Actions</th></tr>
+<tr><th>Account</th><th>Registered</th><th>Details to review</th><th>Status</th><th>Actions</th></tr>
 </thead>
 <tbody id="landlords"></tbody>
 </table>
@@ -128,9 +129,9 @@ dialog::backdrop {background:#103b4088}
 <section class="card" id="adminTenants">
 <h2>Tenant Accounts</h2>
 <p id="tenantNote" role="status"></p>
-<label for="tenantFilter">Account status</label> <select id="tenantFilter"><option value="all">All accounts</option><option value="pending">Pending</option><option value="Unassigned">Unassigned</option><option value="approved">Approved</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select> <button id="refreshTenants" type="button">Refresh tenant accounts</button>
+<label for="tenantFilter">Account status</label> <select id="tenantFilter"><option value="all">All accounts</option><option value="pending">Pending only</option><option value="Unassigned">Unassigned</option><option value="approved">Approved</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select> <button id="refreshTenants" type="button">Refresh tenant accounts</button>
 <div class="scroll"><table>
-<thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
+<thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Details to review</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody id="tenants"></tbody></table></div>
 </section>
 <section class="card" id="adminCleanup"><h2>Manage &amp; Delete Records</h2><div id="recordCleanup"></div><details class="adminDanger"><summary>Destructive message actions</summary><p>This action permanently deletes messages. Use it only when you intend to clear them.</p><button type="button" class="danger" id="clearMessages">Delete All Messages</button></details></section>
@@ -170,6 +171,7 @@ dialog::backdrop {background:#103b4088}
 </form></dialog>
 
 <script type="module">
+import { queueTarget, filterApprovalRows, missingApprovalFields } from './admin-approval-queue.mjs?v=1';
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
 import { mountTwilioAdmin,clearTwilioAdmin } from './twilio-admin.js?v=1';
 import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=admin-tools1';
@@ -180,7 +182,19 @@ const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  onNavigate:id=>{if(el('dashboard').hidden)return;history.replaceState(null,'','#'+id);showAdminSection(id);window.scrollTo({top:0,behavior:'auto'});}
 });
 const adminSections=[...PORTAL_NAV.admin.tabs,['adminMore','More']];
-const adminHash=()=>location.hash==='#adminMore'?'adminMore':portalSection('admin',location.hash);
+const adminHash=()=>queueTarget(location.hash)?.section||(location.hash==='#adminMore'?'adminMore':portalSection('admin',location.hash));
+function applyQueueFilter(){
+ const target=queueTarget(location.hash);
+ if(!target)return false;
+ const select=el(target.kind+'Filter');
+ if(select.value==='pending')return false;
+ select.value='pending';return true;
+}
+function onAccountFilter(){
+ const target=queueTarget(location.hash);
+ if(target&&el(target.kind+'Filter').value!=='pending')history.replaceState(null,'','#'+target.section);
+ return refresh();
+}
 for(const [id,label] of PORTAL_NAV.admin.tabs){
  const a=document.createElement('a');a.href='#'+id;a.textContent=label;el('adminMoreLinks').append(a);
 }
@@ -201,7 +215,14 @@ function setPendingCount(id,rows,unavailable=false){
  if(count===null)badge.setAttribute('aria-label','Count unavailable');else badge.removeAttribute('aria-label');
 }
 el('openTenantAccounts').onclick=()=>{location.hash='adminTenants';showAdminSection('adminTenants');};
-window.addEventListener('hashchange',()=>{if(!el('dashboard').hidden)showAdminSection(adminHash());});
+window.addEventListener('hashchange',()=>{
+ if(el('dashboard').hidden)return;
+ const changed=applyQueueFilter(), section=adminHash();showAdminSection(section);
+ if(queueTarget(location.hash)){
+  const heading=el(section).querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});window.scrollTo(0,0);
+ }
+ if(changed)void refresh();
+});
 window.addEventListener('pagehide',()=>portalNav.hide());
 let supabase;
 let protectedAdminIds=new Set();
@@ -294,6 +315,7 @@ async function checkAdmin() {
   el('dashboard').hidden = false;
   el('logout').hidden = false;
   el('account').textContent = '';
+  applyQueueFilter();
   const section=adminHash();
   showAdminSection(section);
   portalNav.show({name:accountName(auth.user),active:section});
@@ -567,8 +589,7 @@ async function loadTenants() {
   const checkedTenants=new Set(Object.values(checks.data||{}));
   if(checks.error)el('tenantNote').textContent+=' Background check status unavailable.';
   const addTenant=await controls('tenant',body);
-  for (const row of data || []) {
-    if(row.status==='deleted'||protectedAdminIds.has(String(row.id))||(el('tenantFilter').value!=='all'&&el('tenantFilter').value!==row.status))continue;
+  for (const row of filterApprovalRows(data,el('tenantFilter').value,protectedAdminIds)) {
     const tr = document.createElement('tr');
     const action = cell('');
     for (const [decision,label] of Object.entries({approved:row.status==='suspended'?'Reactivate':'Approve',rejected:'Reject',pending:'Pending',suspended:'Suspend'})) {
@@ -580,21 +601,24 @@ async function loadTenants() {
       action.append(button);
     }
     action.append(editButton('tenant',row,direct));
-    tr.append(cell(row.full_name || 'Name not provided'),cell(row.email || '—'),cell(row.phone || '—'),cell(row.created_at?new Date(row.created_at).toLocaleDateString():'—'),cell(row.status || 'Setup required'),action);
+    tr.append(cell(row.full_name || 'Name not provided'),cell(row.email || '—'),cell(row.phone || '—'),cell(registrationDate(row)),cell(approvalReview(row)),cell(row.status || 'Setup required'),action);
     if(checkedTenants.has(row.id)){
       const mark=document.createElement('div');
       mark.textContent='Background check completed';
       tr.cells[0].append(mark);
     }
     addTenant(tr,row,action);
-    Array.from(tr.cells).forEach((td,i)=>td.dataset.label=['Name','Email','Phone','Registered','Status','Actions'][i]);
+    Array.from(tr.cells).forEach((td,i)=>td.dataset.label=['Name','Email','Phone','Registered','Details to review','Status','Actions'][i]);
     body.append(tr);
   }
   if(!body.rows.length&&data.length)el('tenantNote').textContent+=' No accounts match this filter.';
   return !error;
 }
 
-el('tenantFilter').onchange=()=>refresh();
+el('tenantFilter').onchange=onAccountFilter;
+el('landlordFilter').onchange=onAccountFilter;
+function registrationDate(row){const date=new Date(row.created_at??'');return Number.isFinite(date.getTime())?date.toLocaleString():'—';}
+function approvalReview(row){const fields=missingApprovalFields(row);return fields.length?'Not on file: '+fields.join(', '):'Basic details present';}
 el('refreshTenants').onclick=()=>refresh();
 
 async function loadLandlords() {
@@ -610,16 +634,19 @@ async function loadLandlords() {
   if (error || !data?.length) {
     const tr = document.createElement('tr');
     const td = cell(error ? error.message : 'No landlord accounts found.');
-    td.colSpan = 3;
+    td.colSpan = 5;
     tr.append(td);
     tbody.append(tr);
     return !error;
   }
 
-  for (const landlord of data) {
-    if(protectedAdminIds.has(String(landlord.id)))continue;
+  const rows=filterApprovalRows(data,el('landlordFilter').value,protectedAdminIds);
+  if(!rows.length)el('landlordNote').textContent+=' No accounts match this filter.';
+  for (const landlord of rows) {
     const tr = document.createElement('tr');
-    tr.append(cell(landlord.full_name || landlord.id), cell(landlord.status));
+    const account=cell(landlord.full_name||'Name not provided');
+    if(landlord.email){const line=document.createElement('div');line.textContent=landlord.email;account.append(line);}
+    tr.append(account,cell(registrationDate(landlord)),cell(approvalReview(landlord)),cell(landlord.status||'Setup required'));
     const actions = cell('');
 
     for (const status of ['approved','rejected','pending']) {
@@ -636,6 +663,7 @@ async function loadLandlords() {
     actions.append(editButton('landlord',landlord,direct));
     tr.append(actions);
     addLandlord(tr,landlord,actions);
+    Array.from(tr.cells).forEach((td,i)=>td.dataset.label=['Account','Registered','Details to review','Status','Actions'][i]);
     tbody.append(tr);
   }
   return true;
