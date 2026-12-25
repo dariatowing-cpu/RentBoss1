@@ -23,7 +23,10 @@ vm.runInContext(html.slice(html.indexOf('async function profiles(kind)'),html.in
  assert.doesNotMatch(html,/Delete access|Access deleted/);
  assert.match(html,/Delete Selected Forever/);assert.match(html,/Delete Forever/);
  assert.match(html,/kind==='tenant'\?\['Approve','Pending','Suspend','Reactivate','Reject','Archive','Restore','Delete'\]/);
- assert.match(html,/if\(row\.status==='deleted'\|\|protectedAdminIds/);
+ assert.match(html,/filterApprovalRows\(data,el\('tenantFilter'\)\.value,protectedAdminIds\)/);
+ const {filterApprovalRows}=await import('../admin-approval-queue.mjs');
+ const visible=filterApprovalRows([{id:'deleted',status:'deleted'},{id:'admin',status:'pending'},{id:'tenant',status:'pending'}],'all',new Set(['admin']));
+ assert.deepEqual(visible.map(row=>row.id),['tenant']);
  assert.match(html,/rb_admin_tenant_accounts'\s*,\s*\{target:row.id,changes\}/);
  console.log('PASS: verified roster RPC, 100-row pagination, unassigned visibility, empty/error separation, navigation, edit and permanent deletion and hidden legacy records.');
 })().catch(e=>{console.error(e);process.exitCode=1});
