@@ -44,12 +44,12 @@ test('only personal links are shared and names are private by default',async()=>
  assert.equal(gmail.searchParams.get('view'),'cm');
  assert.equal(gmail.searchParams.get('su'),'Join me on RentBoss1');
  const body=gmail.searchParams.get('body');
- assert.ok(body.includes('$10')&&body.endsWith(url));
+ assert.ok(body.includes('$100 ')&&body.endsWith(url));
  for(const [userAgent,separator] of [['Android','?'],['iPhone','&']]){
   assert.equal(new Map(shareLinks(url,{userAgent})).get('Text message'),'sms:'+separator+'body='+encodeURIComponent(body));
  }
  for(const [,link] of links)assert.ok(decodeURIComponent(link).includes(url));
- const data={code:token,due_cents:1000,signups:[{role:'tenant',status:'Approved tenant',due_cents:0,name:null,date:'2026-12-24'},{role:'landlord',due_cents:1000,name:'Sam',date:'2026-12-24'}]};
+ const data={code:token,due_cents:10000,signups:[{role:'tenant',status:'Approved tenant',due_cents:0,name:null,date:'2026-12-24'},{role:'landlord',due_cents:10000,reward_cents:10000,name:'Sam',date:'2026-12-24'}]};
  await loadPanel(root,{rpc:async key=>{assert.equal(key,'rb_my_referrals');return {data}}});
  const videoUrl='https://youtube.com/shorts/uMiAnVLg2fQ?is=4HVVtjq4TP-9ry8b';
  const [personalHeading,personalField,videoActions,videoStatus]=root.children;
@@ -68,19 +68,32 @@ test('only personal links are shared and names are private by default',async()=>
  finally{if(clipboardDescriptor)Object.defineProperty(navigator,'clipboard',clipboardDescriptor);else delete navigator.clipboard;}
  assert.ok(JSON.stringify(root).includes('Private member'));
  assert.ok(JSON.stringify(root).includes('Sam'));
- for(const v of ['Total due to you: $10.00','Approved tenant','Landlord','$0.00','table','3333','Show all sharing options','Share & Earn $100','Instagram','TikTok','YouTube','QR code'])assert.ok(JSON.stringify(root).includes(v),v);
+ for(const v of ['Total due to you: $100.00','Approved tenant','Landlord','$0.00','table','3333','Show all sharing options','Share & Earn $100','Instagram','TikTok','YouTube','QR code'])assert.ok(JSON.stringify(root).includes(v),v);
  let resolve;
  const loading=loadPanel(root,{rpc:()=>new Promise(r=>resolve=r)});
  clearPanel(root);resolve({data});await loading;
  assert.equal(root.children.length,0);
 });
-test('signup rows distinguish tenant, pending, due and paid rewards',async()=>{
+test('new and historical reward amounts are displayed accurately',async()=>{
  const {rewardMessage}=await import('../referrals.js');
- assert.match(rewardMessage({role:'tenant'}),/both sign a lease/);
- assert.match(rewardMessage({role:'tenant',due_cents:1000}),/\$10\.00 due to you · Lease signed/);
- assert.equal(rewardMessage({role:'tenant',status:'Reward paid'}),'$10.00 reward paid');
- const landlord={role:'landlord',due_cents:0};
- assert.match(rewardMessage(landlord),/\$10\.00 when/);
- assert.match(rewardMessage({...landlord,due_cents:1000}),/\$10\.00 due/);
- assert.equal(rewardMessage({...landlord,status:'Reward paid'}),'$10.00 reward paid');
+ for(const role of ['tenant','landlord']){
+  assert.match(rewardMessage({role,due_cents:0}),/\$100\.00 when/);
+  for(const cents of [1000,10000]){
+   const dollars='$'+(cents/100).toFixed(2);
+   assert.ok(rewardMessage({role,due_cents:cents,reward_cents:cents}).startsWith(dollars+' due to you'));
+   assert.equal(rewardMessage({role,status:'Reward paid',due_cents:0,reward_cents:cents}),dollars+' reward paid');
+  }
+  assert.equal(rewardMessage({role,status:'Reward paid'}),'Reward paid · amount unavailable');
+ }
+});
+test('admin settlement prompts use the credited amount and terms describe both events',()=>{
+ const admin=read('admin.html');
+ assert.ok(admin.includes("const amount=settle?'$'+(entry.due_cents/100).toFixed(2):'$100.00'"));
+ assert.ok(admin.includes("Record '+amount+' paid"));
+ assert.ok(admin.includes("No funds transferred"));
+ const terms=read('terms.html');
+ assert.ok(terms.includes('$100 USD'));
+ assert.ok(terms.includes('first paid RentBoss1 membership verified'));
+ assert.ok(terms.includes('first qualifying lease'));
+ assert.ok(terms.includes('retain their original amount'));
 });

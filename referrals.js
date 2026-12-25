@@ -1,5 +1,5 @@
 import {db} from './config.js';
-const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may earn $10 if you and your landlord sign a lease on RentBoss1 or if you become a paid landlord member.';
+const linkText='Join me on RentBoss1 to manage rentals or apply for a home. I may earn $100 if you and your landlord sign a lease on RentBoss1 or if you become a paid landlord member.';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const subject='Join me on RentBoss1';
 const advertisementUrl='https://youtube.com/shorts/uMiAnVLg2fQ?is=4HVVtjq4TP-9ry8b';
@@ -97,15 +97,11 @@ function sharePanel(url,current,actions){
 }
 const dollars=cents=>Number.isSafeInteger(cents)?'$'+(cents/100).toFixed(2):'—';
 export function rewardMessage(item){
- if(item.role==='tenant'){
-  if(item.status==='Reward paid')return '$10.00 reward paid';
-  if(item.due_cents===1000)return '$10.00 due to you · Lease signed';
-  return '$10.00 when the tenant and landlord both sign a lease';
- }
- if(item.role!=='landlord')return item.status||'Signup confirmed';
- if(item.status==='Reward paid')return '$10.00 reward paid';
- if(item.due_cents===1000)return '$10.00 due to you · Paid membership verified';
- return '$10.00 when the landlord you referred activates a paid membership';
+ if(item.role!=='tenant'&&item.role!=='landlord')return item.status||'Signup confirmed';
+ const tenant=item.role==='tenant';
+ if(item.status==='Reward paid')return Number.isSafeInteger(item.reward_cents)&&item.reward_cents>0?dollars(item.reward_cents)+' reward paid':'Reward paid · amount unavailable';
+ if(Number.isSafeInteger(item.due_cents)&&item.due_cents>0)return dollars(item.due_cents)+' due to you · '+(tenant?'Lease signed':'Paid membership verified');
+ return tenant?'$100.00 when the tenant and landlord both sign a lease':'$100.00 when the landlord you referred activates a paid membership';
 }
 const pending=new WeakMap();
 export function clearPanel(root){
@@ -198,7 +194,7 @@ export async function loadPanel(root,client){
   const refresh=node('button','Refresh referrals');refresh.type='button';refresh.onclick=()=>{if(current())void loadPanel(root,client);};
   footer.append(refresh,details);
   root.replaceChildren(node('h3','YouTube advertisement and your personal referral link'),field,videoActions,videoStatus,panel,status,node('p','Share with contacts using your device’s share menu. For Instagram, YouTube, TikTok and Messenger, copy the invitation and paste it into your post or message.'),
-   node('p','Tenants and landlords can refer others. Earn $10 when a referred tenant and their landlord both sign a lease on RentBoss1. Earn $10 when a referred landlord’s first paid RentBoss1 membership is verified. Each referral earns one reward. Signups, approvals and renewals alone earn $0. When sharing your link, mention that you may earn a reward.'),
+   node('p','Tenants and landlords can refer others. Earn $100 when a referred tenant and their landlord both sign a lease on RentBoss1. Earn $100 when a referred landlord’s first paid RentBoss1 membership is verified. Each referral earns one reward. Signups, approvals and renewals alone earn $0. Previously earned rewards retain their original amount. When sharing your link, mention that you may earn a reward.'),
    count,node('p',data.signups.length?'First names appear only with permission. Dates are shown in UTC.':'New signups appear after email confirmation.'),results,footer);
  }catch{
   if(!current())return;

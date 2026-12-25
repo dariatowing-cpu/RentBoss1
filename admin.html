@@ -119,7 +119,7 @@ dialog::backdrop {background:#103b4088}
 <h2>Landlord Subscriptions</h2>
 <div id="subscriptions"></div>
 <h3>Referral rewards</h3>
-<p>Tenant referrals earn $10 automatically when both parties sign their first qualifying lease. Verify the first paid RentBoss1 landlord membership in Stripe before crediting $10. Exclude rent, trials, renewals and test payments. Record a payout only after sending it separately.</p>
+<p>Tenant referrals earn $100 automatically when both parties sign their first qualifying lease. Verify the first paid RentBoss1 landlord membership in Stripe before crediting $100. Previously earned rewards retain their original amount. Exclude rent, trials, renewals and test payments. Record a payout only after sending it separately.</p>
 <div id="referralReview" class="rb-ref-table" tabindex="0"></div>
 </section>
 </div>
@@ -615,13 +615,15 @@ async function loadReferralReview(){
    tr.append(cell(entry.inviter),cell(entry.email||'Former member'),cell(entry.signup_role),cell(entry.signup_date),cell(entry.status),cell('$'+(entry.due_cents/100).toFixed(2)),action);
    if(entry.paid_at||(!entry.reward_id&&entry.signup_role!=='landlord'))continue;
    const settle=!!entry.reward_id;
+   if(settle&&(!Number.isSafeInteger(entry.due_cents)||entry.due_cents<=0))continue;
+   const amount=settle?'$'+(entry.due_cents/100).toFixed(2):'$100.00';
    const button=document.createElement('button');button.type='button';
-   button.textContent=settle?'Record $10 paid':'Verify paid membership';
+   button.textContent=settle?'Record '+amount+' paid':'Verify paid membership';
    button.onclick=async()=>{
     if(!current())return;
-    const ref=prompt(settle?'Enter the reference for the $10 already paid to '+entry.inviter+'. This does not transfer money.':'Check Stripe for a successful live RentBoss1 landlord membership payment for '+entry.email+'. Match the payment link client reference to '+entry.member_id+'. Enter the paid Stripe invoice ID (in_…).');
+    const ref=prompt(settle?'Enter the reference for the '+amount+' already paid to '+entry.inviter+'. This does not transfer money.':'Check Stripe for a successful live RentBoss1 landlord membership payment for '+entry.email+'. Match the payment link client reference to '+entry.member_id+'. Enter the paid Stripe invoice ID (in_…).');
     if(!ref?.trim()||!current())return;
-    if(!confirm(settle?'Confirm you already paid '+entry.inviter+' $10 for this referral?':'Confirm you verified a paid landlord membership for '+entry.email+' on invoice '+ref.trim()+'? This credits '+entry.inviter+' $10.'))return;
+    if(!confirm(settle?'Confirm you already paid '+entry.inviter+' '+amount+' for this referral?':'Confirm you verified a paid landlord membership for '+entry.email+' on invoice '+ref.trim()+'? This credits '+entry.inviter+' '+amount+'.'))return;
     button.disabled=true;
     try{
      const result=await supabase.rpc('rb_manage_referrals',{action:settle?'settle':'verify',target:entry.reward_id||entry.member_id,proof:ref.trim()});
