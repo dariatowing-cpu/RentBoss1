@@ -75,6 +75,7 @@ dialog::backdrop {background:#103b4088}
 <button type="button" class="danger" id="clearMessages">Delete All Messages</button>
 <button id="refresh">Refresh Dashboard</button>
 <button id="openTenantAccounts" type="button">Tenant Accounts</button>
+<div id="twilioAdmin" style="margin-top:24px"></div>
 </section>
 
 <section class="card" id="adminLandlords">
@@ -135,6 +136,7 @@ dialog::backdrop {background:#103b4088}
 
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
+import { mountTwilioAdmin,clearTwilioAdmin } from './twilio-admin.js?v=1';
 import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=aligned1';
 const el = id => document.getElementById(id);
 const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
@@ -188,6 +190,7 @@ function showLogin() {
   portalNav.hide();
   ++referralLoad;el('referralReview').replaceChildren();
   protectedAdminIds.clear();
+  clearTwilioAdmin(el('twilioAdmin'));
   for(const [id] of adminDeletionSections)el(id).replaceChildren();
   dialog.close();
   el('tenants').replaceChildren();
@@ -636,6 +639,8 @@ async function refresh() {
   try {
     if (!await checkAdmin()) return;
     message('Loading dashboard...');
+    clearTwilioAdmin(el('twilioAdmin'));
+    mountTwilioAdmin(el('twilioAdmin'),supabase,{canAct:()=>!el('dashboard').hidden});
     if(!el('recordCleanup').childNodes.length){
       try{const {mountRecordCleanup}=await import('./record-cleanup.js?v=delete-all2');mountRecordCleanup(supabase,el('recordCleanup'),'admin',()=>refresh());}catch(e){el('recordCleanup').textContent='Record cleanup module unavailable: '+e.message;}
     }
