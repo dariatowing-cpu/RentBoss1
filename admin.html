@@ -78,6 +78,13 @@ dialog::backdrop {background:#103b4088}
 <div id="twilioAdmin" style="margin-top:24px"></div>
 </section>
 
+<section class="card" id="adminTools" hidden>
+<h2>Tools</h2>
+<h3>Upload-Post</h3>
+<p>Manage RentBoss1 social media accounts, video advertisements and scheduled posts.</p>
+<a class="button" href="https://app.upload-post.com/" target="_blank" rel="noopener noreferrer">Open Upload-Post (opens in a new tab)</a>
+</section>
+
 <section class="card" id="adminLandlords">
 <h2>Landlord Accounts</h2><p id="landlordNote"></p>
 <div class="scroll">
@@ -137,7 +144,7 @@ dialog::backdrop {background:#103b4088}
 <script type="module">
 import { mountCategoryDeletion } from './record-cleanup.js?v=delete-all2';
 import { mountTwilioAdmin,clearTwilioAdmin } from './twilio-admin.js?v=1';
-import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=referral100';
+import {createPortalNav,PORTAL_NAV,accountName,portalSection} from './portal-nav.js?v=admin-tools1';
 const el = id => document.getElementById(id);
 const portalNav=createPortalNav(el('rbPortalNav'),'admin',{
  fallbackHeader:el('rbFallbackHeader'),refreshButton:el('refresh'),
