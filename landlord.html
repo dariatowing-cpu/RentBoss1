@@ -78,6 +78,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <script defer src="button-feedback.js?v=1"></script>
 <link rel="stylesheet" href="help-chat.css?v=1">
 <link rel="stylesheet" href="live-conversation.css?v=1">
+<link rel="stylesheet" href="landlord-tools-hub.css?v=1">
 </head>
 <body class="rb-landlord-overview-page">
 <header id="rbFallbackHeader">
@@ -303,7 +304,32 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 </section>
 <section class="card" id="toolsSection" hidden>
 <h2>Tools</h2>
-<div class="grid rb-tool-links" aria-label="Landlord tools">
+<div class="rb-landlord-tools">
+<details id="rbToolsLedger" class="rb-tool-detail">
+  <summary>Rent ledger and reminder drafts</summary>
+  <p class="muted">Review recorded rent activity and preview a reminder. Formal notices and credit reporting are separate.</p>
+  <div id="rbToolsLedgerRoot"></div>
+</details>
+<details id="rbToolsNY" class="rb-tool-detail">
+  <summary>New York forms and move-in / move-out</summary>
+  <p>Check the rules for the property’s location and rental type before using any form. These links open official resources. RentBoss1 does not select, file, or serve legal notices for you.</p>
+  <ul class="rb-tools-resource-list">
+    <li><a href="https://www.nycourts.gov/courts/10th-jd-suffolk/suffolk-county-district-courts/suffolk-district-landlord-and-tenant-court" target="_blank" rel="noopener noreferrer">Suffolk District Court: landlord–tenant forms and guidance</a><small>Local forms, filing information and landlord–tenant FAQs.</small></li>
+    <li><a href="https://www.nycourts.gov/help/homes-evictions/starting-case-outside-nyc" target="_blank" rel="noopener noreferrer">New York Courts: starting a case outside NYC</a><small>Find the correct court and distinguish nonpayment from holdover cases.</small></li>
+    <li><a href="https://www.nycourts.gov/help/diy-forms/landlord-nonpayment-eviction-petition-written-rent-demand-program" target="_blank" rel="noopener noreferrer">New York Courts: nonpayment DIY form program</a><small>Check the program’s eligibility before using it.</small></li>
+    <li><a href="https://ag.ny.gov/publications/residential-tenants-rights-guide" target="_blank" rel="noopener noreferrer">New York Attorney General: residential tenants’ rights</a><small>Official guidance on deposits, inspections and tenant protections.</small></li>
+    <li><a href="https://hcr.ny.gov/leases" target="_blank" rel="noopener noreferrer">New York Homes and Community Renewal: leases</a><small>Resources on lease renewals and rent-regulated housing.</small></li>
+  </ul>
+  <a class="button secondary" href="resources/rentboss1-move-checklists.txt" download>Download move-in and move-out checklists</a>
+</details>
+<details id="rbToolsUpkeep" class="rb-tool-detail">
+  <summary>Property calendar and repair log</summary>
+  <p class="muted">Keep upcoming property work separate from rent notices and tenant reports.</p>
+  <div id="rbToolsUpkeepRoot"></div>
+</details>
+</div>
+<h3>Other landlord tools</h3>
+<div class="grid rb-tool-links" aria-label="Other landlord tools">
 <a class="button" href="#marketingSection">Marketing</a>
 <a class="button" href="#tenantSection">Manage tenants</a>
 <a class="button" href="#leaseSection">Lease tools</a>
@@ -353,6 +379,7 @@ async function openScreening(client,ref) {
 }
 import { watchPortal } from './portal-session.js';
 import { mountLiveConversation } from './live-conversation.mjs?v=1';
+import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=1';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
@@ -373,6 +400,7 @@ const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('r
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
 let closeLiveConversation=()=>{};
+let closeLandlordTools=()=>{};
 const overviewCounts={listing:null,portal:null,messages:null,draft:null,ny:null};
 function renderOverviewCounts(){
   const {listing,portal,messages,draft,ny}=overviewCounts;
@@ -2378,6 +2406,7 @@ $('refresh').onclick=async()=>{
 };
 function lock(message){
   closeLiveConversation();
+  closeLandlordTools();
   openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();
@@ -2509,6 +2538,8 @@ async function initialize(){
     closeLiveConversation();
     const chatOwner=userId;
     closeLiveConversation=mountLiveConversation($('rbLiveConversation'),supabase,()=>authorized&&userId===chatOwner);
+    closeLandlordTools();
+    closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1')}});
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
     signup.searchParams.set('client_reference_id',userId);
@@ -2528,6 +2559,7 @@ async function initialize(){
 // A restored browser-history page must not display data from an old session.
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
+  closeLandlordTools();
   openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();closeUnpaid();unpaidVersion++;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;
