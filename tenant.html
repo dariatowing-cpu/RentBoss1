@@ -239,7 +239,7 @@ footer {
 <h2 id="rbTenantWelcome">Welcome back.</h2>
 <p>Manage your rental in one place.</p>
 <h3>Your next steps</h3>
-<div class="rb-tenant-rows"><a href="#application"><span class="rb-tenant-icon" aria-hidden="true">≡</span><span><strong>Rental application</strong><small>Review your application</small></span><span aria-hidden="true">›</span></a><a href="#messages"><span class="rb-tenant-icon" aria-hidden="true">▱</span><span><strong>Messages</strong><small>Open your conversations</small></span><span aria-hidden="true">›</span></a><a href="#leases"><span class="rb-tenant-icon" aria-hidden="true">✓</span><span><strong>My lease</strong><small>Review and sign agreements</small></span><span aria-hidden="true">›</span></a></div>
+<div class="rb-tenant-rows"><a href="#application"><span class="rb-tenant-icon" aria-hidden="true">≡</span><span><strong>Rental application</strong><small>Review your application</small></span><span aria-hidden="true">›</span></a><a href="#messages"><span class="rb-tenant-icon" aria-hidden="true">▱</span><span><strong>Live Messages</strong><small>Chat with your landlord</small></span><span aria-hidden="true">›</span></a><a href="#leases"><span class="rb-tenant-icon" aria-hidden="true">✓</span><span><strong>My lease</strong><small>Review and sign agreements</small></span><span aria-hidden="true">›</span></a></div>
 <a href="#payments" class="rb-tenant-primary">Pay rent</a>
 <h3>Account status</h3>
 
@@ -424,7 +424,7 @@ Once both parties have signed, choose Download signed PDF.
 
 <section id="messages" class="panel hidden">
 
-<h2>Contact Your Landlord</h2>
+<h2>Live Messages</h2>
 <div id="rbLiveConversation"></div><div id="tenantMessageDelete"></div>
 
 <div id="rbMessages"><form id="messageForm">
@@ -450,8 +450,8 @@ Once both parties have signed, choose Download signed PDF.
   <div id="historyMessageDelete"></div><div id="rbMessageHistory"></div>
 </section>
 
-<section id="tenantMore" class="panel hidden" aria-labelledby="rbTenantMoreTitle"><h2 id="rbTenantMoreTitle">More</h2><nav class="rb-tenant-more" aria-label="All tenant tools"><a href="#application">Rental application</a><a href="#screening">Background checks</a><a href="#payments">Pay rent</a><a href="#maintenance">Maintenance</a><a href="#messages">Messages</a><a href="#messageHistory">Message history</a><a href="#leases">My lease</a><a href="#referrals">My referrals</a><a href="#cleanup">Manage &amp; delete records</a></nav></section>
-<nav id="rbTenantQuickNav" aria-label="Tenant quick navigation"><a href="#dashboard" data-tenant-tab="dashboard"><span aria-hidden="true">⌂</span>Home</a><a href="#leases" data-tenant-tab="leases"><span aria-hidden="true">▤</span>Lease</a><a href="#messages" data-tenant-tab="messages"><span aria-hidden="true">▱</span>Messages</a><a href="#tenantMore" data-tenant-tab="tenantMore"><span aria-hidden="true">•••</span>More</a></nav>
+<section id="tenantMore" class="panel hidden" aria-labelledby="rbTenantMoreTitle"><h2 id="rbTenantMoreTitle">More</h2><nav class="rb-tenant-more" aria-label="All tenant tools"><a href="#application">Rental application</a><a href="#screening">Background checks</a><a href="#payments">Pay rent</a><a href="#maintenance">Maintenance</a><a href="#messages">Live Messages</a><a href="#messageHistory">Message history</a><a href="#leases">My lease</a><a href="#referrals">My referrals</a><a href="#cleanup">Manage &amp; delete records</a></nav></section>
+<nav id="rbTenantQuickNav" aria-label="Tenant quick navigation"><a href="#dashboard" data-tenant-tab="dashboard"><span aria-hidden="true">⌂</span>Home</a><a href="#leases" data-tenant-tab="leases"><span aria-hidden="true">▤</span>Lease</a><a href="#messages" data-tenant-tab="messages"><span aria-hidden="true">▱</span>Live Messages</a><a href="#tenantMore" data-tenant-tab="tenantMore"><span aria-hidden="true">•••</span>More</a></nav>
 </main>
 
 <footer>
@@ -467,6 +467,8 @@ function showSection(id) {
   });
 
   document.getElementById(id).classList.remove("hidden");
+  const livePanel = document.querySelector("#rbLiveConversation details");
+  if (livePanel) livePanel.open = id === "messages";
   document.dispatchEvent(new CustomEvent("rb-section",{detail:id}));
   if(id==="leases")document.getElementById("refreshLinkedLeases").click();
 }
@@ -507,7 +509,7 @@ async function openScreening(client) {
   }
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
-import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=referral100';
+import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=tenantLive1';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
