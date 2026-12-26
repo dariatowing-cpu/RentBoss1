@@ -509,7 +509,7 @@ async function openScreening(client) {
   }
 }
 import { mountLeaseSelection } from './combined-lease-v1.js?v=deposit3';
-import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=tenantLive1';
+import { createPortalNav, accountName, portalSection } from './portal-nav.js?v=online2';
 import { mountCategoryDeletion, protectedDeleteMark } from './record-cleanup.js?v=delete-all2';
 const portal = document.getElementById('portal');
 const access = document.getElementById('access');
@@ -852,7 +852,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   const {watchPortal} = await import('./portal-session.js');
-  const {mountLiveConversation}=await import('./live-conversation.mjs?v=1');
+  const {mountLiveConversation}=await import('./live-conversation.mjs?v=online2');
   const bindTenant = watchPortal(client, async () => {
     const {data,error} = await client.rpc('rb_tenant_status');
     return !error && data === 'approved';
