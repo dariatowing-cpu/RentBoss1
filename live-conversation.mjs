@@ -7,7 +7,7 @@ export function advanceChat(previous,incoming,limit=250){
  for(const m of incoming){if(/^\d+$/.test(m?.id))messages.set(m.id,m);}
  return [...messages.values()].sort((a,b)=>a.id.length-b.id.length||a.id.localeCompare(b.id)).slice(-limit);
 }
-export function mountLiveConversation(root,db,allowed){
+export function mountLiveConversation(root,db,allowed,{tenantInbox=false}={}){
  if(!root)return ()=>{};
  const panel=node('details',null,'rb-live-chat');panel.append(node('summary','Live chat'));
  const hint=node('p','Private chat for approved landlords and tenants linked by a rental application or signed lease. It updates automatically while open. Existing messages are below.');
@@ -41,15 +41,21 @@ export function mountLiveConversation(root,db,allowed){
   version++;current=null;messages=[];initialized=false;retry=null;
   input.value='';form.hidden=true;log.replaceChildren();selector.value='';
  }
+ let autoSelect=tenantInbox;
  function applyContacts(list){
   const options=Array.isArray(list)?list:[];
   const selected=current?key(current):'';
   if(JSON.stringify(options)!==JSON.stringify(contacts)||selector.options.length===1){
-   selector.replaceChildren(new Option('Choose a conversation',''),...options.map(c=>new Option(c.property_name+' · '+c.other_name,key(c))));
+   selector.replaceChildren(new Option('Choose a conversation',''),...options.map(c=>new Option(tenantInbox?c.other_name+' · '+c.property_name:c.property_name+' · '+c.other_name,key(c))));
    contacts=options;
   }
   if(current&&!contacts.some(c=>key(c)===selected))clearThread();
   else selector.value=selected;
+  if(autoSelect && !current && contacts.length){
+   autoSelect=false;
+   current=contacts.find(c=>c.latest) || (contacts.length===1?contacts[0]:null);
+   if(current)selector.value=key(current);
+  }
  }
  async function poll(forceList=false){
   if(!visible()||loading||posting)return;
@@ -78,6 +84,7 @@ export function mountLiveConversation(root,db,allowed){
   }finally{loading=false;}
  }
  selector.onchange=()=>{
+  autoSelect=false;
   const target=contacts.find(c=>key(c)===selector.value);
   if(posting)return;
   clearThread();
@@ -110,11 +117,21 @@ export function mountLiveConversation(root,db,allowed){
   void poll(true);
   if(!timer)timer=setInterval(()=>void poll(),livePollMs);
  };
+ function sectionChanged(e){
+  if(e.detail==='messages' && permitted()){
+   if(panel.open)void poll(true);
+   else panel.open=true;
+  }
+ }
+ if(tenantInbox){
+  document.addEventListener('rb-section',sectionChanged);
+  if(!root.closest('.hidden'))panel.open=true;
+ }
  function foreground(){if(visible())void poll(true);}
  document.addEventListener('visibilitychange',foreground);
  window.addEventListener('pagehide',dispose,{once:true});
  function dispose(){
-  if(!alive)return;alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
+  if(!alive)return;document.removeEventListener('rb-section',sectionChanged);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
   window.removeEventListener('pagehide',dispose);if(root.contains(panel))root.replaceChildren();
  }
  return dispose;
