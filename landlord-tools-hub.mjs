@@ -1,8 +1,8 @@
 // Host lifecycle for the optional tools. Only an opened tool requests its own data.
-export function bindLandlordToolPanels({ledger,upkeep,financial,client,ownerId,allowed,loaders}){
+export function bindLandlordToolPanels({ledger,upkeep,financial,services,client,ownerId,allowed,loaders}){
  let closed=false;
  const cleanups=[];
- for(const [name,panel,key] of [['ledger',ledger,'mountLedgerTools'],['upkeep',upkeep,'mountUpkeepTools'],['financial',financial,'mountFinancialTools']]){
+ for(const [name,panel,key] of [['ledger',ledger,'mountLedgerTools'],['upkeep',upkeep,'mountUpkeepTools'],['financial',financial,'mountFinancialTools'],['services',services,'mountLandlordServices']]){
   if(!panel)continue;const root=panel.querySelector('div[id]');if(!root)continue;
   let launched=false;
   const open=async()=>{
@@ -24,6 +24,6 @@ export function bindLandlordToolPanels({ledger,upkeep,financial,client,ownerId,a
  }
  return ()=>{
   if(closed)return;closed=true;for(const f of cleanups){try{f();}catch{}}
-  for(const p of [ledger,upkeep,financial].filter(Boolean)){p.open=false;p.querySelector('div[id]')?.replaceChildren();}
+  for(const p of [ledger,upkeep,financial,services].filter(Boolean)){p.open=false;p.querySelector('div[id]')?.replaceChildren();}
  };
 }
