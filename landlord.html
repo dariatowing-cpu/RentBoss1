@@ -382,7 +382,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { mountLiveConversation } from './live-conversation.mjs?v=online2';
+import { mountLiveConversation } from './live-conversation.mjs?v=online3';
 import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=1';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=online2';
@@ -395,7 +395,7 @@ import {mountLeaseManagement,groupArchivedLeases,unsigned as isUnsignedManagemen
 import { mountDraftSignature } from './lease-draft-actions.js?v=1';
 import { prefillUnsignedLease } from './lease-prefill.js?v=1';
 import {fillLeasePlaceholders, leaseNoticeContact, missingLeaseFields, mountLeaseChecklist} from './lease-signing.js?v=2';
-import {mountLandlordGuestChat} from './listing-guest-chat.mjs';
+import {mountLandlordGuestChat} from './listing-guest-chat.mjs?v=online3';
 import { landlordGuestInbox } from './guest-inquiries.js?v=gmail-reply1';
 import { inlineDeletion, mountSentMessageDeletion, protectedDeleteMark } from './record-cleanup.js?v=allmessages1';
 import { smokingPolicy, selectSmokingPolicy, bindSmokingPolicy } from './smoking-policy.js';

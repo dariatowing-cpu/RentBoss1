@@ -13,6 +13,9 @@ export function mountLiveConversation(root,db,allowed){
  const hint=node('p','Choose someone online to start a private chat. Your first name and role appear to approved members while this dashboard is active.');
  const heading=node('h3','Who’s online'),people=node('div');
  people.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px';
+ const refresh=node('button','Refresh online members');
+ refresh.type='button';
+ const notice=node('small');notice.setAttribute('role','status');
  const selectedName=node('strong');
  const display=c=>c.peer?c.other_name+' · '+c.other_role+' · '+(c.online?'Online':'Offline'):c.property_name+' · '+c.other_name;
  const selector=node('select');selector.id='rbLiveChatSelect';selector.setAttribute('aria-label','Choose live chat conversation');selector.append(new Option('Choose a conversation',''));
@@ -20,7 +23,7 @@ export function mountLiveConversation(root,db,allowed){
  const log=node('div',null,'rb-live-log');log.setAttribute('role','log');log.setAttribute('aria-label','Live chat messages');log.setAttribute('aria-live','polite');log.tabIndex=0;
  const form=node('form',null,'rb-live-form');form.hidden=true;
  const label=node('label','Your message'),input=node('textarea');input.maxLength=2000;input.rows=2;input.required=true;label.append(input);
- const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(heading,people,hint,selector,selectedName,status,log,form);root.replaceChildren(panel);
+ const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(heading,refresh,notice,people,hint,selector,selectedName,status,log,form);root.replaceChildren(panel);
  let alive=true,timer,version=0,contacts=[],current=null,messages=[],initialized=false,loading=false,posting=false,lastList=0,retry=null;
  function permitted(){return alive&&allowed();}
  function visible(){return permitted()&&panel.open&&!document.hidden&&panel.isConnected&&panel.getClientRects().length>0;}
@@ -69,16 +72,29 @@ export function mountLiveConversation(root,db,allowed){
    if(current){current=contacts.find(c=>key(c)===selected);selectedName.textContent=display(current);}
   }
  }
+ let queued=false;
+ async function refreshMembers(){
+  if(!permitted())return;
+  panel.open=true;
+  notice.textContent=' Updating…';
+  await pulse();
+  if(visible())void poll(true);
+ }
+ refresh.onclick=refreshMembers;
+ document.addEventListener('rb-refresh-members',refreshMembers);
+ function flush(){if(queued&&!loading&&!posting){queued=false;void poll(true);}}
  async function poll(forceList=false){
-  if(!visible()||loading||posting)return;
+  if(!visible())return;
+  if(loading||posting){queued ||= forceList;return;}
   loading=true;const startVersion=version;
   try{
-   if(forceList||Date.now()-lastList>=9000){
+   if(forceList||Date.now()-lastList>=3000){
     const [direct,linked]=await Promise.allSettled([call('members'),call('list')]);
     if(direct.status==='rejected'&&linked.status==='rejected')throw direct.reason;
     const list=[...(direct.value||[]),...(linked.value||[])];
     if(!visible())return;
     lastList=Date.now();applyContacts(list);
+    notice.textContent=direct.status==='fulfilled'?' '+direct.value.filter(c=>c.online).length+' others online · '+new Date().toLocaleTimeString():' Unable to refresh members';
     if(direct.status==='rejected')people.textContent='Online list unavailable. Retrying…';
    }
    if(!current){setStatus(contacts.length?'Choose a conversation.':'No conversations yet.');return;}
@@ -92,11 +108,12 @@ export function mountLiveConversation(root,db,allowed){
    form.hidden=false;setStatus('Chat is up to date.');
   }catch(e){
    if(!visible()||version!==startVersion)return;
+   notice.textContent=' Refresh failed. Retrying…';
    if(e.code==='42501'){
     clearThread();people.replaceChildren();contacts=[];lastList=0;selector.replaceChildren(new Option('Choose a conversation',''));
     setStatus('This chat isn’t available to your account.');
    }else setStatus('Chat couldn’t load. Retrying while open.');
-  }finally{loading=false;}
+  }finally{loading=false;flush();}
  }
  selector.onchange=()=>{
   const target=contacts.find(c=>key(c)===selector.value);
@@ -123,7 +140,7 @@ export function mountLiveConversation(root,db,allowed){
     else if(error.code==='22023'){setStatus('Message wasn’t sent. Check its length or wait a minute before retrying.');}
     else setStatus('Delivery wasn’t confirmed. Retry the same message to avoid a duplicate.');
    }
-  }finally{posting=false;send.disabled=false;selector.disabled=false;}
+  }finally{posting=false;send.disabled=false;selector.disabled=false;flush();}
   if(!input.value.trim())void poll();
  };
  panel.ontoggle=()=>{
@@ -132,7 +149,7 @@ export function mountLiveConversation(root,db,allowed){
   if(!timer)timer=setInterval(()=>void poll(),livePollMs);
  };
  function pulse(){
-  if(permitted()&&!document.hidden&&panel.isConnected)void call('pulse').catch(()=>{});
+  if(permitted()&&!document.hidden&&panel.isConnected)return call('pulse').catch(()=>{if(permitted())notice.textContent=' Could not share your online status. Retrying…';});
  }
  const presenceTimer=setInterval(pulse,15000);
  pulse();
@@ -141,7 +158,7 @@ export function mountLiveConversation(root,db,allowed){
  document.addEventListener('visibilitychange',foreground);
  window.addEventListener('pagehide',dispose,{once:true});
  function dispose(){
-  if(!alive)return;alive=false;clearInterval(presenceTimer);version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
+  if(!alive)return;alive=false;document.removeEventListener('rb-refresh-members',refreshMembers);clearInterval(presenceTimer);version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
   window.removeEventListener('pagehide',dispose);if(root.contains(panel))root.replaceChildren();
  }
  return dispose;

@@ -26,7 +26,8 @@ test('online contact opens a direct chat and sends without a property',async t=>
   getClientRects(){return [1];}
   setAttribute(){}
  }
- const dom={createElement:tag=>new Element(tag),addEventListener(){},removeEventListener(){}};
+ const listeners={};
+ const dom={createElement:tag=>new Element(tag),addEventListener(k,f){listeners[k]=f;},removeEventListener(k){delete listeners[k];}};
  Object.assign(globalThis,{document:dom,window:dom,Option:Element});
  const {mountLiveConversation}=await import('../live-conversation.mjs');
  const calls=[],root=new Element('div');
@@ -39,6 +40,13 @@ test('online contact opens a direct chat and sends without a property',async t=>
  const panel=root.children[0];
  panel.ontoggle();
  await new Promise(r=>setImmediate(r));
+ const count=()=>calls.filter(([n,a])=>n==='rb_direct_chat_v1'&&a.p_action==='list').length;
+ assert.equal(count(),1);
+ panel.open=false;
+ await listeners['rb-refresh-members']();
+ await new Promise(r=>setImmediate(r));
+ assert.equal(panel.open,true);
+ assert.equal(count(),2);
  panel.children.find(x=>x.children[0]?.tag==='button').children[0].onclick();
  await new Promise(r=>setImmediate(r));
  const form=panel.children.find(x=>x.tag==='form');

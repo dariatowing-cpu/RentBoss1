@@ -852,7 +852,7 @@ document.getElementById('refreshShared').onclick=refreshShared;
   document.getElementById('refreshLinkedLeases').addEventListener('click',()=>void loadLinkedActions(client));
   historyRefresh.addEventListener('click', () => void loadMessageHistory(client));
   const {watchPortal} = await import('./portal-session.js');
-  const {mountLiveConversation}=await import('./live-conversation.mjs?v=online2');
+  const {mountLiveConversation}=await import('./live-conversation.mjs?v=online3');
   const bindTenant = watchPortal(client, async () => {
     const {data,error} = await client.rpc('rb_tenant_status');
     return !error && data === 'approved';
