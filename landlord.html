@@ -203,10 +203,10 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 
 <section class="card" id="messageSection" hidden>
 <h2>Messages</h2>
-<details class="rb-listing-chat"><summary>Listing guest live chat</summary>
+<div id="rbLiveConversation"></div>
+<details class="rb-listing-chat"><summary>Listing visitors only · Guest chats</summary>
 <p>Reply privately to visitors who started a chat from one of your listings.</p>
 <div id="rbListingGuestChats"></div></details>
-<div id="rbLiveConversation"></div>
 <h3>Property interest messages</h3>
 <p>Visitors can send these messages without completing a rental application. Guest emails are not verified.</p>
 <div id="guestInquiries">Loading messages...</div>
@@ -382,7 +382,7 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { mountLiveConversation } from './live-conversation.mjs?v=1';
+import { mountLiveConversation } from './live-conversation.mjs?v=2';
 import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=1';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
