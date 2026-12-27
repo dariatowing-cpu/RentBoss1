@@ -1,3 +1,4 @@
+import {mountPublicRoom} from './public-room.mjs?v=1';
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x;};
 const key=c=>c.peer||[c.property_id,c.landlord_id,c.tenant_id].join('/');
 const args=c=>c.peer?{p_peer:c.peer}:({p_property:c.property_id,p_landlord:c.landlord_id,p_tenant:c.tenant_id});
@@ -36,6 +37,7 @@ export function mountLiveConversation(root,db,allowed,{tenantInbox=false}={}){
  const form=node('form',null,'rb-live-form');form.hidden=true;
  const label=node('label','Your message'),input=node('textarea');input.maxLength=2000;input.rows=2;input.required=true;label.append(input);
  const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(hint,count,selector,refresh,status,log,form);root.replaceChildren(panel);
+ const disposePublic=mountPublicRoom(root,db,allowed);
  let alive=true,timer,version=0,contacts=[],current=null,messages=[],initialized=false,loading=false,posting=false,lastList=0,retry=null,autoSelect=tenantInbox;
  function permitted(){return alive&&allowed();}
  function visible(){return permitted()&&panel.open&&!document.hidden&&panel.isConnected&&panel.getClientRects().length>0;}
@@ -151,7 +153,7 @@ export function mountLiveConversation(root,db,allowed,{tenantInbox=false}={}){
  function leave(e){if(!e.persisted)dispose();}
  window.addEventListener('pagehide',leave);
  function dispose(){
-  if(!alive)return;document.removeEventListener('rb-section',sectionChanged);clearInterval(heartbeat);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
+  if(!alive)return;disposePublic();document.removeEventListener('rb-section',sectionChanged);clearInterval(heartbeat);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
   window.removeEventListener('pagehide',leave);if(root.contains(panel))root.replaceChildren();
  }
  return dispose;
