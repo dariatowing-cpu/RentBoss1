@@ -387,37 +387,7 @@ Once both parties have signed, choose Download signed PDF.
 
 <h2>Maintenance Request</h2>
 
-<form id="maintenanceForm">
-
-<label>Property address</label>
-<input required>
-
-<label>Issue category</label>
-
-<select required>
-  <option>Plumbing</option>
-  <option>Electrical</option>
-  <option>Heating</option>
-  <option>Air Conditioning</option>
-  <option>Appliances</option>
-  <option>Other</option>
-</select>
-
-<label>Priority</label>
-
-<select>
-  <option>Normal</option>
-  <option>Urgent</option>
-</select>
-
-<label>Describe the problem</label>
-<textarea required></textarea>
-
-<button type="submit">
-  Submit Maintenance Request
-</button>
-
-</form>
+<div id="rbTenantServiceTools"></div>
 
 <p>For immediate threats to life or safety, call 911. Do not rely on this portal for emergencies.</p>
 
@@ -479,7 +449,6 @@ function unavailable(feature) {
 const forms = {
 
 
-  maintenanceForm: "Maintenance request",
   messageForm: "Messaging"
 };
 
@@ -808,9 +777,9 @@ const tenantDeletionSections=[
   ['tenantMessageDelete','messages','My sent messages','sent messages'],
   ['historyMessageDelete','messages','Delete my sent messages','sent messages']
 ];
-let closeLiveConversation=()=>{};
+let closeLiveConversation=()=>{},closeTenantServices=()=>{},serviceOwner=null;
 function lock() {
-  closeLiveConversation();
+  closeLiveConversation();closeTenantServices();serviceOwner=null;
   portalNav.hide();
   closeScreening?.();
   document.getElementById('rentDestinations').replaceChildren();
@@ -889,6 +858,10 @@ document.getElementById('refreshShared').onclick=refreshShared;
       if(!document.getElementById('rbLiveConversation').firstElementChild){
         closeLiveConversation();
         closeLiveConversation=mountLiveConversation(document.getElementById('rbLiveConversation'),client,()=>historyAllowed&&!portal.hidden,{tenantInbox:true});
+      }
+      if(serviceOwner!==identity.data.user.id){
+        closeTenantServices();serviceOwner=identity.data.user.id;const owner=serviceOwner;
+        import('./property-services.mjs?v=1').then(({mountServiceTools})=>{if(historyAllowed&&!portal.hidden&&serviceOwner===owner)closeTenantServices=mountServiceTools(document.getElementById('rbTenantServiceTools'),client,owner,()=>historyAllowed&&!portal.hidden&&serviceOwner===owner,{role:'tenant'});}).catch(()=>{if(historyAllowed&&serviceOwner===owner)document.getElementById('rbTenantServiceTools').textContent='Service tools temporarily unavailable.';});
       }
       if(!loaded){
         const host=document.createElement('div');

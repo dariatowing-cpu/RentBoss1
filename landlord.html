@@ -309,6 +309,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <section class="card" id="toolsSection" hidden>
 <h2>Tools</h2>
 <div class="rb-landlord-tools">
+<details id="rbToolsServices" class="rb-tool-detail"><summary>Find a Professional &amp; maintenance requests</summary><div id="rbToolsServicesRoot"></div></details>
 <details id="rbToolsFinancial" class="rb-tool-detail"><summary>Financial dashboard</summary><div id="rbToolsFinancialRoot"></div></details>
 <details id="rbToolsLedger" class="rb-tool-detail">
   <summary>Rent ledger and reminder drafts</summary>
@@ -384,7 +385,7 @@ async function openScreening(client,ref) {
 }
 import { watchPortal } from './portal-session.js';
 import { mountLiveConversation } from './live-conversation.mjs?v=3';
-import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=2';
+import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=3';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
@@ -2549,7 +2550,7 @@ async function initialize(){
     const chatOwner=userId;
     closeLiveConversation=mountLiveConversation($('rbLiveConversation'),supabase,()=>authorized&&userId===chatOwner);
     closeLandlordTools();
-    closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),financial:$('rbToolsFinancial'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1'),financial:()=>import('./landlord-financial.mjs?v=1')}});
+    closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),financial:$('rbToolsFinancial'),services:$('rbToolsServices'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1'),financial:()=>import('./landlord-financial.mjs?v=1'),services:()=>import('./property-services.mjs?v=1')}});
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
     signup.searchParams.set('client_reference_id',userId);
