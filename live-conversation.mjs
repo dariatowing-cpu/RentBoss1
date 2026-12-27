@@ -1,6 +1,6 @@
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x;};
-const key=c=>[c.property_id,c.landlord_id,c.tenant_id].join('/');
-const args=c=>({p_property:c.property_id,p_landlord:c.landlord_id,p_tenant:c.tenant_id});
+const key=c=>c.peer||[c.property_id,c.landlord_id,c.tenant_id].join('/');
+const args=c=>c.peer?{p_peer:c.peer}:({p_property:c.property_id,p_landlord:c.landlord_id,p_tenant:c.tenant_id});
 export const livePollMs=3000;
 export function advanceChat(previous,incoming,limit=250){
  const messages=new Map(previous.map(m=>[m.id,m]));
@@ -9,14 +9,16 @@ export function advanceChat(previous,incoming,limit=250){
 }
 export function mountLiveConversation(root,db,allowed){
  if(!root)return ()=>{};
- const panel=node('details',null,'rb-live-chat');panel.append(node('summary','Live chat'));
- const hint=node('p','Private chat for approved landlords and tenants linked by a rental application or signed lease. It updates automatically while open. Existing messages are below.');
- const selector=node('select');selector.id='rbLiveChatSelect';selector.setAttribute('aria-label','Choose live chat conversation');selector.append(new Option('Choose a conversation',''));
+ const panel=node('details',null,'rb-live-chat');panel.open=true;panel.append(node('summary','Live chat · Who’s online'));
+ const hint=node('p','Choose an online member to message privately. Approved members can see your name and role while your dashboard is active.');
+ const selector=node('select');selector.id='rbLiveChatSelect';selector.setAttribute('aria-label','Choose live chat conversation');selector.append(new Option('Choose someone to message',''));
+ const count=node('p','Checking who’s online…');
+ const refresh=node('button','Refresh online list');refresh.type='button';refresh.onclick=()=>void poll(true);
  const status=node('p');status.setAttribute('role','status');
  const log=node('div',null,'rb-live-log');log.setAttribute('role','log');log.setAttribute('aria-label','Live chat messages');log.setAttribute('aria-live','polite');log.tabIndex=0;
  const form=node('form',null,'rb-live-form');form.hidden=true;
  const label=node('label','Your message'),input=node('textarea');input.maxLength=2000;input.rows=2;input.required=true;label.append(input);
- const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(hint,selector,status,log,form);root.replaceChildren(panel);
+ const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(hint,count,selector,refresh,status,log,form);root.replaceChildren(panel);
  let alive=true,timer,version=0,contacts=[],current=null,messages=[],initialized=false,loading=false,posting=false,lastList=0,retry=null;
  function permitted(){return alive&&allowed();}
  function visible(){return permitted()&&panel.open&&!document.hidden&&panel.isConnected&&panel.getClientRects().length>0;}
@@ -33,7 +35,7 @@ export function mountLiveConversation(root,db,allowed){
   if(follow)log.scrollTop=log.scrollHeight;
  }
  async function call(op,more={}){
-  const {data,error}=await db.rpc('rb_live_chat_v1',{p_action:op,...more});
+  const {data,error}=await db.rpc(more.p_peer||op==='pulse'?'rb_member_chat':'rb_live_chat_v1',{p_action:op,...more});
   if(error)throw Object.assign(Error('Chat could not connect.'),{code:error.code});
   return data;
  }
@@ -45,7 +47,7 @@ export function mountLiveConversation(root,db,allowed){
   const options=Array.isArray(list)?list:[];
   const selected=current?key(current):'';
   if(JSON.stringify(options)!==JSON.stringify(contacts)||selector.options.length===1){
-   selector.replaceChildren(new Option('Choose a conversation',''),...options.map(c=>new Option(c.property_name+' · '+c.other_name,key(c))));
+   selector.replaceChildren(new Option('Choose someone to message',''),...options.map(c=>new Option(c.peer?(c.online?'🟢 Online':'Offline')+' · '+c.other_name+' · '+c.other_role+' · '+c.peer.slice(0,6):c.property_name+' · '+c.other_name,key(c))));
    contacts=options;
   }
   if(current&&!contacts.some(c=>key(c)===selected))clearThread();
@@ -55,12 +57,16 @@ export function mountLiveConversation(root,db,allowed){
   if(!visible()||loading||posting)return;
   loading=true;const startVersion=version;
   try{
-   if(forceList||Date.now()-lastList>=15000){
-    const list=await call('list');
+   if(forceList||Date.now()-lastList>=9000){
+    const [members,linked]=await Promise.allSettled([db.rpc('rb_member_chat',{p_action:'list'}),call('list')]);
+    if(!visible())return;
+    const online=members.value?.data;
+    const list=[...(online??contacts.filter(c=>c.peer).map(c=>({...c,online:false}))),...(linked.value??contacts.filter(c=>!c.peer))];
+    count.textContent=online?online.filter(c=>c.online).length+' online'+(linked.status==='rejected'?' · Property chats unavailable':''):'Online list unavailable. Retrying…';
     if(!visible())return;
     lastList=Date.now();applyContacts(list);
    }
-   if(!current){setStatus(contacts.length?'Choose a conversation.':'No linked conversations yet.');return;}
+   if(!current){setStatus(contacts.length?'Choose someone to message.':'No conversations yet.');return;}
    const v=version,c=current;
    const after=initialized?messages.at(-1)?.id:null;
    const rows=await call('read',{...args(c),p_after:after??null});
@@ -72,7 +78,7 @@ export function mountLiveConversation(root,db,allowed){
   }catch(e){
    if(!visible()||version!==startVersion)return;
    if(e.code==='42501'){
-    clearThread();contacts=[];lastList=0;selector.replaceChildren(new Option('Choose a conversation',''));
+    clearThread();contacts=[];lastList=0;selector.replaceChildren(new Option('Choose someone to message',''));
     setStatus('This chat isn’t available to your account.');
    }else setStatus('Chat couldn’t load. Retrying while open.');
   }finally{loading=false;}
@@ -110,12 +116,19 @@ export function mountLiveConversation(root,db,allowed){
   void poll(true);
   if(!timer)timer=setInterval(()=>void poll(),livePollMs);
  };
- function foreground(){if(visible())void poll(true);}
+ async function pulse(){
+  if(permitted()&&!document.hidden)try{await call('pulse');}catch{}
+ }
+ const heartbeat=setInterval(pulse,15000);
+ void pulse();
+ panel.ontoggle();
+ function foreground(){void pulse();if(visible())void poll(true);}
  document.addEventListener('visibilitychange',foreground);
- window.addEventListener('pagehide',dispose,{once:true});
+ function leave(e){if(!e.persisted)dispose();}
+ window.addEventListener('pagehide',leave);
  function dispose(){
-  if(!alive)return;alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
-  window.removeEventListener('pagehide',dispose);if(root.contains(panel))root.replaceChildren();
+  if(!alive)return;clearInterval(heartbeat);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
+  window.removeEventListener('pagehide',leave);if(root.contains(panel))root.replaceChildren();
  }
  return dispose;
 }
