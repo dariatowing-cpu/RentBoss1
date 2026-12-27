@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {summarize,cents,validDate,summaryCSV} from './landlord-financial.mjs';
+const owner='one', property='p1', today='2026-12-27';
+const p={id:property,landlord_id:owner,property_name:'=A test property'};
+const rent={id:'r',landlord_id:owner,tenant_id:'t',property_id:property,rent_month:'2026-12-01',due_date:'2026-12-01',rent_due:'1500.00',received:'1000.25'};
+const expense={id:'e',landlord_id:owner,property_id:property,expense_date:'2026-12-03',category:'Repair',amount:'100.10',voided:false};
+const records={owner,properties:[p],rents:[rent,{...rent,id:'dup'}, {...rent,id:'other',landlord_id:'two',received:9000},{...rent,id:'future',tenant_id:'t2',due_date:'2026-12-30',received:0},{...rent,id:'nov',rent_month:'2026-11-01',due_date:'2026-11-01',received:1500}],expenses:[expense,{...expense,id:'void',amount:900,voided:true},{...expense,id:'utility',category:'Utilities',amount:30},{...expense,id:'other',landlord_id:'two',amount:500}],today};
+const m=summarize({...records,period:'2026-12'});
+assert.equal(m.totals.received,100025);assert.equal(m.totals.due,300000);assert.equal(m.totals.overdue,49975);assert.equal(m.totals.expenses,13010);assert.equal(m.totals.repairs,10010);assert.equal(m.totals.net,87015);assert.equal(m.invalid,1);
+assert.equal(summarize({...records,period:'2026'}).totals.received,250025);
+assert.equal(summarize({...records,period:'2025'}).totals.rentCount,0);
+assert.ok(summaryCSV(m,'2026-12').includes("'=A test property"));assert.equal(cents('1.01'),101);assert.equal(cents('1.001'),null);assert.equal(validDate('2026-02-30'),false);
+console.log('13 financial assertions passed');
