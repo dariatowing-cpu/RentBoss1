@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Search Properties | RentBoss1</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="portal-nav.css?v=4">
+<style>
+.search-top{max-width:1060px;margin:0 auto}.search-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:end}
+.search-filters label{display:grid;gap:6px;font-weight:650}.search-filters input,.search-filters select{box-sizing:border-box;width:100%;min-height:44px}
+.search-filters button,.search-links a,.listing-card a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.search-links{display:flex;flex-wrap:wrap;gap:10px}.search-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.listing-card{margin:0;display:flex;flex-direction:column;gap:8px}.listing-card h3,.listing-card p{margin:0}.listing-price{font-size:1.35rem;font-weight:750;color:#12534b}.listing-card a{margin-top:auto}.search-pages{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+</style></head><body>
+<header><strong>RentBoss1</strong><nav><a href="index.html">Home</a><a href="login.html">Sign In</a><a href="register.html">Register</a></nav></header>
+<main class="search-top"><section class="card"><h1>Search properties</h1><form id="propertySearch" class="search-filters">
+<label>City, state, address or ZIP code<input name="location" placeholder="West Islip, NY" maxlength="100" autocomplete="off"></label>
+<label>Maximum monthly rent ($)<input name="rent" type="number" min="0" max="1000000" step="1" placeholder="Any"></label>
+<label>Property type<input name="type" maxlength="40" placeholder="Any, e.g. Studio"></label>
+<label>Bedrooms<select name="beds"><option value="">Any</option><option value="0">Studio / 0</option><option value="1">1</option><option value="2">2</option><option value="3">3+</option></select></label>
+<button type="submit">Search Properties</button><button class="secondary" type="reset">Clear filters</button></form>
+<p>ZIP searches match ZIP codes when included in a listing’s address.</p></section>
+<section class="card"><h2>RentBoss1 listings</h2><p id="searchStatus" role="status">Loading available properties…</p><div id="searchResults" class="search-results"></div><div class="search-pages"><button id="previousPage" type="button" disabled>Previous</button><span id="pageNumber"></span><button id="nextPage" type="button" disabled>Next</button></div></section>
+<section class="card"><h2>Search other rental websites</h2><p>Open a website-specific web search using your selected criteria. Confirm availability, price and exact filters on the external website.</p><div class="search-links"><a class="button" id="searchZillow" href="https://www.zillow.com/rentals/" target="_blank" rel="noopener noreferrer">Search Zillow</a><a class="button" id="searchApartments" href="https://www.apartments.com/" target="_blank" rel="noopener noreferrer">Search Apartments.com</a></div><small>External searches open via Google; external listings are not imported into RentBoss1.</small></section>
+</main><footer><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms &amp; Conditions</a></footer>
+<script type="module" src="property-search.mjs?v=1"></script><script type="module" src="public-portal-nav.js?v=6"></script></body></html>
