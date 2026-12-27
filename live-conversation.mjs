@@ -1,3 +1,4 @@
+import {mountPublicRoom} from './public-room.mjs?v=1';
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x;};
 const key=c=>c.peer||[c.property_id,c.landlord_id,c.tenant_id].join('/');
 const args=c=>c.peer?{p_peer:c.peer}:({p_property:c.property_id,p_landlord:c.landlord_id,p_tenant:c.tenant_id});
@@ -7,7 +8,24 @@ export function advanceChat(previous,incoming,limit=250){
  for(const m of incoming){if(/^\d+$/.test(m?.id))messages.set(m.id,m);}
  return [...messages.values()].sort((a,b)=>a.id.length-b.id.length||a.id.localeCompare(b.id)).slice(-limit);
 }
-export function mountLiveConversation(root,db,allowed){
+export function conversationContacts(members,linked){
+ const membersById=new Map(members.map(c=>[c.peer,c]));
+ const peerId=c=>c.other_role==='Landlord'?c.landlord_id:c.tenant_id;
+ const properties=new Map();
+ const propertyContacts=linked.map(c=>{
+  const id=peerId(c), m=membersById.get(id);
+  if(!properties.has(id))properties.set(id,new Set());
+  properties.get(id).add(c.property_name);
+  return {...c,online:m?.online===true};
+ });
+ const direct=members.map(c=>({...c,property_names:[...(properties.get(c.peer)||[])]}));
+ return [...propertyContacts,...direct].sort((a,b)=>Number(b.online)-Number(a.online)||Number(Boolean(a.peer))-Number(Boolean(b.peer)));
+}
+export function contactLabel(c){
+ const status=c.online?'🟢 Online':'Offline';
+ return [status,c.other_name,c.other_role,c.peer?(c.property_names?.join(', ')||'Direct message'):c.property_name].filter(Boolean).join(' · ');
+}
+export function mountLiveConversation(root,db,allowed,{tenantInbox=false}={}){
  if(!root)return ()=>{};
  const panel=node('details',null,'rb-live-chat');panel.open=true;panel.append(node('summary','Live chat · Who’s online'));
  const hint=node('p','Choose an online member to message privately. Approved members can see your name and role while your dashboard is active.');
@@ -19,7 +37,8 @@ export function mountLiveConversation(root,db,allowed){
  const form=node('form',null,'rb-live-form');form.hidden=true;
  const label=node('label','Your message'),input=node('textarea');input.maxLength=2000;input.rows=2;input.required=true;label.append(input);
  const send=node('button','Send message');send.type='submit';form.append(label,send);panel.append(hint,count,selector,refresh,status,log,form);root.replaceChildren(panel);
- let alive=true,timer,version=0,contacts=[],current=null,messages=[],initialized=false,loading=false,posting=false,lastList=0,retry=null;
+ const disposePublic=mountPublicRoom(root,db,allowed);
+ let alive=true,timer,version=0,contacts=[],current=null,messages=[],initialized=false,loading=false,posting=false,lastList=0,retry=null,autoSelect=tenantInbox;
  function permitted(){return alive&&allowed();}
  function visible(){return permitted()&&panel.open&&!document.hidden&&panel.isConnected&&panel.getClientRects().length>0;}
  function setStatus(text){status.textContent=text;}
@@ -27,7 +46,7 @@ export function mountLiveConversation(root,db,allowed){
   const follow=log.scrollHeight-log.scrollTop-log.clientHeight<70||!log.children.length;
   const nodes=messages.map(m=>{
    const b=node('div',null,'rb-live-bubble'+(m.mine?' rb-live-mine':''));
-   const t=new Date(m.at);const who=m.mine?'You':(current?.other_role||'Other participant');
+   const t=new Date(m.at);const who=m.mine?'You':(current?.other_name||current?.other_role||'Other participant');
    b.append(node('small',who+(Number.isFinite(t.getTime())?' · '+t.toLocaleString():'')),node('p',m.body));
    return b;
   });
@@ -47,11 +66,15 @@ export function mountLiveConversation(root,db,allowed){
   const options=Array.isArray(list)?list:[];
   const selected=current?key(current):'';
   if(JSON.stringify(options)!==JSON.stringify(contacts)||selector.options.length===1){
-   selector.replaceChildren(new Option('Choose someone to message',''),...options.map(c=>new Option(c.peer?(c.online?'🟢 Online':'Offline')+' · '+c.other_name+' · '+c.other_role+' · '+c.peer.slice(0,6):c.property_name+' · '+c.other_name,key(c))));
+   selector.replaceChildren(new Option('Choose someone to message',''),...options.map(c=>new Option(contactLabel(c),key(c))));
    contacts=options;
   }
   if(current&&!contacts.some(c=>key(c)===selected))clearThread();
   else selector.value=selected;
+  if(autoSelect&&!current&&contacts.length){
+   const candidate=contacts.find(c=>!c.peer&&c.latest)||contacts.find(c=>!c.peer&&c.online)||(contacts.length===1?contacts[0]:null);
+   if(candidate){autoSelect=false;current=candidate;selector.value=key(candidate);}
+  }
  }
  async function poll(forceList=false){
   if(!visible()||loading||posting)return;
@@ -61,7 +84,7 @@ export function mountLiveConversation(root,db,allowed){
     const [members,linked]=await Promise.allSettled([db.rpc('rb_member_chat',{p_action:'list'}),call('list')]);
     if(!visible())return;
     const online=members.value?.data;
-    const list=[...(online??contacts.filter(c=>c.peer).map(c=>({...c,online:false}))),...(linked.value??contacts.filter(c=>!c.peer))];
+    const list=conversationContacts(Array.isArray(online)?online:contacts.filter(c=>c.peer).map(c=>({...c,online:false})),Array.isArray(linked.value)?linked.value:contacts.filter(c=>!c.peer));
     count.textContent=online?online.filter(c=>c.online).length+' online'+(linked.status==='rejected'?' · Property chats unavailable':''):'Online list unavailable. Retrying…';
     if(!visible())return;
     lastList=Date.now();applyContacts(list);
@@ -84,6 +107,7 @@ export function mountLiveConversation(root,db,allowed){
   }finally{loading=false;}
  }
  selector.onchange=()=>{
+  autoSelect=false;
   const target=contacts.find(c=>key(c)===selector.value);
   if(posting)return;
   clearThread();
@@ -120,14 +144,16 @@ export function mountLiveConversation(root,db,allowed){
   if(permitted()&&!document.hidden)try{await call('pulse');}catch{}
  }
  const heartbeat=setInterval(pulse,15000);
- void pulse();
+ void pulse().then(()=>void poll(true));
  panel.ontoggle();
+ function sectionChanged(e){if(e.detail==='messages'&&permitted()){panel.open=true;void poll(true);}}
+ if(tenantInbox)document.addEventListener('rb-section',sectionChanged);
  function foreground(){void pulse();if(visible())void poll(true);}
  document.addEventListener('visibilitychange',foreground);
  function leave(e){if(!e.persisted)dispose();}
  window.addEventListener('pagehide',leave);
  function dispose(){
-  if(!alive)return;clearInterval(heartbeat);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
+  if(!alive)return;disposePublic();document.removeEventListener('rb-section',sectionChanged);clearInterval(heartbeat);alive=false;version++;clearInterval(timer);document.removeEventListener('visibilitychange',foreground);
   window.removeEventListener('pagehide',leave);if(root.contains(panel))root.replaceChildren();
  }
  return dispose;
