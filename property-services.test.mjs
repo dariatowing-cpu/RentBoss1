@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { searchLinks, vicinity, safeWebsite, trades } from './property-services.mjs';
+assert.equal(searchLinks('Plumber','West Islip, NY',10).length,2);
+assert.ok(searchLinks('Plumber','West Islip, NY',10)[0].url.includes('West%20Islip'));
+assert.deepEqual(searchLinks('Plumber','123 Secret St',10),[]);
+assert.deepEqual(searchLinks('Plumber','',10),[]);
+assert.deepEqual(searchLinks('bad','West Islip',10),[]);
+assert.deepEqual(searchLinks('Plumber','West Islip',1000),[]);
+assert.equal(vicinity({city:'West Islip',state:'NY',address:'123 Secret Street'}),'West Islip, NY');
+assert.equal(vicinity({address:'123 Secret Street'}),'');
+assert.equal(safeWebsite('javascript:alert(1)'),null);
+assert.equal(safeWebsite('https://password@example.org'),null);
+assert.equal(safeWebsite('https://example.org'),'https://example.org/');
+assert.ok(trades.includes('Real estate attorney'));
+console.log('12 directory privacy and input assertions passed');
