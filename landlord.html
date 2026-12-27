@@ -100,7 +100,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <a class="rb-attention-row" href="#applicationSection"><span class="rb-attention-icon" aria-hidden="true">≡</span><span><strong>Pending applications</strong><small>Ready for your review</small></span><span class="rb-attention-count" id="rbOverviewApps" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
 <a class="rb-attention-row" href="#messageSection"><span class="rb-attention-icon" aria-hidden="true">▱</span><span><strong>Unread portal conversations</strong><small>View replies and guest inquiries</small></span><span class="rb-attention-count" id="rbOverviewMessages" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
 <a class="rb-attention-row" href="#leaseSection"><span class="rb-attention-icon" aria-hidden="true">✓</span><span><strong>Leases awaiting signatures</strong><small>See who still needs to sign</small></span><span class="rb-attention-count" id="rbOverviewLeases" aria-live="polite" aria-label="Count unavailable">—</span><span aria-hidden="true">›</span></a>
-</div><a class="rb-overview-primary" href="#applicationSection">Review applications</a>
+</div><a class="rb-overview-primary" href="#applicationSection">Review applications</a> <a class="button secondary" id="rbOpenFinancial" href="#toolsSection">Financial dashboard</a>
 </section>
 <section id="moreSection" class="card rb-overview" hidden aria-labelledby="rbMoreTitle"><h2 id="rbMoreTitle" tabindex="-1">More</h2><nav id="rbMoreLinks" aria-label="All landlord tools"></nav></section>
 <nav id="rbLandlordMobileNav" aria-label="Landlord quick navigation">
@@ -309,6 +309,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <section class="card" id="toolsSection" hidden>
 <h2>Tools</h2>
 <div class="rb-landlord-tools">
+<details id="rbToolsFinancial" class="rb-tool-detail"><summary>Financial dashboard</summary><div id="rbToolsFinancialRoot"></div></details>
 <details id="rbToolsLedger" class="rb-tool-detail">
   <summary>Rent ledger and reminder drafts</summary>
   <p class="muted">Review recorded rent activity and preview a reminder. Formal notices and credit reporting are separate.</p>
@@ -383,7 +384,7 @@ async function openScreening(client,ref) {
 }
 import { watchPortal } from './portal-session.js';
 import { mountLiveConversation } from './live-conversation.mjs?v=3';
-import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=1';
+import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=2';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
 import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
@@ -2481,6 +2482,7 @@ for(const id of dashboardTabs){
   const link=$('tab-'+id);
   if(link)link.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();showDashboardTab(id);history.replaceState(null,'','#'+id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();};
 }
+$('rbOpenFinancial').addEventListener('click',()=>{$('rbToolsFinancial').open=true;});
 window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);showDashboardTab(id);if(id==='tenantSection'||id==='propertySection')void refreshTenantDirectory();});
 showDashboardTab(location.hash.slice(1),false);
 
@@ -2547,7 +2549,7 @@ async function initialize(){
     const chatOwner=userId;
     closeLiveConversation=mountLiveConversation($('rbLiveConversation'),supabase,()=>authorized&&userId===chatOwner);
     closeLandlordTools();
-    closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1')}});
+    closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),financial:$('rbToolsFinancial'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1'),financial:()=>import('./landlord-financial.mjs?v=1')}});
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
     signup.searchParams.set('client_reference_id',userId);
