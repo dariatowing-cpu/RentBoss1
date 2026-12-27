@@ -91,7 +91,7 @@ export function mountLandlordGuestChat(client,root,canAct){
    if(!canAct()||!p_thread||!foreground(root))throw {code:'42501'};
    await rpc('send',{p_thread,p_body,p_client});void tick();
  });
- const refresh=button('Refresh guest chats');
+ const refresh=button('Refresh guest chats and online members');
  pane.append(contact,log,replies);pane.hidden=true;
  const wrapper=node('div');root.append(wrapper);wrapper.append(label,refresh,state,pane);
  function showSelection(){
@@ -121,7 +121,11 @@ export function mountLandlordGuestChat(client,root,canAct){
    finally{busy=false;}
  }
  select.onchange=()=>{selected=select.value;showSelection();void tick();};
- refresh.onclick=()=>tick(true);
+ refresh.onclick=()=>{
+   document.dispatchEvent(new CustomEvent('rb-refresh-members'));
+   void tick(true);
+   document.getElementById('rbLiveConversation')?.scrollIntoView({block:'center'});
+ };
  const poll=setInterval(()=>{if(!wrapper.isConnected||!canAct()){clearInterval(poll);return;}void tick();},4000);
  root.closest('details')?.addEventListener('toggle',()=>tick(true));
  void tick(true);
