@@ -176,3 +176,28 @@ export async function tenant(client,host){
  if(!host.childElementCount)host.append(make('p','No accessible payment links. Ask your landlord for a direct payment link.'))
  else host.prepend(make('p','Confirm the landlord, amount and payment schedule before paying. Check for an existing AutoPay agreement first.'))
 }
+export async function testReceipts(client,root,owner){
+ const {data,error}=await client.from('rb_stripe_test_payments')
+  .select('payment_intent_id,amount_cents,currency,paid_at,lease_id')
+  .eq('tenant_id',owner).order('paid_at',{ascending:false}).limit(50)
+ if(error||!data?.length||!root.isConnected)return
+ const panel=make('details')
+ panel.append(make('summary','Stripe test receipts (up to 50 recent records)'),make('p','Sandbox only. These do not prove payment of rent.'))
+ for(const row of data){
+  const n=Number(row.amount_cents),date=new Date(row.paid_at)
+  if(!row.paid_at||!Number.isFinite(date.getTime())||!Number.isSafeInteger(n)||n<=0||String(row.currency).toLowerCase()!=='usd')continue
+  const amount=(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
+  const button=make('button','Download TEST receipt · '+date.toLocaleDateString()+' · '+amount)
+  button.type='button'
+  button.onclick=()=>{
+   if(!root.isConnected)return
+   const text=['RENTBOSS1 — TEST ONLY','No real payment. Not proof of rent paid.',amount,date.toISOString(),'Lease: '+row.lease_id,'Test transaction: '+row.payment_intent_id].join('\n')
+   const a=make('a','Download')
+   a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+   a.download='TEST-rent-'+date.toISOString().slice(0,10)+'.txt'
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+  panel.append(button)
+ }
+ if(panel.childElementCount>2)root.append(panel)
+}

@@ -1,0 +1,16 @@
+.rb-jump{display:none}
+.rb-portal-tabs{scroll-padding-inline:10px}
+.rb-portal-tab:focus-visible,.listing-card :focus-visible,.rb-live-chat :focus-visible{outline:3px solid #da7920;outline-offset:2px}
+#maintenanceForm select,#maintenanceForm textarea,#rbServices input,#rbServices select{box-sizing:border-box;width:100%;max-width:100%;font-size:16px;margin:6px 0 14px}
+#rbServices label{display:block;margin-top:10px}
+#rbServices p,.rb-live-chat button,.listing-card{overflow-wrap:anywhere;white-space:normal}
+.listing-card a,.listing-card button{display:block;margin:10px 0}
+.listing-card button[aria-pressed=true],#savedOnly[aria-pressed=true]{background:#104542;color:white}
+.rb-install{padding:14px 18px;background:#e3f5ef;color:#123c40;border-radius:16px;margin:14px auto;max-width:760px}
+.rb-install summary{cursor:pointer;font-weight:700}
+@media(max-width:640px){
+ .rb-portal-nav .rb-jump{display:block;box-sizing:border-box;width:100%;min-height:44px;font-size:16px;background:white;color:#133c43;border:1px solid #89beb6;border-radius:10px;padding:8px}
+ .rb-portal-nav .rb-portal-tabs:has(+.rb-jump){display:none}
+ #maintenanceForm button,#rbServices button,.listing-card button,.rb-live-chat button{min-height:44px;max-width:100%}
+ .rb-live-chat select{width:100%;min-width:0;font-size:16px}
+}

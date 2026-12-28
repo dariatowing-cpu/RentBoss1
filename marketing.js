@@ -79,7 +79,16 @@ export function mountMarketing(root,{owner,getProperties,active,changeStatus,add
  const start=B('Market Selected',()=>apply('available'));
  const stop=B('Stop Marketing Selected',()=>apply('archived'),'secondary');
  const clear=B('Clear Selection',()=>{selected.clear();render();},'secondary');
- toolbar.append(allLabel,start,stop,clear);
+ const pack=B('Download selected ads',()=>{
+  if(!alive()||busy)return;
+  const chosen=rows().filter(p=>selected.has(String(p.id))&&p.status==='available'&&listingReady(p));
+  if(!chosen.length){status.textContent='Choose a published, complete property first.';return;}
+  const body=chosen.map(p=>listingText(p,publicURL,address,money)).join('\n\n--------------------\n\n');
+  const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));
+  const a=E('a');a.href=url;a.download='RentBoss1-listings.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status.textContent=chosen.length+' ad drafts prepared. '+(selected.size-chosen.length)+' skipped. No external posts sent.';
+ },'secondary');
+ toolbar.append(allLabel,start,stop,clear,pack);
  const assistantRoot=E('section',null,'item');
  const directory=E('section',null,'item');
  directory.append(E('h3','Rental advertising websites'),E('p','Choose a site to review its eligibility, fees and posting options. These links do not publish ads.'));
@@ -113,6 +122,17 @@ export function mountMarketing(root,{owner,getProperties,active,changeStatus,add
   const marketed=items.filter(p=>p.status==='available').length;
   summary.replaceChildren(...[['Published on RentBoss1',marketed],['Not published',items.length-marketed]].map(([label,n])=>{const card=E('div',null,'item');card.append(E('strong',label),E('h2',n));return card;}));
   list.replaceChildren();
+  root.querySelector("details[data-vacancy]")?.remove();
+  const available=items.filter(p=>p.status==='available'&&Number(p.monthly_rent)>0);
+  const estimate=available.reduce((sum,p)=>sum+Number(p.monthly_rent),0);
+  if(available.length){
+   const calc=E('details'),days=E('input'),output=E('output'),label=E('label','Vacant days per listing');
+   days.type='number';days.min='0';days.max='365';days.step='1';days.value='30';
+   const update=()=>{output.textContent=days.value&&days.validity.valid?money(estimate*Number(days.value)/30)+' estimated uncollected rent':'Enter 0 to 365 whole days.';};
+   days.oninput=update;update();label.append(days);
+   calc.append(E('summary','Estimate vacancy cost'),E('p',available.length+' available listings with asking rent. Assumes each is vacant for the same period using 30-day months. This estimate does not affect your ledger.'),label,output);
+   summary.after(calc);calc.dataset.vacancy='true';
+  }
   if(!items.length)list.append(E('p','No properties yet. Add a property under My Properties.'));
   for(const p of items){
    const row=E('article',null,'item'),check=E('input'),id=String(p.id);

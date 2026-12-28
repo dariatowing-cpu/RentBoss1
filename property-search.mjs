@@ -11,8 +11,9 @@ export function locationExpression(value){
  if(groups.length===1)return groups[0];
  return groups.length?'and('+groups.map(group=>'or('+group+')').join(',')+')':'';
 }
-export function buildSearch(client,filters,page=0){
+export function buildSearch(client,filters,page=0,ids=null){
  let query=client.from('rentboss_public_listings').select('id,public_slug,property_name,address,unit_number,city,state,monthly_rent,property_type,bedrooms,bathrooms,available_from',{count:'exact'});
+ if(ids)query=query.in("id",ids);
  const expr=locationExpression(filters.location);if(expr)query=query.or(expr);
  const kind=tokens(filters.type).join(' ');if(kind)query=query.ilike('property_type','*'+kind+'*');
  if(filters.rent!==null)query=query.lte('monthly_rent',filters.rent);
@@ -28,24 +29,51 @@ export function externalSearch(domain,filters){
 export function listingURL(row,base){const url=new URL('property.html',base);if(row.public_slug)url.searchParams.set('slug',row.public_slug);else url.searchParams.set('id',row.id);return url.href;}
 const money=n=>n===null||n===''||!Number.isFinite(Number(n))?'Contact for rent':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(n))+' / month';
 function node(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=String(text);if(cls)x.className=cls;return x;}
-function card(row){
+function card(row,saved,toggle){
  const article=node('article',undefined,'card listing-card');article.append(node('h3',row.property_name||row.property_type||'Rental property'),node('p',money(row.monthly_rent),'listing-price'));
  const address=[row.address,row.unit_number?'Unit '+row.unit_number:'',row.city,row.state].filter(Boolean).join(', ');if(address)article.append(node('p',address));
  const details=[row.property_type,row.bedrooms===null?null:row.bedrooms+' bed',row.bathrooms===null?null:row.bathrooms+' bath'].filter(Boolean).join(' · ');if(details)article.append(node('p',details));
  if(row.available_from)article.append(node('p','Available from '+row.available_from));
- const link=node('a','View listing','button');link.href=listingURL(row,location.href);article.append(link);return article;
+ const link=node('a','View listing','button');link.href=listingURL(row,location.href);article.append(link);
+ const save=node('button',saved?'Remove saved listing':'Save listing','secondary');
+ save.type='button';save.setAttribute('aria-pressed',String(saved));
+ save.onclick=()=>toggle(String(row.id),save);article.append(save);
+ const place=[row.address,row.city,row.state].filter(Boolean).join(', ');
+ if(place){
+  const map=node('a','Open in Google Maps');
+  map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place);
+  map.target='_blank';map.rel='noopener noreferrer';article.append(map);
+ }
+ return article;
 }
 function mount(){
  const form=document.getElementById('propertySearch'),status=document.getElementById('searchStatus'),results=document.getElementById('searchResults'),previous=document.getElementById('previousPage'),next=document.getElementById('nextPage'),pageLabel=document.getElementById('pageNumber');
- let page=0,version=0,filters;
+ let page=0,version=0,filters,only=false;
+ const key='rb.saved.public.v1',button=document.getElementById('savedOnly'),note=document.getElementById('savedStatus');
+ const saved=new Set();
+ try{for(const id of JSON.parse(localStorage.getItem(key)||'[]'))if(typeof id==='string'&&/^[a-z0-9-]{1,50}$/i.test(id)&&saved.size<40)saved.add(id);}
+ catch{note.textContent='Saved listings unavailable.';}
+ function label(){button.textContent=(only?'Show all listings':'Saved listings')+' ('+saved.size+')';button.setAttribute('aria-pressed',String(only));}
+ label();button.onclick=()=>{only=!only;label();start();};
+ function toggle(id,save){
+  const had=saved.has(id);
+  if(!had&&saved.size>=40){note.textContent='Remove a saved listing first. Limit 40.';return;}
+  if(had)saved.delete(id);else saved.add(id);
+  try{localStorage.setItem(key,JSON.stringify([...saved]));}
+  catch{if(had)saved.add(id);else saved.delete(id);note.textContent='Could not save changes. Check browser storage.';return;}
+  label();note.textContent=had?'Removed from saved listings.':'Saved in this browser.';
+  save.textContent=had?'Save listing':'Remove saved listing';save.setAttribute('aria-pressed',String(!had));
+  if(only)start();
+ }
  const values=()=>searchFilters(Object.fromEntries(new FormData(form)));
  const external=()=>{const f=values();document.getElementById('searchZillow').href=externalSearch('zillow.com',f);document.getElementById('searchApartments').href=externalSearch('apartments.com',f);};
  const params=new URLSearchParams(location.search);for(const name of ['location','rent','type','beds'])if(params.has(name))form.elements[name].value=params.get(name);
  async function run(){
   const v=++version;previous.disabled=next.disabled=true;status.textContent='Searching available rentals…';results.replaceChildren();pageLabel.textContent='';
-  try{const client=await db();const {data,error,count}=await buildSearch(client,filters,page);if(v!==version)return;if(error)throw error;
+  if(only&&!saved.size){status.textContent="No saved listings yet.";return;}
+  try{const client=await db();const {data,error,count}=await buildSearch(client,filters,page,only?[...saved]:null);if(v!==version)return;if(error)throw error;
    const total=count??data.length;status.textContent=total?total+' available listing'+(total===1?'':'s')+' found.':'No RentBoss1 listings match. Try different filters or search other websites.';
-   results.replaceChildren(...data.map(card));pageLabel.textContent=total?'Page '+(page+1)+' of '+Math.ceil(total/PAGE_SIZE):'';
+   results.replaceChildren(...data.map(row=>card(row,saved.has(String(row.id)),toggle)));pageLabel.textContent=total?'Page '+(page+1)+' of '+Math.ceil(total/PAGE_SIZE):'';
    previous.disabled=page===0;next.disabled=(page+1)*PAGE_SIZE>=total;
   }catch{if(v===version){status.textContent='RentBoss1 search is temporarily unavailable. Try Search Properties again or use the external searches below.';previous.disabled=page===0;}}
  }

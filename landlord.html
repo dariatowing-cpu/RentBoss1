@@ -80,6 +80,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <link rel="stylesheet" href="live-conversation.css?v=1">
 <link rel="stylesheet" href="landlord-tools-hub.css?v=1">
 <link rel="stylesheet" href="listing-guest-chat.css">
+<link rel="manifest" href="rentboss.webmanifest">
+<link rel="apple-touch-icon" href="rb-home-192.png">
+<meta name="theme-color" content="#103b40">
+<link rel="stylesheet" href="mobile-tools.css">
+<script defer src="mobile-tools.js"></script>
 </head>
 <body class="rb-landlord-overview-page">
 <header id="rbFallbackHeader">
@@ -143,6 +148,8 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <label>Property Type<select id="propertyType"><option>Apartment</option><option>House</option><option>Studio</option><option>Room</option><option>Other</option></select></label>
 </div>
 <label>Property Description<textarea id="propertyDescription" rows="5" maxlength="10000" placeholder="Describe the apartment, amenities, and available features."></textarea></label>
+<button type="button" id="draftListingText" class="secondary">Draft a description from property details</button>
+<small id="draftFeedback" role="status"></small>
 <p id="amenitySetup" class="muted" role="status" hidden>Property amenities are unavailable until the database update is installed.</p>
 <fieldset id="propertyAmenities" disabled class="property-amenities"><legend>Property details and amenities</legend>
 <div class="amenity-options">
@@ -327,6 +334,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
   </ul>
   <a class="button secondary" href="resources/rentboss1-move-checklists.txt" download>Download move-in and move-out checklists</a>
 </details>
+<details class="rb-tool-detail"><summary>Local services and saved contractors</summary><div id="rbServices"></div></details>
 <details id="rbToolsUpkeep" class="rb-tool-detail">
   <summary>Property calendar and repair log</summary>
   <p class="muted">Keep upcoming property work separate from rent notices and tenant reports.</p>
@@ -383,11 +391,11 @@ async function openScreening(client,ref) {
   }
 }
 import { watchPortal } from './portal-session.js';
-import { mountLiveConversation } from './live-conversation.mjs?v=3';
+import { mountLiveConversation } from './live-conversation.mjs?v=4';
 import { bindLandlordToolPanels } from './landlord-tools-hub.mjs?v=2';
 import {pendingCount, signatureCount, overviewTab, quickNavTab, countLabel, inboxCounts} from './landlord-overview.mjs';
 import { createPortalNav, PORTAL_NAV, accountName } from './portal-nav.js?v=referral100';
-import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=9';
+import {mountMarketing,listingReady,marketingTransition} from './marketing.js?v=10';
 import {mountUnpaidRent} from './unpaid-rent.js?v=1';
 import {fetchDirectory,renderDirectory,renderPropertyTenant} from './tenants-directory.js?v=accounttable2';
 import { db } from './config.js';
@@ -406,6 +414,8 @@ const portalNav=createPortalNav($('rbPortalNav'),'landlord',{fallbackHeader:$('r
 let supabase, userId = null, landlordName = '', properties = [], applications = [];
 let authorized = false;
 let closeLiveConversation=()=>{};
+import {mountServices} from './local-services.mjs';
+let closeServices=()=>{};
 let closeLandlordTools=()=>{};
 const overviewCounts={listing:null,portal:null,messages:null,draft:null,ny:null};
 function renderOverviewCounts(){
@@ -1059,6 +1069,19 @@ $('clearProperty').onclick=()=>{
   clearProperty();
   history.replaceState(null,'','#registerProperty');
 };
+$('draftListingText').onclick=()=>{
+  const feedback=$('draftFeedback'),description=$('propertyDescription');
+  if(description.value.trim()){feedback.textContent='Your description was kept. Clear it first to generate a new draft.';return;}
+  const city=value('propertyCity'),rent=Number(value('propertyRent'));
+  if(!city||!Number.isFinite(rent)||rent<=0){feedback.textContent='Enter the city and monthly rent first.';return;}
+  const amenities=[...document.querySelectorAll('#propertyAmenities input[type=checkbox]:checked:enabled')].map(e=>e.closest('label')?.textContent.trim()).filter(Boolean);
+  description.value=[value('propertyType')+' in '+city+' for '+rent.toLocaleString('en-US',{style:'currency',currency:'USD'})+' per month.',
+    amenities.length?'Features include '+amenities.join(', ')+'.':'',
+    'Contact the landlord to arrange a viewing.'].filter(Boolean).join(' ');
+  description.dispatchEvent(new Event('input',{bubbles:true}));
+  feedback.textContent='Review this draft before saving.';description.focus();
+};
+$('propertyForm').addEventListener('reset',()=>{$('draftFeedback').textContent='';});
 bindForm('propertyForm',async()=>{
   if(propertySaving||propertyDeleting)return;
   propertySaving=true;
@@ -2299,7 +2322,7 @@ function rentLedger(){
   render();
 }
 
-import * as paymentPortals from './payment-portals-v2.js';
+import * as paymentPortals from './payment-portals-v2.js?v=2';
 paymentPortals.setup();
 $('setupMonthly').onclick=()=>{
   const method=$('paymentMethod');
@@ -2415,7 +2438,7 @@ $('refresh').onclick=async()=>{
 };
 function lock(message){
   closeLiveConversation();
-  closeLandlordTools();
+  closeServices();closeLandlordTools();
   openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();
@@ -2548,7 +2571,8 @@ async function initialize(){
     closeLiveConversation();
     const chatOwner=userId;
     closeLiveConversation=mountLiveConversation($('rbLiveConversation'),supabase,()=>authorized&&userId===chatOwner);
-    closeLandlordTools();
+    closeServices();closeLandlordTools();
+    closeServices=mountServices($('rbServices'),chatOwner,()=>properties,()=>authorized&&userId===chatOwner);
     closeLandlordTools=bindLandlordToolPanels({ledger:$('rbToolsLedger'),upkeep:$('rbToolsUpkeep'),financial:$('rbToolsFinancial'),client:supabase,ownerId:chatOwner,allowed:()=>authorized&&userId===chatOwner,loaders:{ledger:()=>import('./landlord-tools-ledger.mjs?v=1'),upkeep:()=>import('./landlord-tools-upkeep.mjs?v=1'),financial:()=>import('./landlord-financial.mjs?v=1')}});
     if (!$('screeningSection').hidden) void openScreening(supabase);
     const signup=new URL('https://buy.stripe.com/00w00j7yJ0Wmcif3uH3Nm00');
@@ -2569,7 +2593,7 @@ async function initialize(){
 // A restored browser-history page must not display data from an old session.
 window.addEventListener('pagehide',()=>{
   ++authCheckVersion;
-  closeLandlordTools();
+  closeServices();closeLandlordTools();
   openCleanup=null;$('recordCleanup').replaceChildren();
   portalNav.hide();
   closeScreening?.();closeUnpaid();unpaidVersion++;marketingPanel?.close();marketingPanel=null;marketingPropertiesReady=false;
