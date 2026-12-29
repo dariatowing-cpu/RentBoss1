@@ -183,11 +183,11 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div class="property-upload-form">
   <h3>Property pictures</h3>
   <p id="propertyPhotoCount" class="muted">0 of 10 pictures selected.</p>
-  <label for="propertyPhotos" class="photo-picker-label">Choose property photos (up to 10)</label>
+  <label for="propertyPhotos" class="photo-picker-label">Choose property photos</label>
   <input type="file" id="propertyPhotos" accept="image/*" multiple aria-describedby="propertyPhotoHelp">
   <small id="propertyPhotoHelp">Select pictures from your phone or computer. They will upload when you save the property.</small>
-  <div id="propertyPhotoQueue" class="pending-photos" aria-live="polite"></div>
   <p id="propertyPhotoProgress" role="status" aria-live="polite"></p>
+  <div id="propertyPhotoQueue" class="pending-photos" aria-live="polite"></div>
   <label for="propertyYoutube">YouTube video link (optional)</label>
   <input type="url" id="propertyYoutube" placeholder="https://youtu.be/..." maxlength="2048">
 </div>
@@ -646,8 +646,12 @@ function publicListingURL(p){
   else u.searchParams.set('id',p.id);
   return u.href;
 }
+function validPropertyImage(file){
+  return file && file.size>0 && file.size<=25*1024*1024 &&
+    (file.type?.startsWith('image/') || ((!file.type || file.type==='application/octet-stream') && /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name)));
+}
 async function jpeg(file){
-  if(!file||!file.type.startsWith('image/')||file.size>25*1024*1024)
+  if(!validPropertyImage(file))
     throw Error('Choose an image up to 25 MB.');
   const url=URL.createObjectURL(file);
   try{
@@ -998,6 +1002,11 @@ function discardPendingPhotos(){
 function updatePhotoQueue(){
   const p=currentFormProperty(),saved=savedPhotoCount(p),remaining=10-saved;
   $('propertyPhotoCount').textContent=saved+' saved + '+pendingPropertyPhotos.length+' new = '+(saved+pendingPropertyPhotos.length)+' of 10 pictures.';
+  const free=Math.max(0,remaining-pendingPropertyPhotos.length);
+  document.querySelector('label[for="propertyPhotos"]').textContent=free?'Choose up to '+free+' more photo'+(free===1?'':'s'):'All 10 spaces filled';
+  $('propertyPhotoHelp').textContent=pendingPropertyPhotos.length
+    ? pendingPropertyPhotos.length+' selected below. Review before saving. Only the pictures shown below will be added.'
+    : 'Select pictures up to 25 MB each. They upload when you save the property.';
   $('propertyPhotos').disabled=propertySaving||pendingPropertyPhotos.length>=remaining;
   const root=$('propertyPhotoQueue');root.replaceChildren();
   for(const item of pendingPropertyPhotos){
@@ -1020,15 +1029,17 @@ $('propertyPhotos').onchange=()=>{
   const files=Array.from($('propertyPhotos').files||[]);
   $('propertyPhotos').value='';
   const available=10-savedPhotoCount(currentFormProperty())-pendingPropertyPhotos.length;
-  if(files.length>available){$('propertyPhotoProgress').textContent='Choose no more than '+available+' additional pictures.';return;}
-  if(files.some(f=>!f.type.startsWith('image/')||f.size>25*1024*1024)){
-    $('propertyPhotoProgress').textContent='Select image files up to 25 MB each.';return;
-  }
-  for(const file of files){
+  if(!files.length)return;
+  const valid=files.filter(validPropertyImage);
+  const selected=valid.slice(0,Math.max(0,available));
+  const notes=[];
+  if(valid.length>selected.length)notes.push('Only the first '+selected.length+' eligible photos fit. Review the selection before saving.');
+  if(files.length>valid.length)notes.push((files.length-valid.length)+' skipped. Choose nonempty image files up to 25 MB each.');
+  for(const file of selected){
     let preview=null;try{preview=URL.createObjectURL(file);}catch{}
     pendingPropertyPhotos.push({file,preview});
   }
-  $('propertyPhotoProgress').textContent='Pictures selected. Save the property to upload them.';
+  $('propertyPhotoProgress').textContent=notes.join(' ') || 'Pictures selected. Save the property to upload them.';
   updatePhotoQueue();
 };
 function clearProperty(){
