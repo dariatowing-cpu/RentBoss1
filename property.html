@@ -155,7 +155,10 @@ async function photoURL(client,p,n){
  if(raw===p.id+'/'+n+'.jpg'){
   const {data,error}=await client.storage.from(bucket).createSignedUrl(raw,1800);
   if(error)return null;
-  return data?.signedUrl||null;
+  if(!data?.signedUrl)return null;
+    const fresh=new URL(data.signedUrl);
+    fresh.searchParams.set('v',String(Date.now()));
+    return fresh.href;
  }
  try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}
 }
