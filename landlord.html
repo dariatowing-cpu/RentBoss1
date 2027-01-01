@@ -183,6 +183,7 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <div class="property-upload-form">
   <h3>Property pictures</h3>
   <p id="propertyPhotoCount" class="muted">0 of 10 pictures selected.</p>
+  <div id="savedPropertyPhotos"></div>
   <label for="propertyPhotos" class="photo-picker-label">Choose property photos (up to 10)</label>
   <input type="file" id="propertyPhotos" accept="image/*" multiple aria-describedby="propertyPhotoHelp">
   <small id="propertyPhotoHelp">Select pictures from your phone or computer. They will upload when you save the property.</small>
@@ -225,11 +226,6 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <h2>Leases</h2><div id="leaseManagement" aria-label="Manage lease agreements"></div>
 <h3>Electronic lease</h3><p>Approve an application to start. Review the prefilled details and complete the terms before signing.</p>
 
-
-
-
-
-
 <form id="leaseForm">
 <input type="hidden" id="leaseId">
 <label>Rental application<select id="leaseApplication"></select></label>
@@ -270,22 +266,6 @@ nav a{display:inline-block;margin:4px 8px 4px 0}
 <p>Use the electronic agreement above for signatures.</p>
 <button type="button" id="refreshShared">Refresh shared drafts</button>
 <div id="sharedLeases" aria-live="polite"></div></details>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 </section>
 
@@ -634,7 +614,10 @@ async function photoURL(p,n){
   if(raw===photoPath(p,n)){
     const {data,error}=await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(raw,1800);
     if(error)throw Error(error.message);
-    return data?.signedUrl||null;
+    if(!data?.signedUrl)return null;
+    const fresh=new URL(data.signedUrl);
+    fresh.searchParams.set('v',String(Date.now()));
+    return fresh.href;
   }
   // Keep the five original photo URL fields working.
   try{const u=new URL(raw);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}
@@ -674,7 +657,7 @@ async function jpeg(file){
 async function storePhoto(p,n,file){
   const path=photoPath(p,n);
   const blob=await jpeg(file);
-  const {error}=await supabase.storage.from(PHOTO_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'60'});
+  const {error}=await supabase.storage.from(PHOTO_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'0'});
   if(error)throw Error(error.message);
   try{
     await save('properties',{[photoField(n)]:path},p.id);
@@ -698,23 +681,40 @@ async function clearPhoto(p,n){
   await save('properties',record,p.id);
   Object.assign(p,record);
 }
-function renderMedia(p){
+async function uploadBatch(p,items,progress){
+  const failures=[];
+  for(const [index,item] of items.entries()){
+    const slot=photoSlots.find(n=>!p[photoField(n)]);
+    progress.textContent='Uploading picture '+(index+1)+' of '+items.length+'…';
+    try{
+      if(!slot)throw Error('No empty slots remain.');
+      await storePhoto(p,slot,item.file);
+    }catch(error){
+      failures.push({...item,error:item.file.name+' — '+error.message});
+      continue;
+    }
+    if(item.preview)URL.revokeObjectURL(item.preview);
+  }
+  return failures;
+}
+function renderMedia(p,editing=false){
   const d=node('details');d.className='property-media';
   const count=photoSlots.filter(n=>p[photoField(n)]).length;
-  d.append(node('summary','Photos & optional video ('+count+'/10)'));
-  d.open=mediaOpen.has(p.id);
-  d.addEventListener('toggle',()=>{if(d.open)mediaOpen.add(p.id);else mediaOpen.delete(p.id);});
+  d.append(node('summary',(editing?'Saved photos (':'Photos & optional video (')+count+'/10)'));
+  d.open=editing||mediaOpen.has(p.id);
+  if(!editing)d.addEventListener('toggle',()=>{if(d.open)mediaOpen.add(p.id);else mediaOpen.delete(p.id);});
   const panel=node('div');panel.className='media-content';
-  panel.append(node('p','Upload up to 10 pictures. Pick a main picture and add an optional YouTube tour.'));
+  panel.append(node('p',editing?'Replace, Remove and Make main take effect immediately.':'Upload up to 10 pictures. Pick a main picture and add an optional YouTube tour.'));
   const message=node('p');message.setAttribute('role','status');panel.append(message);
   let busy=false;
   const run=async(fn)=>{
-    if(!authorized||busy||propertySaving||propertyDeleting)return;
+    if(!authorized||propertyMediaWrites||busy||propertySaving||propertyDeleting)return;
     busy=true;propertyMediaWrites++;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;
     try{await fn();mediaOpen.add(p.id);await loadProperties();}
     catch(e){message.textContent=e.message||'Photo update failed.';message.className='error';notify(message.textContent,true);}
     finally{busy=false;propertyMediaWrites--;for(const b of panel.querySelectorAll('button,input'))b.disabled=false;}
   };
+  if(!editing){
   const multi=node('input');multi.type='file';multi.accept='image/*';multi.multiple=true;
   const multiLabel=node('label','Add several photos to empty slots');multiLabel.append(multi);panel.append(multiLabel);
   const add=node('button','Upload selected photos');add.type='button';
@@ -722,21 +722,28 @@ function renderMedia(p){
     const files=[...multi.files],free=photoSlots.filter(n=>!p[photoField(n)]);
     if(!files.length)throw Error('Choose at least one photo.');
     if(files.length>free.length)throw Error('Only '+free.length+' empty photo slots remain.');
-    let done=0;
-    try{
-      for(let i=0;i<files.length;i++){await storePhoto(p,free[i],files[i]);done++;message.textContent=done+' of '+files.length+' photos saved.';}
-    }catch(e){throw Error(done+' photo(s) saved. '+e.message+' Refresh the dashboard before trying again.');}
-    notify(done+' photo(s) uploaded.');
+    const failed=await uploadBatch(p,files.map(file=>({file})),message);
+    notify((files.length-failed.length)+' photo(s) uploaded. '+failed.map(x=>x.error).join(' '),!!failed.length);
+
   });
   panel.append(add);
+  }
   const grid=node('div',undefined,'photo-grid');
   for(const n of photoSlots){
     const field=photoField(n),card=node('div',undefined,'photo-slot'),present=!!p[field];
+    if(editing&&!present)continue;
     card.append(node('strong','Photo '+n+(present&&Number(p.main_photo||1)===n?' — Main':'')));
     if(present){
       const img=node('img');img.alt='Property photo '+n;img.loading='lazy';img.referrerPolicy='no-referrer';
-      card.append(img);
-      photoURL(p,n).then(url=>{if(url)img.src=url;}).catch(()=>{img.alt='Photo unavailable';});
+      const retry=node('button','Retry preview','secondary');retry.type='button';retry.hidden=true;
+      const unavailable=()=>{img.alt='Photo '+n+' unavailable';retry.hidden=false;};
+      img.onerror=unavailable;
+      retry.onclick=async()=>{
+        retry.hidden=true;
+        try{const url=await photoURL(p,n);if(url)img.src=url;else unavailable();}catch{unavailable();}
+      };
+      card.append(img,retry);
+      retry.onclick();
     }else card.append(node('div','Empty slot','empty-photo'));
     const file=node('input');file.type='file';file.accept='image/*';
     file.setAttribute('aria-label',(present?'Replace':'Choose')+' photo '+n);card.append(file);
@@ -761,6 +768,7 @@ function renderMedia(p){
     grid.append(card);
   }
   panel.append(grid);
+  if(editing){d.append(panel);return d;}
   const y=node('input');y.type='url';y.placeholder='https://youtu.be/... (optional)';y.value=p.youtube_url||'';
   const label=node('label','YouTube video link (optional)');label.append(y);panel.append(label);
   const saveVideo=node('button','Save video link');saveVideo.type='button';
@@ -997,6 +1005,12 @@ function discardPendingPhotos(){
 }
 function updatePhotoQueue(){
   const p=currentFormProperty(),saved=savedPhotoCount(p),remaining=10-saved;
+  const savedRoot=$('savedPropertyPhotos');
+  if(savedRoot.property!==p){
+    savedRoot.property=p;
+    savedRoot.replaceChildren();
+    if(saved)savedRoot.append(renderMedia(p,true));
+  }
   $('propertyPhotoCount').textContent=saved+' saved + '+pendingPropertyPhotos.length+' new = '+(saved+pendingPropertyPhotos.length)+' of 10 pictures.';
   $('propertyPhotos').disabled=propertySaving||pendingPropertyPhotos.length>=remaining;
   const root=$('propertyPhotoQueue');root.replaceChildren();
@@ -1006,6 +1020,7 @@ function updatePhotoQueue(){
       const img=node('img');img.alt='Selected property photo';img.src=item.preview;img.loading='lazy';card.append(img);
     }
     card.append(node('p',item.file.name||'Selected photo'));
+    if(item.error)card.append(node('p',item.error,'error'));
     const removeButton=node('button','Remove selected photo','secondary');removeButton.type='button';removeButton.disabled=propertySaving;
     removeButton.onclick=()=>{
       if(propertySaving)return;
@@ -1021,9 +1036,7 @@ $('propertyPhotos').onchange=()=>{
   $('propertyPhotos').value='';
   const available=10-savedPhotoCount(currentFormProperty())-pendingPropertyPhotos.length;
   if(files.length>available){$('propertyPhotoProgress').textContent='Choose no more than '+available+' additional pictures.';return;}
-  if(files.some(f=>!f.type.startsWith('image/')||f.size>25*1024*1024)){
-    $('propertyPhotoProgress').textContent='Select image files up to 25 MB each.';return;
-  }
+
   for(const file of files){
     let preview=null;try{preview=URL.createObjectURL(file);}catch{}
     pendingPropertyPhotos.push({file,preview});
@@ -1083,6 +1096,7 @@ $('draftListingText').onclick=()=>{
 };
 $('propertyForm').addEventListener('reset',()=>{$('draftFeedback').textContent='';});
 bindForm('propertyForm',async()=>{
+  if(propertyMediaWrites){notify('Wait for the photo update to finish.',true);return;}
   if(propertySaving||propertyDeleting)return;
   propertySaving=true;
   const clear=$('clearProperty'),saveButton=$('propertySave'),progress=$('propertyPhotoProgress');
@@ -1106,16 +1120,9 @@ bindForm('propertyForm',async()=>{
     const p=loaded||{id:savedId,...record};
     Object.assign(p,record);
     const total=pendingPropertyPhotos.length;
-    while(pendingPropertyPhotos.length){
-      const slot=photoSlots.find(n=>!p[photoField(n)]);
-      if(!slot)throw Error('All 10 photo slots are filled.');
-      const item=pendingPropertyPhotos[0];
-      progress.textContent='Uploading picture '+(uploaded+1)+' of '+total+'...';
-      await storePhoto(p,slot,item.file);
-      pendingPropertyPhotos.shift();
-      if(item.preview)URL.revokeObjectURL(item.preview);
-      uploaded++;
-    }
+    pendingPropertyPhotos=await uploadBatch(p,pendingPropertyPhotos,progress);
+    uploaded=total-pendingPropertyPhotos.length;
+    if(pendingPropertyPhotos.length)throw Error('Review the errors under the selected pictures.');
     clearProperty();
     if(!$('propertyEditor').hidden){
       history.replaceState(null,'','#propertySection');
@@ -1705,10 +1712,6 @@ async function loadApplications(){
     else if(a.tenant_id && checks.data?.[a.id]===a.tenant_id)
       box.append(node('strong','Background check completed'));
 
-
-
-
-
     box.append(node('p',propertyContext(p,a.property_id)),node('p','Status: '+(a.status||'pending'),'application-status'),node('p',[a.applicant_email,a.applicant_phone].filter(Boolean).join(' · ')));
     const applicationDetails=node('details');applicationDetails.append(node('summary','View full application'));
     details(applicationDetails,[['Property',propertyContext(p,a.property_id)],['Property name',p?.property_name],['Property description',p?.description],['Monthly rent',money(p?.monthly_rent)],['Status',a.status],['Email',a.applicant_email],['Phone',a.applicant_phone],['Current address',a.current_address],['Employer',a.employer],['Monthly income',money(a.monthly_income)],['Move-in date',a.move_in_date],['Occupants',a.occupants],['Applicant notes',a.applicant_notes],['Submitted',a.created_at],['Reviewed',a.reviewed_at]]);
@@ -1925,15 +1928,6 @@ function completedLeaseText(lease){
     'Tenant signature: '+(lease.tenant_signature||'')+' · '+(lease.tenant_signed_at||'')
   ].join('\n');
 }
-
-
-
-
-
-
-
-
-
 
 function documentText(lease,ny){
   if(!ny&&lease.status==='completed')return completedLeaseText(lease);
