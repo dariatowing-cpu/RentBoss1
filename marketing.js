@@ -43,12 +43,42 @@ function link(label,url){const a=E('a',label);a.href=url;a.target='_blank';a.rel
 export function marketingTransition(property,target){
  return (target==='available'&&property.status==='archived')||(target==='archived'&&property.status==='available');
 }
-export function listingReady(p){
- return !!(String(p.property_name||'').trim()&&String(p.address||'').trim()&&String(p.city||'').trim()&&String(p.state||'').trim()&&String(p.description||'').trim()&&Number(p.monthly_rent)>0&&Array.from({length:10},(_,i)=>p['photo_'+(i+1)]).some(v=>String(v||'').trim()));
+export function listingMissingFields(p){
+ const fields=[['property_name','property name'],['address','street address'],['city','city'],['state','state'],['description','description']];
+ const missing=fields.filter(([key])=>!String(p[key]||'').trim()).map(([,label])=>label);
+ const rent=Number(p.monthly_rent);
+ if(!Number.isFinite(rent)||rent<=0)missing.push('valid monthly rent');
+ if(!Array.from({length:10},(_,i)=>p['photo_'+(i+1)]).some(v=>String(v||'').trim()))missing.push('at least one photo');
+ return missing;
 }
+export function listingReady(p){return listingMissingFields(p).length===0;}
 export function listingText(p,url,address,money){
  const lines=[p.property_name||'Rental property',address(p),p.property_type,'Monthly rent: '+money(p.monthly_rent),p.bedrooms!=null?'Bedrooms: '+p.bedrooms:'',p.bathrooms!=null?'Bathrooms: '+p.bathrooms:'',p.square_feet?'Square feet: '+p.square_feet:'',p.available_from?'Available from: '+p.available_from:'',p.description||'', 'Details and rental application: '+url(p)];
  return lines.filter(Boolean).join('\n');
+}
+// Quote every cell and neutralize spreadsheet formulas, including after whitespace.
+export function csvCell(value){
+ let s=String(value??'');
+ if(/^[\s\u0000-\u001f\u007f\u200b\uFEFF]*[=+\-@]/u.test(s)||/^[ ]*[\t\r\n]/.test(s))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+function exportPublicURL(p,url){
+ try{
+  const u=new URL(url(p));
+  if(u.protocol==='https:'&&['rentboss1.com','www.rentboss1.com'].includes(u.hostname)&&!u.port&&!u.username&&!u.password&&u.pathname.endsWith('/property.html')&&(u.searchParams.get('slug')||u.searchParams.get('id')))return u.href;
+ }catch{}
+ return '';
+}
+export function selectedAdRows(properties,selected,url){
+ return (properties||[]).filter(p=>p?.id&&selected.has(String(p.id))&&p.status==='available'&&listingReady(p)&&exportPublicURL(p,url));
+}
+export function listingCSV(properties,selected,url,address,money){
+ const headers=['Property','Address','Property type','Monthly rent (USD)','Bedrooms','Bathrooms','Square feet','Available from','Public listing','External posting status','Ad text'];
+ const data=selectedAdRows(properties,selected,url).map(p=>{
+  const publicLink=exportPublicURL(p,url);
+  return [p.property_name,address(p),p.property_type,Number(p.monthly_rent),p.bedrooms,p.bathrooms,p.square_feet,p.available_from,publicLink,'Draft - not published',listingText(p,()=>publicLink,address,money)];
+ });
+ return [headers,...data].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
 }
 // Official Nextdoor ShareKit (no API credentials). Keep the URL-encoded body
 // within its documented 3500-character limit, and preserve the public listing link.
@@ -81,14 +111,24 @@ export function mountMarketing(root,{owner,getProperties,active,changeStatus,add
  const clear=B('Clear Selection',()=>{selected.clear();render();},'secondary');
  const pack=B('Download selected ads',()=>{
   if(!alive()||busy)return;
-  const chosen=rows().filter(p=>selected.has(String(p.id))&&p.status==='available'&&listingReady(p));
-  if(!chosen.length){status.textContent='Choose a published, complete property first.';return;}
+  const chosen=selectedAdRows(rows(),selected,publicURL);
+  if(!chosen.length){status.textContent='Choose a published, complete property with a valid public link first.';return;}
   const body=chosen.map(p=>listingText(p,publicURL,address,money)).join('\n\n--------------------\n\n');
   const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));
   const a=E('a');a.href=url;a.download='RentBoss1-listings.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   status.textContent=chosen.length+' ad drafts prepared. '+(selected.size-chosen.length)+' skipped. No external posts sent.';
  },'secondary');
- toolbar.append(allLabel,start,stop,clear,pack);
+ const csv=B('Download advertising spreadsheet',()=>{
+  if(!alive()||busy)return;
+  const chosen=selectedAdRows(rows(),selected,publicURL);
+  if(!chosen.length){status.textContent='Choose a published, complete property with a valid public link first.';return;}
+  const body=listingCSV(chosen,selected,publicURL,address,money);
+  const url=URL.createObjectURL(new Blob(['\uFEFF',body],{type:'text/csv;charset=utf-8'}));
+  const a=E('a');a.href=url;a.download='RentBoss1-advertising-drafts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status.textContent=chosen.length+' ad drafts exported. '+(selected.size-chosen.length)+' skipped. No external posts sent.';
+ },'secondary');
+ const exportCount=E('small',null,'muted');
+ toolbar.append(allLabel,start,stop,clear,pack,csv,exportCount);
  const assistantRoot=E('section',null,'item');
  const directory=E('section',null,'item');
  directory.append(E('h3','Rental advertising websites'),E('p','Choose a site to review its eligibility, fees and posting options. These links do not publish ads.'));
@@ -114,6 +154,9 @@ export function mountMarketing(root,{owner,getProperties,active,changeStatus,add
   start.disabled=busy||!alive()||!selectedRows.some(p=>marketingTransition(p,'available')&&listingReady(p));
   stop.disabled=busy||!alive()||!selectedRows.some(p=>marketingTransition(p,'archived'));
   clear.disabled=busy||!selectedRows.length;
+  const readyCount=selectedAdRows(selectedRows,selected,publicURL).length;
+  pack.disabled=csv.disabled=busy||!alive()||!readyCount;
+  exportCount.textContent=readyCount+' of '+selectedRows.length+' selected properties ready to export as ad drafts.';
  }
  function render(){
   if(!alive()||busy)return;
@@ -141,7 +184,9 @@ export function mountMarketing(root,{owner,getProperties,active,changeStatus,add
    check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);sync();};
    const label=E('label',null,'rb-check');label.append(check,E('strong',p.property_name||'Property'));
    row.append(label,E('p',address(p)),E('p',money(p.monthly_rent)+' / month'),E('p',p.status==='available'?'Published on RentBoss1':p.status==='archived'?'Not marketed — archived on RentBoss1':'Unavailable for marketing: '+(p.status||'not set')));
-   if(!listingReady(p))row.append(E('small','Before starting marketing, add a complete address, description, positive rent and at least one photo.','muted'));
+   const missing=listingMissingFields(p);
+   if(missing.length)row.append(E('small','Missing: '+missing.join(', ')+'.','muted'));
+   else if(p.status==='available'&&!exportPublicURL(p,publicURL))row.append(E('small','A valid public listing link is needed to export ads.','muted'));
    if(p.status==='available'){
     if(listingReady(p))row.append(B('Post a rental',()=>{if(alive()&&!busy)assistant.advertise(p.id,'post');}),B('Advertise across sites',()=>{if(alive()&&!busy)assistant.advertise(p.id);}));
     row.append(link('View public listing',publicURL(p)),B('Copy public link',async()=>{if(alive())try{await copy(publicURL(p));status.textContent='Listing link copied.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'),B('Copy listing for external websites',async()=>{if(alive())try{await copy(listingText(p,publicURL,address,money));status.textContent='Listing text copied. Review and post it on the external website yourself.';}catch(e){status.textContent=e.message||'Copy failed.';}},'secondary'));
